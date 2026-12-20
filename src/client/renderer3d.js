@@ -7,6 +7,7 @@
 //   render(state, frameDt, live) einen Frame zeichnen
 //   screenToWorld(px, py)        Bildschirm- in Weltkoordinaten (für das Visier)
 //   camera.zoomBy/orbit/reset    Kamera per Touch-Geste steuern (touch.js)
+//   setQuality(choice)           Grafikstufe wechseln (quality.js), quality = aktuelle Stufe
 //
 // Koordinaten: Die Simulation rechnet in der Ebene (x nach Osten,
 // y nach Süden) plus Höhe z. In Three.js zeigt y nach oben, deshalb gilt
@@ -25,6 +26,7 @@
 import * as THREE from 'three';
 import * as Sim from '../sim/index.js';
 import { createIslands3D } from './islands3d.js';
+import { settingsFor, savedChoice, createFrameGovernor } from './quality.js';
 
 const C = Sim.CONFIG;
 const DEG = Math.PI / 180;
@@ -60,17 +62,20 @@ const WATER_VERT = /* glsl */`
     gl_Position = projectionMatrix * mvPosition;
     #include <fog_vertex>
   }`;
+const MAX_SHORE = 24;            // so viele Küstenkreise kennt der Wasser-Shader
 const WATER_FRAG = /* glsl */`
   uniform float uTime;
   uniform vec2 uWind;
-  uniform vec3 uSun, uDeep, uShallow, uSky;
+  uniform vec3 uSun, uDeep, uShallow, uSky, uZenith, uLagoon;
+  uniform vec3 uShore[${MAX_SHORE}];   // x, z, Radius der Küste
+  uniform int uShoreN;
   varying vec3 vWorld;
   #include <fog_pars_fragment>
   void main() {
     vec2 p = vWorld.xz;
     vec2 grad = vec2(0.0);
     float height = 0.0;
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < WAVES; i++) {
       float fi = float(i);
       float ang = (fi - 3.5) * 0.42 + sin(fi * 12.9) * 0.6;
       vec2 dir = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * uWind;
@@ -86,14 +91,58 @@ const WATER_FRAG = /* glsl */`
     vec3 N = normalize(mix(vec3(-grad.x, 1.0, -grad.y), vec3(0.0, 1.0, 0.0), smoothstep(400.0, 4000.0, dist) * 0.7));
     float fres = pow(1.0 - max(dot(N, V), 0.0), 4.0);
     float diff = max(dot(N, uSun), 0.0);
-    float spec = pow(max(dot(reflect(-uSun, N), V), 0.0), 120.0);
+    vec3 R = reflect(-V, N);
+    float spec = pow(max(dot(R, uSun), 0.0), 160.0);
+    // Tiefe See: dunkel, Wellenkämme etwas heller und grüner (Licht scheint durch)
     vec3 col = mix(uDeep, uShallow, clamp(0.5 + height * 0.12, 0.0, 1.0));
+    col += uShallow * 0.25 * smoothstep(0.6, 1.6, height);
+    float foam = 0.0;
+  #ifdef SHORE
+    // Flaches Wasser und Brandung an den Küsten (Abstand zum nächsten Küstenkreis)
+    float coast = 1e5;
+    for (int i = 0; i < ${MAX_SHORE}; i++) {
+      if (i >= uShoreN) break;
+      coast = min(coast, length(p - uShore[i].xy) - uShore[i].z);
+    }
+    float lagoon = 1.0 - smoothstep(0.0, 170.0, coast);
+    col = mix(col, uLagoon, lagoon * 0.75);
+    float surf = coast - 6.0 - 5.0 * sin(uTime * 1.3 + height * 1.5);
+    foam = (1.0 - smoothstep(0.0, 14.0, abs(surf))) * 0.75 + (1.0 - smoothstep(0.0, 6.0, abs(coast - 30.0 - 9.0 * sin(uTime * 0.9)))) * 0.25;
+    foam *= smoothstep(-6.0, 4.0, coast);
+  #endif
     col *= 0.78 + 0.3 * diff;
-    col = mix(col, uSky, fres * 0.6);
-    col += vec3(1.0, 0.96, 0.85) * spec * 0.35;
+    // Spiegelung: Himmel von Horizont (hell) bis Zenit (blau)
+    vec3 skyRef = mix(uSky, uZenith, clamp(R.y, 0.0, 1.0));
+    col = mix(col, skyRef, fres * 0.65);
+    col += vec3(1.0, 0.95, 0.82) * spec * SPEC;
+    col = mix(col, vec3(0.93, 0.97, 0.96), clamp(foam, 0.0, 0.85));
     gl_FragColor = vec4(col, 1.0);
+    #include <tonemapping_fragment>
     #include <colorspace_fragment>
     #include <fog_fragment>
+  }`;
+
+// ---- Himmel -----------------------------------------------------------
+// Große Kuppel mit Farbverlauf und weichem Sonnenschein. Nur sichtbar,
+// wenn die Kamera flach schaut; von oben sieht man ohnehin nur Wasser.
+const SKY_VERT = /* glsl */`
+  varying vec3 vDir;
+  void main() {
+    vDir = normalize(position);
+    vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    gl_Position = p.xyww;
+  }`;
+const SKY_FRAG = /* glsl */`
+  uniform vec3 uHorizon, uZenith, uSun;
+  varying vec3 vDir;
+  void main() {
+    float h = max(vDir.y, 0.0);
+    vec3 col = mix(uHorizon, uZenith, pow(h, 0.55));
+    float s = max(dot(normalize(vDir), uSun), 0.0);
+    col += vec3(1.0, 0.9, 0.7) * (pow(s, 600.0) * 2.0 + pow(s, 12.0) * 0.25);
+    gl_FragColor = vec4(col, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }`;
 
 /** Weiche runde Partikel-Textur */
@@ -153,18 +202,38 @@ function spar(a, b, r0, r1, mat) {
 }
 
 export function createRenderer3D(canvas, { banner, vignette }) {
-  const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  // Qualitätsstufe: Kantenglättung lässt sich nur beim Start festlegen, alles andere jederzeit
+  let Q = settingsFor(savedChoice());
+  const gl = new THREE.WebGLRenderer({ canvas, antialias: Q.antialias, powerPreference: 'high-performance' });
+  gl.toneMapping = THREE.ACESFilmicToneMapping;
+  gl.toneMappingExposure = 1.15;
+  gl.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
   const sky = new THREE.Color(COLORS.sky);
   scene.background = sky;
   scene.fog = new THREE.Fog(sky, 2000, 6000);
   const camera = new THREE.PerspectiveCamera(CAM.fov, 1, 2, 30000);
 
+  // Licht: Nachmittagssonne von Südwest, Himmel und Meer hellen die Schatten auf
   const sunDir = new THREE.Vector3(-0.45, 1, 0.35).normalize();
-  scene.add(new THREE.HemisphereLight(0xe4f4ff, 0x24525c, 1.5));
-  const sun = new THREE.DirectionalLight(0xfff0d8, 2.2);
+  scene.add(new THREE.HemisphereLight(0xe4f4ff, 0x24525c, 1.6));
+  const sun = new THREE.DirectionalLight(0xfff0d8, 2.6);
   sun.position.copy(sunDir);
-  scene.add(sun);
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.6;
+  Object.assign(sun.shadow.camera, { left: -700, right: 700, top: 700, bottom: -700, near: 10, far: 4000 });
+  scene.add(sun, sun.target);
+
+  // Himmelskuppel (folgt der Kamera)
+  const skyMat = new THREE.ShaderMaterial({
+    vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { uHorizon: { value: new THREE.Color('#cfe6e6') }, uZenith: { value: new THREE.Color('#4f93c4') }, uSun: { value: sunDir } },
+  });
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), skyMat);
+  skyDome.renderOrder = -10; skyDome.frustumCulled = false;
+  scene.add(skyDome);
+  let govern = null;
 
   // Zweites, transparentes Canvas für Schadenszahlen und den Gegner-Pfeil
   const fx2d = document.createElement('canvas');
@@ -185,8 +254,10 @@ export function createRenderer3D(canvas, { banner, vignette }) {
     vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, fog: true,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       uTime: { value: 0 }, uWind: { value: new THREE.Vector2(1, 0) },
-      uSun: { value: sunDir }, uDeep: { value: new THREE.Color('#0a4250') },
-      uShallow: { value: new THREE.Color('#1b6f7e') }, uSky: { value: new THREE.Color('#bfe0e6') },
+      uSun: { value: sunDir }, uDeep: { value: new THREE.Color('#08404f') },
+      uShallow: { value: new THREE.Color('#1b6f7e') }, uSky: { value: new THREE.Color('#c4e2e6') },
+      uZenith: { value: new THREE.Color('#5d9cc8') }, uLagoon: { value: new THREE.Color('#2fa3a0') },
+      uShore: { value: Array.from({ length: MAX_SHORE }, () => new THREE.Vector3()) }, uShoreN: { value: 0 },
     }]),
   });
   const water = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), waterMat);
@@ -216,8 +287,12 @@ export function createRenderer3D(canvas, { banner, vignette }) {
   function setMap(m) {
     map = m;
     islands?.dispose();
-    islands = m ? createIslands3D(scene, m) : null;
+    islands = m ? createIslands3D(scene, m, Q) : null;
     buildEdge(m ?? C.world);
+    // Küsten für Lagune und Brandung im Wasser-Shader (größte Kreise zuerst)
+    const blobs = (m?.islands ?? []).flatMap(i => i.blobs).sort((a, b) => b.r - a.r).slice(0, MAX_SHORE);
+    blobs.forEach((b, i) => waterMat.uniforms.uShore.value[i].set(b.x, b.y, b.r * 1.04));
+    waterMat.uniforms.uShoreN.value = blobs.length;
   }
 
   // ---- Schiffe ----------------------------------------------------------
@@ -238,6 +313,8 @@ export function createRenderer3D(canvas, { banner, vignette }) {
       gun: new THREE.MeshStandardMaterial({ color: '#16110d', roughness: 0.5, metalness: 0.4 }),
       sail: new THREE.MeshStandardMaterial({ color: col.sail, roughness: 1, side: THREE.DoubleSide }),
       flag: new THREE.MeshBasicMaterial({ map: flagTextures[team] || flagTextures.enemy, side: THREE.DoubleSide }),
+      gunport: new THREE.MeshStandardMaterial({ color: '#120c08', roughness: 0.9 }),
+      window: new THREE.MeshBasicMaterial({ color: '#ffd889' }),
     };
     const root = new THREE.Group();          // Position und Kurs
     const body = new THREE.Group();          // Krängung, Schaukeln, Sinken
@@ -286,6 +363,42 @@ export function createRenderer3D(canvas, { banner, vignette }) {
       return { group, rig, sails, fallen };
     });
 
+    // Details für die Nahansicht (ab Stufe mittel): Reling, Stückpforten,
+    // Heckfenster, Wanten, Mastkorb, Hecklaterne
+    const detail = new THREE.Group(); body.add(detail);
+    const portGeo = new THREE.BoxGeometry(0.3, 1.3, 1.6);
+    for (let i = 0; i < C.ship.guns; i++) {
+      const z = (i / (C.ship.guns - 1) - 0.5) * L * 0.62;
+      for (const sg of [-1, 1]) {
+        const pf = new THREE.Mesh(portGeo, mat.gunport);
+        pf.position.set(sg * (B * 0.5 - 0.05), C.ship.gunHeight + 0.4, z);
+        detail.add(pf);
+      }
+    }
+    for (const sg of [-1, 1]) {                                              // Reling
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.2, L * 0.72), mat.wood);
+      rail.position.set(sg * B * 0.42, TOP + 0.6, -L * 0.04); detail.add(rail);
+    }
+    const stern = new THREE.Mesh(new THREE.BoxGeometry(B * 0.55, 1.4, 0.2), mat.window);  // Heckfenster
+    stern.position.set(0, TOP - 1.2, L * 0.5 + 0.05); detail.add(stern);
+    const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.7, 8, 6), mat.window);
+    lantern.position.set(0, TOP + 3.2, L * 0.5 - 0.6); detail.add(lantern);
+    const shroudMat = new THREE.LineBasicMaterial({ color: '#2a2016', transparent: true, opacity: 0.7 });
+    const pts = [];
+    C.ship.masts.forEach((cm, mi) => {
+      const z = cm.pos * L, top = TOP + MAST_H[mi] * 0.95;
+      for (const sg of [-1, 1]) for (const dz of [-3, 0, 3]) pts.push(new THREE.Vector3(0, top, z), new THREE.Vector3(sg * B * 0.5, TOP + 0.6, z + dz + 3));
+      if (mi < C.ship.masts.length - 1) {                                     // Stage zum nächsten Mast
+        const nz = C.ship.masts[mi + 1].pos * L;
+        pts.push(new THREE.Vector3(0, top, z), new THREE.Vector3(0, TOP + MAST_H[mi + 1] * 0.6, nz));
+      }
+    });
+    pts.push(new THREE.Vector3(0, TOP + MAST_H[0] * 0.95, C.ship.masts[0].pos * L), new THREE.Vector3(0, TOP + 5, -L * 0.46 - 14));
+    detail.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), shroudMat));
+    const nestMast = C.ship.masts.length > 1 ? 1 : 0;
+    const nest = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.2, 1.2, 8), mat.wood);
+    nest.position.set(0, TOP + MAST_H[nestMast] * 0.72, C.ship.masts[nestMast].pos * L); detail.add(nest);
+
     // Flagge am Heck
     const pole = spar(new THREE.Vector3(0, TOP, L * 0.46), new THREE.Vector3(0, TOP + 12, L * 0.46), 0.22, 0.15, mat.wood);
     body.add(pole);
@@ -310,8 +423,9 @@ export function createRenderer3D(canvas, { banner, vignette }) {
       root.add(m); arcs[side] = m;
     }
 
+    body.traverse(o => { if (o.isMesh && o.material !== mat.flag && o.material !== mat.window) { o.castShadow = true; o.receiveShadow = true; } });
     scene.add(root);
-    return { root, body, mat, masts, flagPivot, flag, shadow, arcs, phase: Math.random() * 10, baseSail: new THREE.Color(col.sail) };
+    return { root, body, mat, masts, flagPivot, flag, shadow, arcs, detail, phase: Math.random() * 10, baseSail: new THREE.Color(col.sail) };
   }
 
   const sailTmp = new THREE.Color(), rotten = new THREE.Color('#8b7f69');
@@ -338,6 +452,7 @@ export function createRenderer3D(canvas, { banner, vignette }) {
 
     const t = state.time;
     v.root.position.set(s.x, 0, s.y);
+    v.detail.visible = Q.shipDetail && camera.position.distanceToSquared(v.root.position) < 1300 * 1300;
     v.root.rotation.y = -s.heading;
     const bob = calm ? 0 : Math.sin(t * 1.3 + v.phase) * 0.25;
     v.body.position.y = bob - sinkDepth;
@@ -473,7 +588,7 @@ export function createRenderer3D(canvas, { banner, vignette }) {
     return (wakeMeshes[id] = m);
   }
   function updateWakes(state) {
-    if (!(state.time - lastWakeT < 0.1 && lastWakeT <= state.time)) {
+    if (!(state.time - lastWakeT < Q.wakeEvery && lastWakeT <= state.time)) {
       lastWakeT = state.time;
       for (const s of state.ships) {
         const list = wakes[s.id] || (wakes[s.id] = []);
@@ -534,6 +649,7 @@ export function createRenderer3D(canvas, { banner, vignette }) {
   };
   /** Partikel hinzufügen. x/y = Sim-Ebene, h = Höhe */
   function spawn(p) {
+    if (p.k !== 'ring' && Q.particles < 1 && Math.random() > Q.particles) return;   // weniger Partikel auf schwachen Geräten
     p.age = p.age || 0; p.h = p.h || 0; p.vh = p.vh || 0;
     if (p.k === 'ring') { p.obj = getRing(); p.obj.visible = p.age >= 0; }
     else {
@@ -748,6 +864,16 @@ export function createRenderer3D(canvas, { banner, vignette }) {
     camera.updateProjectionMatrix();
     scene.fog.near = cam.dist * 2.2; scene.fog.far = cam.dist * 8 + 2000;
     water.position.set(target.x, 0, target.z);
+    skyDome.position.copy(camera.position);
+    skyDome.scale.setScalar(camera.far * 0.9);
+    // Schattenkamera folgt dem Blickpunkt, Größe passend zum Zoom
+    if (Q.shadows) {
+      const r = Sim.clamp(cam.dist * 1.1, 250, 1400);
+      const sc = sun.shadow.camera;
+      if (Math.abs(sc.right - r) > 20) { sc.left = sc.bottom = -r; sc.right = sc.top = r; sc.updateProjectionMatrix(); }
+      sun.target.position.set(target.x, 0, target.z);
+      sun.position.set(target.x + sunDir.x * 1500, sunDir.y * 1500, target.z + sunDir.z * 1500);
+    }
   }
 
   // ---- Bildschirm <-> Welt -------------------------------------------------
@@ -824,7 +950,7 @@ export function createRenderer3D(canvas, { banner, vignette }) {
   // ---- Schnittstelle -----------------------------------------------------
   function resize() {
     const r = canvas.getBoundingClientRect();
-    dpr = Math.min(2, devicePixelRatio || 1);
+    dpr = Math.min(devicePixelRatio || 1, govern ? govern.dpr : Q.maxDpr);
     W = r.width; H = r.height;
     gl.setPixelRatio(dpr);
     gl.setSize(W, H, false);
@@ -833,7 +959,26 @@ export function createRenderer3D(canvas, { banner, vignette }) {
     fx2d.width = Math.round(W * dpr); fx2d.height = Math.round(H * dpr);
   }
 
+  /** Grafikstufe anwenden (beim Start und beim Wechsel über den Knopf) */
+  function applyQuality() {
+    const native = devicePixelRatio || 1;
+    govern = Q.auto ? createFrameGovernor({ min: Math.min(native, Q.minDpr), max: Math.min(native, Q.maxDpr), start: Math.min(native, Q.maxDpr) }) : null;
+    gl.shadowMap.enabled = Q.shadows;
+    sun.castShadow = Q.shadows;
+    skyDome.visible = Q.sky;
+    waterMat.defines = { WAVES: Q.waves, SPEC: Q.level === 'niedrig' ? '0.3' : '0.5', ...(Q.shore ? { SHORE: '' } : {}) };
+    scene.traverse(o => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
+    if (map) setMap(map);                 // Inseln mit passender Dichte neu bauen
+    if (W) resize();
+  }
+  function setQuality(choice) {
+    Q = settingsFor(choice);
+    applyQuality();
+  }
+  applyQuality();
+
   function render(state, frameDt, live) {
+    if (govern && govern.sample(frameDt) != null) resize();       // auto: Auflösung an die Bildrate anpassen
     if (live) { updateFx(frameDt); spawnDamageFx(state, frameDt); }
     checkSalvos(state);
     trauma = Math.max(0, trauma - frameDt * 1.4);
@@ -850,12 +995,12 @@ export function createRenderer3D(canvas, { banner, vignette }) {
     updateArcs(ships[player.id], player, enemy);
     updateAim(player);
     updateBalls(state);
-    islands?.update(state);
+    islands?.update(state, camera);
     drawFx();
 
     gl.render(scene, camera);
     drawOverlay(player, enemy, state);
   }
 
-  return { resize, onEvents, render, screenToWorld, setMap, camera: camera3d };
+  return { resize, onEvents, render, screenToWorld, setMap, setQuality, get quality() { return Q; }, camera: camera3d };
 }

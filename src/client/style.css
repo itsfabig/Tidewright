@@ -151,7 +151,9 @@ kbd{display:inline-block;min-width:28px;text-align:center;padding:2px 7px;border
 #banner.bad{color:var(--red)}
 @keyframes pop{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}12%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}22%{transform:translate(-50%,-50%) scale(1)}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-62%)}}
 #vignette{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 120px 30px rgba(220,30,20,.75);opacity:0;transition:opacity .5s}
-#muteBtn{margin-left:auto;min-height:36px;padding:0 14px;font-size:14px;background:rgba(255,255,255,.1);color:var(--ink);border:1px solid var(--line)}
+#gfxBtn{margin-left:auto;min-height:36px;padding:0 14px;font-size:14px;background:rgba(255,255,255,.1);color:var(--ink);border:1px solid var(--line)}
+#gfxBtn[hidden]+#muteBtn{margin-left:auto}
+#muteBtn{margin-left:8px;min-height:36px;padding:0 14px;font-size:14px;background:rgba(255,255,255,.1);color:var(--ink);border:1px solid var(--line)}
 @media(prefers-reduced-motion:reduce){#banner.show{animation:none;opacity:1}}
 @media(max-width:700px){
   #stage{min-height:520px}

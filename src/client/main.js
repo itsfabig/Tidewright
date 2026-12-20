@@ -10,6 +10,7 @@ import * as Sim from '../sim/index.js';
 import { createInput } from './input.js';
 import { createSound } from './sound.js';
 import { createRenderer } from './renderer.js';
+import { setupQualityButton } from './quality.js';
 import { createHUD } from './hud.js';
 import { createTouch } from './touch.js';
 
@@ -22,6 +23,7 @@ const Input = createInput(canvas);
 const Sound = createSound();
 const HUD = createHUD();
 const renderer = await createRenderer(canvas, { banner: $('banner'), vignette: $('vignette') });
+setupQualityButton($('gfxBtn'), renderer);
 new ResizeObserver(() => renderer.resize()).observe(canvas);
 renderer.resize();
 const Touch = createTouch({ input: Input, renderer, stage: $('stage'), canvas, canPause: true });
