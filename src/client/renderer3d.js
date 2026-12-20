@@ -24,6 +24,7 @@
 
 import * as THREE from 'three';
 import * as Sim from '../sim/index.js';
+import { createIslands3D } from './islands3d.js';
 
 const C = Sim.CONFIG;
 const DEG = Math.PI / 180;
@@ -40,6 +41,8 @@ const CAM = {
 const COLORS = {
   player: { hull: '#5b3b22', stripe: '#2f6f9a', sail: '#f6f1e4' },
   enemy: { hull: '#4a2a1f', stripe: '#b8322a', sail: '#e6dccb' },
+  haendler: { hull: '#6b4a2a', stripe: '#c9a13b', sail: '#efe6cf' },     // NPC-Händler
+  piraten: { hull: '#2a211c', stripe: '#1a1a1a', sail: '#bdb3a0' },      // KI-Piraten
   deck: '#b48a58', wood: '#2a1a0e', sky: '#a9d3dc',
 };
 
@@ -102,12 +105,18 @@ function softDot() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-/** Flaggen-Texturen: Spieler, Gegner, gestrichen (weiß) */
+/** Flaggen-Texturen: Spieler, Gegner, Händler, Piraten, gestrichen (weiß) */
 function flagTex(kind) {
   const c = document.createElement('canvas'); c.width = 64; c.height = 40;
   const g = c.getContext('2d');
-  g.fillStyle = kind === 'enemy' ? '#d7342b' : '#ffffff'; g.fillRect(0, 0, 64, 40);
+  g.fillStyle = kind === 'enemy' ? '#d7342b' : kind === 'piraten' ? '#111111' : '#ffffff'; g.fillRect(0, 0, 64, 40);
   if (kind === 'player') { g.fillStyle = '#2f6f9a'; g.fillRect(0, 15, 64, 10); g.fillRect(24, 0, 10, 40); }
+  if (kind === 'haendler') { g.fillStyle = '#c9a13b'; for (let i = 0; i < 4; i++) g.fillRect(0, i * 10, 64, 5); }
+  if (kind === 'piraten') {
+    g.fillStyle = '#f2efe6';
+    g.beginPath(); g.arc(32, 16, 8, 0, Math.PI * 2); g.fill();
+    g.fillRect(27, 22, 10, 5); g.fillRect(16, 30, 32, 3);
+  }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
@@ -184,27 +193,38 @@ export function createRenderer3D(canvas, { banner, vignette }) {
   water.rotation.x = -Math.PI / 2; water.scale.set(40000, 40000, 1);
   scene.add(water);
 
-  {
-    const { w, h, margin: m } = C.world;
+  let edgeGroup = null, islands = null, map = null;
+  function buildEdge({ w, h, margin: m }) {
+    if (edgeGroup) scene.remove(edgeGroup);
+    edgeGroup = new THREE.Group(); scene.add(edgeGroup);
     const dark = new THREE.MeshBasicMaterial({ color: '#02141a', transparent: true, opacity: 0.45, depthWrite: false });
     const big = 12000;
     for (const [x0, y0, x1, y1] of [[-big, -big, w + big, m], [-big, h - m, w + big, h + big], [-big, m, m, h - m], [w - m, m, w + big, h - m]]) {
       const p = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), dark);
       p.rotation.x = -Math.PI / 2; p.position.set((x0 + x1) / 2, 0.15, (y0 + y1) / 2); p.renderOrder = 1;
-      scene.add(p);
+      edgeGroup.add(p);
     }
     const pts = [[m, m], [w - m, m], [w - m, h - m], [m, h - m], [m, m]].map(([x, y]) => new THREE.Vector3(x, 0.3, y));
     const edge = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),
       new THREE.LineDashedMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, dashSize: 18, gapSize: 14 }));
     edge.computeLineDistances(); edge.renderOrder = 2;
-    scene.add(edge);
+    edgeGroup.add(edge);
+  }
+  buildEdge(C.world);
+
+  /** Seekarte der offenen Welt setzen: Inseln, Häfen, Kartenrand */
+  function setMap(m) {
+    map = m;
+    islands?.dispose();
+    islands = m ? createIslands3D(scene, m) : null;
+    buildEdge(m ?? C.world);
   }
 
   // ---- Schiffe ----------------------------------------------------------
   const L = C.ship.length, B = C.ship.beam, TOP = C.ship.hullTop;
   const MAST_H = [0.88, 1, 0.8].map(f => f * C.ship.rigTop);
   const MAST_W = [1.75, 2.05, 1.5];
-  const flagTextures = { player: flagTex('player'), enemy: flagTex('enemy'), struck: flagTex('struck') };
+  const flagTextures = Object.fromEntries(['player', 'enemy', 'haendler', 'piraten', 'struck'].map(k => [k, flagTex(k)]));
   const shadowMat = new THREE.MeshBasicMaterial({ color: '#00141c', transparent: true, opacity: 0.28, depthWrite: false });
   const ships = {};
 
@@ -309,6 +329,7 @@ export function createRenderer3D(canvas, { banner, vignette }) {
 
   function updateShip(state, s) {
     const v = ships[s.id] || (ships[s.id] = buildShip(s.team));
+    if (s.ghost) { v.root.visible = v.shadow.visible = false; return v; }   // Kamera-Platzhalter im Hafen
     const sinking = !s.alive && !s.struck;
     const sinkDepth = sinking ? Math.pow(s.sinkT, 1.4) * 1.3 : 0;
     const visible = sinkDepth < C.ship.rigTop + 8;
@@ -361,7 +382,7 @@ export function createRenderer3D(canvas, { banner, vignette }) {
     const c = C.ship, half = c.length * 0.31;
     for (const side of ['port', 'starboard']) {
       const m = v.arcs[side];
-      m.visible = s.alive && s.reload[side] <= 0;
+      m.visible = s.alive && !s.ghost && s.reload[side] <= 0;
       if (!m.visible) continue;
       const sg = side === 'starboard' ? 1 : -1;
       const reach = Math.min(Sim.predictImpact(s, side).range, c.maxRange);
@@ -393,8 +414,8 @@ export function createRenderer3D(canvas, { banner, vignette }) {
   function updateAim(s) {
     for (const side of ['port', 'starboard']) {
       const a = aims[side];
-      a.line.visible = a.ring.visible = s.alive;
-      if (!s.alive) continue;
+      a.line.visible = a.ring.visible = s.alive && !s.ghost;
+      if (!a.line.visible) continue;
       const imp = Sim.predictImpact(s, side);
       const sg = side === 'starboard' ? 1 : -1;
       const ox = s.x + Math.cos(s.heading) * sg * B / 2, oy = s.y + Math.sin(s.heading) * sg * B / 2;
@@ -459,8 +480,12 @@ export function createRenderer3D(canvas, { banner, vignette }) {
         if (s.alive && Math.abs(s.speed) > 0.8) {
           list.push({ x: s.x - Math.sin(s.heading) * L * 0.45, y: s.y + Math.cos(s.heading) * L * 0.45, t: state.time, v: Math.abs(s.speed) });
         }
-        while (list.length && (state.time - list[0].t > 7 || list[0].t > state.time)) list.shift();
         while (list.length > MAX_WAKE) list.shift();
+      }
+      // Alte Spuren verblassen, auch von Schiffen, die nicht mehr da sind
+      for (const id in wakes) {
+        const list = wakes[id];
+        while (list.length && (state.time - list[0].t > 7 || list[0].t > state.time)) list.shift();
       }
     }
     for (const id in wakes) {
@@ -577,10 +602,10 @@ export function createRenderer3D(canvas, { banner, vignette }) {
     const wt = windVec(state);
     for (const e of events) {
       if (e.type === 'broadside') {
-        salvos[e.ship + ':' + e.salvo] = { ship: e.ship, hits: 0, rig: 0, t: state.time };
+        salvos[e.ship + ':' + e.salvo] = { ship: e.ship, hits: 0, rig: 0, onMe: 0, t: state.time };
         if (e.ship === 'player') shake(0.25);
       } else if (e.type === 'hit') {
-        const sv = salvos[e.by + ':' + e.salvo]; if (sv) sv.hits++;
+        const sv = salvos[e.by + ':' + e.salvo]; if (sv) { sv.hits++; if (e.ship === 'player') sv.onMe++; }
         floatText(e.x, e.y, (e.z || 0) + 8, '-' + Math.round(e.dmg), e.ship === 'player' ? '#ff6b5f' : '#fff3c4');
         if (e.ship === 'player') {
           shake(0.12);
@@ -592,7 +617,7 @@ export function createRenderer3D(canvas, { banner, vignette }) {
         spawn({ k: 'smoke', x: e.x, y: e.y, h: 4, vx: wt.x * 5, vy: wt.y * 5, vh: 2, r: 2, grow: 4, life: 1.2, dark: true });
         if (e.rake) {
           if (e.by === 'player') showBanner('Raking!', e.zone === 'stern' ? 'Längsfeuer durchs Heck' : 'Längsfeuer durch den Bug');
-          else showBanner('Du wirst geraked!', 'Dreh das Heck weg', true);
+          else if (e.ship === 'player') showBanner('Du wirst geraked!', 'Dreh das Heck weg', true);
         }
       } else if (e.type === 'sunk') {
         shake(0.9);
@@ -635,7 +660,7 @@ export function createRenderer3D(canvas, { banner, vignette }) {
       delete salvos[key];
       if (sv.ship === 'player' && sv.hits >= 5) showBanner('Volltreffer!', `${sv.hits} Kugeln durchgeschlagen`);
       else if (sv.ship === 'player' && sv.rig >= 5) showBanner('Takelage zerfetzt!', `${sv.rig} Treffer in den Segeln`);
-      else if (sv.ship === 'enemy' && sv.hits >= 5) showBanner('Schwer getroffen!', `${sv.hits} Treffer in deinem Rumpf`, true);
+      else if (sv.ship !== 'player' && sv.onMe >= 5) showBanner('Schwer getroffen!', `${sv.hits} Treffer in deinem Rumpf`, true);
     }
   }
 
@@ -747,10 +772,30 @@ export function createRenderer3D(canvas, { banner, vignette }) {
   }
 
   // ---- 2D-Overlay: Schadenszahlen und Gegner-Pfeil ----------------------
-  function drawOverlay(player, enemy) {
+  const TEAM_COLOR = { haendler: '#f0c75e', piraten: '#ff8a7a', enemy: '#ff5a4e', player: '#8fd3ff' };
+  function drawOverlay(player, enemy, state) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     ctx.textAlign = 'center';
+    // Inselnamen und Schiffsnamen (nur in der offenen Welt)
+    if (map) {
+      ctx.font = '700 15px Cinzel, Georgia, serif';
+      for (const isl of map.islands) {
+        const p = toScreen(isl.x, 80, isl.y);
+        if (p.behind || p.x < -100 || p.x > W + 100 || p.y < -40 || p.y > H + 40) continue;
+        ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(6,42,51,.85)'; ctx.strokeText(isl.name, p.x, p.y);
+        ctx.fillStyle = '#fff3c4'; ctx.fillText(isl.name, p.x, p.y);
+      }
+      ctx.font = '600 12px Barlow, sans-serif';
+      for (const s of state.ships) {
+        if (s.id === 'player' || s.ghost || (!s.alive && !s.struck)) continue;
+        const p = toScreen(s.x, 48, s.y);
+        if (p.behind || p.x < 0 || p.x > W || p.y < 0 || p.y > H) continue;
+        const label = s.struck ? `${s.name} · ergeben` : s.name;
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(6,42,51,.85)'; ctx.strokeText(label, p.x, p.y);
+        ctx.fillStyle = TEAM_COLOR[s.team] ?? '#fff'; ctx.fillText(label, p.x, p.y);
+      }
+    }
     for (const t of texts) {
       const p = toScreen(t.x, t.h, t.y);
       if (p.behind) continue;
@@ -792,7 +837,7 @@ export function createRenderer3D(canvas, { banner, vignette }) {
     if (live) { updateFx(frameDt); spawnDamageFx(state, frameDt); }
     checkSalvos(state);
     trauma = Math.max(0, trauma - frameDt * 1.4);
-    const player = Sim.getShip(state, 'player'), enemy = Sim.getShip(state, 'enemy');
+    const player = Sim.getShip(state, 'player'), enemy = Sim.getShip(state, state.enemyId ?? 'enemy');
 
     const wt = windVec(state);
     waterMat.uniforms.uTime.value = state.time;
@@ -805,11 +850,12 @@ export function createRenderer3D(canvas, { banner, vignette }) {
     updateArcs(ships[player.id], player, enemy);
     updateAim(player);
     updateBalls(state);
+    islands?.update(state);
     drawFx();
 
     gl.render(scene, camera);
-    drawOverlay(player, enemy);
+    drawOverlay(player, enemy, state);
   }
 
-  return { resize, onEvents, render, screenToWorld, camera: camera3d };
+  return { resize, onEvents, render, screenToWorld, setMap, camera: camera3d };
 }

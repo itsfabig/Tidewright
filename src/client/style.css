@@ -244,3 +244,33 @@ body.touch #touchUI{display:block;position:absolute;inset:0;pointer-events:none;
   #tRight{gap:6px}
 }
 @keyframes tFade{0%,75%{opacity:1}100%{opacity:0;visibility:hidden}}
+
+/* ---------------------------------------------------------------------
+   Offene Welt: Seekarte, Händler/Piraten im HUD, Preistafel, Hafenmodus
+   --------------------------------------------------------------------- */
+#mapCard{top:12px;left:174px;width:154px;padding:8px}
+#mapCard canvas{display:block;width:136px;height:136px;border-radius:6px}
+#mapCard .lbl{font-size:10px;margin-top:4px;line-height:1.3}
+.ship.trader b{color:#f0c75e}
+.ship.pirate b{color:#ff8a7a}
+.ship[hidden]{display:none}
+#stage.docked #helmCard,#stage.docked #shipsCard,#stage.docked #windCard{display:none}
+#stage.docked #mapCard{left:12px}
+#seaStatus{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:4px 14px;font-size:13px;font-weight:600;pointer-events:none;white-space:nowrap;max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis}
+#seaStatus:empty{display:none}
+#seaStatus.safe{color:var(--ok)}
+.port-name em.made{color:var(--sky);font-weight:600;font-size:13px}
+.port-board{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.port-board table{border-collapse:collapse;font-size:13px;width:100%;min-width:480px}
+.port-board th,.port-board td{padding:5px 6px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
+.port-board thead th{color:var(--muted);font-weight:600;border-top:0}
+.port-board tbody th{text-align:left;font-weight:600}
+.port-board .here{background:rgba(233,245,242,.06)}
+.port-board td.cheap{color:var(--ok);font-weight:700}
+.port-board td.dear{color:#f0c75e;font-weight:700}
+.port-board td.cheap.dear{color:var(--ink)}
+@media(max-width:700px){#mapCard{left:auto;right:12px;top:auto;bottom:150px;width:120px}#mapCard canvas{width:104px;height:104px}#mapCard .lbl{display:none}}
+body.touch #mapCard{left:calc(8px + env(safe-area-inset-left));right:auto;bottom:auto;top:calc(140px + env(safe-area-inset-top));width:154px;transform:scale(.6);transform-origin:top left}
+body.touch #mapCard canvas{width:136px;height:136px}
+body.touch #mapCard .lbl{display:none}
+body.touch #stage.docked #mapCard{display:none}

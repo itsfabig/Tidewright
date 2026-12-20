@@ -124,20 +124,38 @@ Danach genauso die Datei `supabase/migrations/20261221010000_mehr_munition.sql` 
 
 Die Dateien dürfen mehrfach laufen. **Wichtig:** Falls du irgendwann die erste Migration noch einmal ausführst, danach auch diese zweite noch einmal, sonst fehlen im Profil die neuen Angaben (Mannschaft, Laderaum).
 
-### So spielt sich der Hafen
+## Migration 4 einspielen: offene Welt mit fünf Inseln
 
-- Nach dem Anmelden führt **Zum Hafen** in den Hafen von Port Royal. Von dort aus läufst du mit **Auslaufen** ins Gefecht.
-- **Markt:** Waren kaufen und verkaufen. Gekauftes liegt im Hafenlager. Wird eine Ware knapp, steigt ihr Preis, die Händler füllen ihre Bestände über einige Stunden wieder auf. Kaufen kostet 10 % über, Verkaufen bringt 10 % unter dem Marktpreis.
-- **Werft:** Je 10 % Rumpf braucht es 1 Planke, je 10 % Takelage 1 Segeltuch, dazu 1 Gold Lohn pro Prozent. Material aus deinem Lager wird zuerst verbraucht, der Rest wird gekauft.
-- **Ausrüstung:** Munition (400 Kugeln Platz) und Proviant (20) an Bord nehmen, Matrosen anheuern (1 Gold pro Kopf, höchstens 220).
-- **Auslaufen** geht mit mindestens 10 % Rumpf und Takelage, 66 Mann und genug Proviant. Jede Ausfahrt isst 1 Proviant pro angefangene 50 Mann.
-- **Munition:** Jede Kanone verschießt pro Breitseite eine Kugel, eine volle Breitseite also 8. Ist eine Sorte alle, laden die Kanonen automatisch die Sorte mit dem größten Vorrat nach. Im Hafen warnt das Spiel, wenn weniger als 120 Kugeln an Bord sind.
-- **Nach dem Gefecht** bleiben Schaden, Verluste an Mannschaft und verschossene Munition am gespeicherten Schiff. Ein versenktes Starterschiff wird vorerst in den Hafen geschleppt (Wracks und Versicherung kommen später). Wer mitten im Gefecht geht, behält den Schaden bis dahin, es zählt aber nicht als Niederlage.
-- **Belohnung:** 150 Gold für einen Sieg gegen einen Mitspieler, 60 gegen die KI, 10 bei einer Niederlage.
+Für die offene Welt (fünf Häfen, Laderaum, Inselwirtschaft) braucht die Datenbank eine vierte Migration. Auch hier bleiben deine Spieler, Schiffe und dein Gold erhalten.
+
+1. In GitHub Desktop auf **Fetch origin** bzw. **Pull origin** klicken, damit du die neue Datei hast.
+2. Öffne im Projektordner die Datei `supabase/migrations/20261222000000_offene_welt.sql` und kopiere den **gesamten** Inhalt (`Strg+A`, `Strg+C`).
+3. Im Supabase-Dashboard links auf **SQL Editor**, dann **+** bzw. **New query**.
+4. Einfügen (`Strg+V`) und unten rechts auf **Run** klicken.
+5. Unten sollte **Success. No rows returned** stehen. Hinweise mit „NOTICE“ sind normal.
+6. Zur Kontrolle im **Table Editor**:
+   - Tabelle `ports` hat jetzt fünf Zeilen (Port Royal, Eichenholm, Eisenfels, Zuckerbucht, Fischerhuk).
+   - Es gibt die neue Tabelle `world_state`. Sie ist noch leer, der Spielserver schreibt beim ersten Speichern (spätestens nach einer Minute) eine Zeile `karibik` hinein.
+7. Den Spielserver neu starten (`Strg+C`, dann `npm run server`).
+
+Die Reihenfolge ist wichtig: Migration 1, 2, 3, dann 4. Falls du eine ältere Migration noch einmal ausführst, danach auch alle späteren noch einmal ausführen.
+
+### So spielt sich die offene Welt
+
+- **Fünf Inseln** mit eigenem Charakter: Port Royal (Hauptstadt, Rum und Proviant), Eichenholm (Holz, Planken, Hanf), Eisenfels (Eisen und Kugeln), Zuckerbucht (Zucker, Tabak, Getreide) und Fischerhuk (Fisch, Getreide, Segeltuch). Von Rand zu Rand segelt man etwa 5 bis 10 Minuten.
+- **Echte Lager:** Jede Insel hat Bestände, die sie selbst herstellt und verbraucht. Der Preis ergibt sich aus dem Bestand. Waren kommen nur an, wenn Schiffe sie hinbringen. Werden Händler auf einer Route abgefangen, steigt am Ziel der Preis.
+- **Bevölkerung:** Fisch und Getreide sind Grundbedarf, Zucker, Rum und Tabak Luxus. Satte Inseln wachsen, hungernde schrumpfen (mit Ober- und Untergrenze). Den Zustand zeigt das Hafenfenster.
+- **Anlegen und Ablegen** passiert in der Welt: Segle in die Hafeneinfahrt (der kleine innere Ring), dann öffnet sich das Hafenfenster. **Auslaufen** setzt dich vor den Hafen.
+- **Schutzzone:** Der große Ring um jeden Hafen. Dort kann niemand schießen und es gibt keine Zusammenstöße. Wer draußen geschossen hat, ist erst nach 20 Sekunden wieder geschützt.
+- **Markt:** Handelswaren (Nahrung, Rohstoffe, Bauteile, Luxus) kommen in den **Laderaum** (100 Stück bei der Fregatte). Munition und Proviant kommen ins Hafenlager und von dort mit **Ausrüstung** an Bord. Die **Preistafel** zeigt die Preise aller Häfen.
+- **NPC-Händler** fahren Waren nach Gewinn, fliehen vor Gefahr in die Schutzzonen, werfen notfalls Ladung über Bord und streichen die Flagge. **Piraten** kreuzen in der Kartenmitte.
+- **Beute:** Ein besiegtes Schiff hinterlässt eine Kiste mit einem Teil seiner Ladung (gestrichene Flagge mehr, versenkt weniger). Segle darüber, um sie einzusammeln. Für Piraten gibt es 80 Gold Kopfgeld.
+- **Werft und Ausrüstung** gibt es in jedem Hafen. Fehlendes Material wird zum Preis der Insel gekauft.
+- **Niederlage:** Dein Schiff wird in den Hafen geschleppt, aus dem du ausgelaufen bist. Die Ladung ist weg, der Schaden bleibt. Wer mitten im Gefecht das Spiel verlässt, lässt sein Schiff noch 30 Sekunden in der Welt.
 - **Notversorgung:** Wer weniger als 50 Gold hat und nicht auslaufen kann, bekommt bei der Hafenbehörde kostenlos Rumpf und Takelage bis 25 %, Mindestbesatzung und Proviant für eine Fahrt.
-- Ohne Konto (Gastmodus) gibt es keinen Hafen, Gäste segeln wie bisher mit voller Munition.
+- **Gäste** (ohne Konto) spielen genauso, nur wird nichts gespeichert.
 
-Im **Table Editor** siehst du unter `market` die Bestände der Händler und unter `event_log` jeden Kauf, jede Reparatur und jede Ausfahrt.
+Im **Table Editor** siehst du unter `event_log` jeden Kauf, jede Reparatur und jede Fahrt, und unter `world_state` den gespeicherten Zustand der Inseln.
 
 ## Wie es technisch funktioniert
 
@@ -152,8 +170,9 @@ Im **Table Editor** siehst du unter `market` die Bestände der Händler und unte
 | Tabelle | Inhalt |
 | --- | --- |
 | `players` | Kapitänsname, Gold, Heimathafen, Siege, Niederlagen, aktives Schiff |
-| `ships` | Schiffe mit Typ, Name, Rumpf, Takelage, Mannschaft, Status (im Hafen, auf See, versenkt), Ort |
-| `market` | Händler je Hafen und Ware: Bestand, Zielbestand, Preisfaktor |
+| `ships` | Schiffe mit Typ, Name, Rumpf, Takelage, Mannschaft, Status (im Hafen, auf See, versenkt), Hafen |
+| `market` | Reserve aus Migration 2 (die Preise macht jetzt der Spielserver aus `world_state`) |
+| `world_state` | Inselwirtschaft als JSON: Lager und Bevölkerung aller Inseln (nur der Spielserver liest und schreibt) |
 | `items` | Gegenstände mit Typ und Menge, jeweils genau an einem Ort: Hafenlager oder Schiff |
 | `ports`, `ship_types`, `item_types` | Stammdaten: Häfen, Schiffstypen, Warentypen |
 | `event_log` | Protokoll: neuer Spieler, Käufe, Verkäufe, Reparaturen, Ausfahrten, Siege, Niederlagen |
@@ -162,7 +181,8 @@ Neue Spieler starten in **Port Royal** mit 500 Gold, der Fregatte *Möwe*, 320 K
 
 ### Bewusst noch nicht gebaut
 
-- Echter Verlust von Schiffen mit Wracks, Beute und Versicherung (Phase 4, kommt mit der offenen Seekarte). Bis dahin werden versenkte Schiffe abgeschleppt.
-- Handel zwischen mehreren Häfen und Laderaum für Handelswaren (kommt mit der Seekarte).
+- Echter Verlust von Schiffen mit Wracks und Versicherung. Bis dahin werden besiegte Schiffe abgeschleppt, nur die Ladung geht verloren.
+- Positionen auf See werden nicht gespeichert: Wer das Spiel verlässt, liegt wieder im Hafen, aus dem er ausgelaufen ist.
+- Gilden, Werkstätten und Kontore (Phase 5).
 - Passwort vergessen, Login mit Google oder Discord, Kapitänsnamen ändern.
 - Eigener Mail-Versand (SMTP) für die E-Mail-Bestätigung.

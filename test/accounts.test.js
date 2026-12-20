@@ -6,8 +6,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
 import * as Sim from '../src/sim/index.js';
-import { startServer, REWARDS } from '../server/index.mjs';
-import { createWorld } from '../server/world.mjs';
+import { startServer } from '../server/index.mjs';
+import { islandById } from '../src/world/map.js';
 import { createMemoryAccounts, supabaseConfigFromEnv } from '../server/accounts.mjs';
 
 const TOKENS = {
@@ -16,7 +16,7 @@ const TOKENS = {
 };
 
 async function withServer(opts, fn) {
-  const server = await startServer({ port: 0, log: () => {}, ...opts });
+  const server = await startServer({ port: 0, log: () => {}, world: { npcs: false }, ...opts });
   const url = `ws://127.0.0.1:${server.port}/ws`;
   const open = () => new Promise((ok, fail) => {
     const ws = new WebSocket(url), inbox = [];
@@ -86,11 +86,16 @@ test('Anmelden: Profil kommt zurück, Schiff trägt den Kapitänsnamen, falsches
     assert.equal(prof.profile.name, 'Fabi');
     assert.equal(prof.profile.gold, 500);
     assert.equal(prof.profile.ships[0].name, 'Möwe');
-    const snap = await waitFor(p.inbox, m => m.type === 'snapshot' && /Fabi/.test(m.state.ships[0].name));
-    assert.equal(snap.state.ships[0].name, 'Fregatte Möwe (Fabi)');
+    p.send({ type: 'sail' });
+    await waitFor(p.inbox, m => m.type === 'sailed' && m.profile);
+    const snap = await waitFor(p.inbox, m => m.type === 'snapshot' && m.you);
+    assert.equal(snap.state.ships.find(s => s.id === snap.you).name, 'Möwe (Fabi)');
 
+    // Abmelden: die Fahrt des Kontos endet, man ist wieder Gast im Hafen
     p.send({ type: 'logout' });
-    await waitFor(p.inbox, m => m.type === 'snapshot' && m.state.ships[0].name === 'Fregatte Möwe');
+    assert.equal((await waitFor(p.inbox, m => m.type === 'profile' && !m.profile && m.port)).port, 'port_royal');
+    for (let i = 0; i < 50 && accounts.players.get('u1').ships[0].status !== 'im_hafen'; i++) await new Promise(ok => setTimeout(ok, 20));
+    assert.equal(accounts.players.get('u1').ships[0].status, 'im_hafen');
     p.ws.close();
   });
 });
@@ -110,37 +115,29 @@ test('Dasselbe Konto in zweitem Fenster wirft das erste hinaus', async () => {
   });
 });
 
-test('Gefecht vorbei: Sieger und Verlierer bekommen Gold und Statistik', async () => {
+test('Sieg auf See: Kopfgeld für einen Piraten landet beim Anlegen auf dem Konto', async () => {
   const accounts = createMemoryAccounts(TOKENS);
   await withServer({ accounts }, async ({ server, open }) => {
-    const a = await open(), b = await open();
+    const a = await open();
     a.send({ type: 'auth', token: 'token-fabi-xxxxxxxxxxxxxxxx' });
-    b.send({ type: 'auth', token: 'token-gast-yyyyyyyyyyyyyyyy' });
     await waitFor(a.inbox, m => m.type === 'profile' && m.profile);
-    await waitFor(b.inbox, m => m.type === 'profile' && m.profile);
-    a.send({ type: 'sail' }); b.send({ type: 'sail' });
+    a.send({ type: 'sail' });
     await waitFor(a.inbox, m => m.type === 'sailed' && m.profile);
-    await waitFor(b.inbox, m => m.type === 'sailed' && m.profile);
-    Sim.getShip(server.world.state, 'b').structure = 0;           // Schiff b sinkt
-    const win = await waitFor(a.inbox, m => m.type === 'profile' && m.reward);
-    const loss = await waitFor(b.inbox, m => m.type === 'profile' && m.reward);
-    assert.deepEqual(win.reward, { won: true, gold: REWARDS.winVsHuman });
-    assert.equal(win.profile.gold, 500 + REWARDS.winVsHuman);
-    assert.equal(win.profile.wins, 1);
-    assert.deepEqual(loss.reward, { won: false, gold: REWARDS.loss });
-    assert.equal(loss.profile.losses, 1);
-    a.ws.close(); b.ws.close();
+    const w = server.world, me = Sim.getShip(w.state, w.shipOf(1));
+    // Ein Pirat taucht auf und streicht nach unserem Treffer die Flagge
+    const pirate = Sim.createShip('pirat-test', 'piraten', 'Pirat Test', me.x + 300, me.y, 0);
+    pirate.kind = 'pirate';
+    w.state.ships.push(pirate);
+    w.holds.set(pirate.id, { items: { rum: 10 }, cap: 50 });
+    pirate.lastHitBy = me.id; pirate.lastHitAt = w.state.time; pirate.crew = 0;
+    const win = await waitFor(a.inbox, m => m.type === 'snapshot' && m.events.some(e => e.type === 'victory'));
+    assert.equal(win.events.find(e => e.type === 'victory').bounty, 80);
+    const pr = islandById('port_royal').port;
+    me.x = pr.x; me.y = pr.y;
+    const docked = await waitFor(a.inbox, m => m.type === 'docked');
+    assert.equal(docked.wins, 1);
+    assert.equal(docked.profile.wins, 1);
+    assert.equal(docked.profile.gold, 500 + 80);
+    a.ws.close();
   });
-});
-
-test('Welt meldet jedes Gefechtsende genau einmal', () => {
-  const results = [];
-  const w = createWorld({ onResult: r => results.push(r) });
-  w.join(1);
-  Sim.getShip(w.state, 'b').structure = 0;
-  for (let i = 0; i < 30; i++) w.tick();
-  assert.equal(results.length, 1);
-  assert.equal(results[0].winner, 'a');
-  const mine = results[0].ships.find(s => s.player === 1);
-  assert.equal(mine.opponentHuman, false, 'Gegner war die KI');
 });

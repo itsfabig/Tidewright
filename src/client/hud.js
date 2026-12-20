@@ -27,7 +27,8 @@ export function createHUD() {
   function buildShip(prefix, name, enemy) {
     const div = document.createElement('div');
     div.className = 'ship' + (enemy ? ' enemy' : '');
-    div.innerHTML = `<b>${name}</b><div class="row">
+    div.id = prefix + 'Panel';
+    div.innerHTML = `<b id="${prefix}Name">${name}</b><div class="row">
       <svg class="diag" viewBox="-16 -48 32 96" aria-hidden="true">
         <path class="hullBg" d="M0,-47 Q13.5,-30 13.5,-4 L12,38 Q11,46 0,46 Q-11,46 -12,38 L-13.5,-4 Q-13.5,-30 0,-47Z"/>
         ${Object.entries(ZONES).map(([z, d]) => `<path class="zone" id="${prefix}z_${z}" d="${d}"/>`).join('')}
@@ -69,14 +70,14 @@ export function createHUD() {
     if (!s.alive) st.push(`<b>${s.cause}</b>`);
     if (s.fire > 0) st.push('<b>Feuer!</b>');
     if (s.leaks) st.push(`${s.leaks} Leck${s.leaks > 1 ? 's' : ''}`);
-    const lost = C.ship.guns * 2 - s.guns.port.filter(Boolean).length - s.guns.starboard.filter(Boolean).length;
+    const lost = (s.gunsFitted ?? C.ship.guns) * 2 - s.guns.port.filter(Boolean).length - s.guns.starboard.filter(Boolean).length;
     if (lost) st.push(`${lost} Kanone${lost > 1 ? 'n' : ''} zerstört`);
     if (s.repair.hull.t > 0 || s.repair.rig.t > 0) st.push('repariert …');
     set($(prefix + 'Stat'), 'innerHTML', st.join(' · '));
   }
 
   function update(state) {
-    const p = Sim.getShip(state, 'player'), e = Sim.getShip(state, 'enemy'), w = state.wind;
+    const p = Sim.getShip(state, 'player'), e = Sim.getShip(state, state.enemyId ?? 'enemy'), w = state.wind;
     el.wind.setAttribute('transform', `rotate(${deg(w.from + Math.PI).toFixed(1)})`);
     el.needle.setAttribute('transform', `rotate(${deg(p.heading).toFixed(1)})`);
     set(el.windTxt, 'textContent', `Wind aus ${cards[Math.round(deg(w.from) / 45) % 8]} (${Math.round(deg(w.from))}°)`);
@@ -114,7 +115,14 @@ export function createHUD() {
     });
     set(el.aim, 'textContent', `${Math.round(Sim.predictImpact(p, 'starboard').range)} m · ${fmt(p.elev.starboard * 180 / Math.PI)}°`);
 
-    shipPanel('p', p); shipPanel('e', e);
+    shipPanel('p', p);
+    // Offene Welt: das nächste Schiff zeigen, sonst den Platz frei lassen
+    $('ePanel').hidden = !e;
+    if (e) {
+      shipPanel('e', e);
+      set($('eName'), 'textContent', state.openWorld ? e.name : 'Feindliche Fregatte');
+      $('ePanel').className = 'ship ' + (e.team === 'haendler' ? 'trader' : e.team === 'piraten' ? 'enemy pirate' : 'enemy');
+    }
   }
   return { update };
 }

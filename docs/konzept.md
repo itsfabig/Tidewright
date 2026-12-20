@@ -181,10 +181,10 @@ Das Spiel wächst in sechs Phasen. Jede endet mit etwas Spielbarem, und erst wen
 
 ```mermaid
 flowchart TB
-  P1["<b>Phase 1 · Segelkampf-Prototyp (in Arbeit)</b><br/>Spieler gegen ein KI-Schiff: Wind, Segel, Ruder, Breitseiten, Schaden.<br/>Simulation und Canvas-Darstellung strikt getrennt."]
-  P2["<b>Phase 2 · Server und Duell</b><br/>Simulation auf einem Node.js-Server, zwei Spieler über WebSockets.<br/>Browser sagt die eigene Bewegung voraus, der Server entscheidet über Treffer."]
-  P3["<b>Phase 3 · Offene See</b><br/>Weltserver mit Interessengebieten, viele Schiffe, Häfen als feste Orte.<br/>Login über Supabase, Spieler und Schiffe dauerhaft gespeichert, Starterschiff."]
-  P4["<b>Phase 4 · Häfen, Markt und Verlust</b><br/>Lager, Laderaum und Marktaufträge je Hafen, Handel als Transaktion.<br/>Full Loot mit Wracks, Versicherung und Schutzzonen."]
+  P1["<b>Phase 1 · Segelkampf-Prototyp (fertig)</b><br/>Spieler gegen ein KI-Schiff: Wind, Segel, Ruder, Breitseiten, Schaden.<br/>Simulation und Canvas-Darstellung strikt getrennt."]
+  P2["<b>Phase 2 · Server und Duell (fertig)</b><br/>Simulation auf einem Node.js-Server, zwei Spieler über WebSockets.<br/>Browser sagt die eigene Bewegung voraus, der Server entscheidet über Treffer."]
+  P3["<b>Phase 3 · Offene See (erste Fassung)</b><br/>Weltserver mit Interessengebieten, viele Schiffe, Häfen als feste Orte.<br/>Login über Supabase, Spieler und Schiffe dauerhaft gespeichert, Starterschiff."]
+  P4["<b>Phase 4 · Häfen, Markt und Verlust (teilweise)</b><br/>Lager, Laderaum und Marktaufträge je Hafen, Handel als Transaktion.<br/>Full Loot mit Wracks, Versicherung und Schutzzonen."]
   P5["<b>Phase 5 · Handwerk, Besitz und Gilden</b><br/>Rezepte, Werkstätten und Werften bis zum Bau ganzer Schiffe.<br/>Häuser und Kontore, Gilden mit gemeinsamem Lager und Konvois."]
   P6["<b>Phase 6 · 3D-Ansicht und Skalierung</b><br/>Three.js-Renderer im Stil von Port Royale 4 auf derselben Simulation.<br/>Mehrere Weltserver je Kartenzone."]
   P1 -- "weiter, wenn sich der Kampf gut anfühlt" --> P2
@@ -194,6 +194,10 @@ flowchart TB
   P5 -- "weiter, wenn die Wirtschaft trägt" --> P6
 ```
 
+**Stand der offenen Welt:** Fünf Inseln mit Häfen, Schutzzonen und eigener Wirtschaft (Lager, Produktionsketten, Bevölkerung), Laderaum, Anlegen durch Einsegeln, NPC-Händler und Piraten, Beutekisten, Interessengebiete und KI-Kapitäne über das Netzwerk (`npm run bots`). Noch offen aus Phase 4: Wracks, Versicherung, Marktaufträge zwischen Spielern.
+
+**Ideen für Phase 5 (Gilden), bewusst noch nicht gebaut:** Werkstätten, die Rohstoffe einer Insel weiterverarbeiten (z. B. Rumbrennerei, Seilerei), Kontore mit eigenem Lager in fremden Häfen, gemeinsames Gildenlager, Konvois mit Geleitschutz, Kapitäne als angeheuerte NPCs.
+
 Phase 6 ist nicht an eine feste Stelle gebunden: Der 3D-Renderer kann jederzeit entstehen, weil er nur den Zustand der Simulation liest. Zonen-Server werden erst nötig, wenn ein einzelner Weltserver voll ist.
 
 ## Offene Fragen und Risiken
@@ -202,9 +206,9 @@ Phase 6 ist nicht an eine feste Stelle gebunden: Der 3D-Renderer kann jederzeit 
 
 - [ ] Wie viel Ausrüstung bleibt im Wrack, wie viel wird zerstört? Davon hängt ab, wie stark die Nachfrage wächst.
 - [ ] Gibt es Nationen oder Fraktionen wie in Naval Action, oder nur Gilden?
-- [ ] Wie groß ist die Karte, und wie lange dauert eine typische Handelsfahrt?
+- [x] Wie groß ist die Karte, und wie lange dauert eine typische Handelsfahrt? Erste Karte: fünf Inseln, 5 bis 10 Minuten von Rand zu Rand, eine Handelsfahrt dauert 2 bis 4 Minuten.
 - [ ] Werden Gebäude gekauft, gepachtet oder erobert?
-- [ ] Soll es NPC-Händler oder Piraten geben, damit die Welt bei wenigen Spielern belebt ist?
+- [x] Soll es NPC-Händler oder Piraten geben, damit die Welt bei wenigen Spielern belebt ist? Ja: acht NPC-Händler mit echter Ladung und drei Piraten in der Kartenmitte.
 - [ ] Welche Teile des GitHub-Repositorys und welches Supabase-Konto werden genutzt?
 
 **Risiken**

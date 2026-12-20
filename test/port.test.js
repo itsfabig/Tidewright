@@ -7,9 +7,10 @@ import assert from 'node:assert/strict';
 import WebSocket from 'ws';
 import * as Sim from '../src/sim/index.js';
 import { PORT_RULES, unitPrice, buyTotal, sellTotal, regenStock, seaworthiness } from '../src/port/rules.js';
-import { startServer, sanitizePortRequest, REWARDS } from '../server/index.mjs';
-import { createWorld, loadoutFromDb, conditionForDb } from '../server/world.mjs';
+import { startServer, sanitizePortRequest } from '../server/index.mjs';
+import { loadoutFromDb, conditionForDb } from '../server/world.mjs';
 import { createMemoryAccounts } from '../server/accounts.mjs';
+import { islandById } from '../src/world/map.js';
 
 const TOKENS = {
   'token-fabi-xxxxxxxxxxxxxxxx': { id: 'u1', name: 'Fabi' },
@@ -96,7 +97,9 @@ test('Spiellogik: Munitionsvorrat begrenzt Breitseiten, Zustand lässt sich spei
 });
 
 test('Hafen-Anfragen werden streng geprüft', () => {
-  assert.deepEqual(sanitizePortRequest({ action: 'trade', item: 'rum', qty: 5 }), { action: 'trade', args: { item: 'rum', qty: 5, buy: false } });
+  assert.deepEqual(sanitizePortRequest({ action: 'trade', item: 'rum', qty: 5 }), { action: 'trade', args: { item: 'rum', qty: 5, buy: false, place: 'hold' } });
+  assert.equal(sanitizePortRequest({ action: 'trade', item: 'rum', qty: 5, place: 'store' }).args.place, 'store');
+  assert.equal(sanitizePortRequest({ action: 'trade', item: 'gold', qty: 5 }), null, 'nur Waren, die es gibt');
   assert.equal(sanitizePortRequest({ action: 'trade', item: 'rum', qty: 5.5 }), null);
   assert.equal(sanitizePortRequest({ action: 'trade', item: "rum'; drop", qty: 5 }), null);
   assert.equal(sanitizePortRequest({ action: 'trade', item: 'rum', qty: 0 }), null);
@@ -152,94 +155,110 @@ test('Notversorgung nur für arme Kapitäne, danach wieder seetüchtig', async (
   assert.ok(await acc.startSortie('u1'));
 });
 
-test('Welt: Ausfahrt übernimmt den gespeicherten Zustand und meldet ihn am Ende', () => {
-  const results = [];
-  const w = createWorld({ onResult: r => results.push(r) });
-  w.join(1);
-  const sortie = { userId: 'u1', shipId: 's1' };
-  w.equip(1, loadoutFromDb({ hull: 50, rig: 80, crew: 100, ammo: { rundkugel: 16, kettenkugel: 0, kartaetsche: 0 } }), sortie);
-  const ship = Sim.getShip(w.state, 'a');
-  assert.deepEqual(Sim.shipCondition(ship), { hull: 50, rig: 80, crew: 100, ammo: { round: 16, chain: 0, grape: 0 } });
-  assert.equal(w.snapshot().slots[0].sortie, true);
-  Sim.getShip(w.state, 'b').structure = 0;
-  for (let i = 0; i < 5; i++) w.tick();
-  assert.equal(results.length, 1);
-  assert.equal(results[0].ships[0].sortie, sortie);
-  assert.deepEqual(conditionForDb(results[0].ships[0].ship).ammo, { rundkugel: 16, kettenkugel: 0, kartaetsche: 0 });
-  assert.equal(w.sortieOf(1), null, 'Ausfahrt endet mit dem Gefecht');
+test('Laderaum und Fahrten im Speicher-Konto (wie die SQL-Funktionen)', async () => {
+  const acc = createMemoryAccounts();
+  await acc.ensurePlayer('u1', 'Fabi');
+  await assert.rejects(acc.trade('u1', { port: 'port_royal', item: 'rum', qty: 10, gold: 9999, place: 'hold' }), e => /nur 500/.test(e.player));
+  await assert.rejects(acc.trade('u1', { port: 'eisenfels', item: 'rum', qty: 1, gold: 1, place: 'hold' }), e => /anderen Hafen/.test(e.player));
+  await assert.rejects(acc.trade('u1', { port: 'port_royal', item: 'rundkugel', qty: 1, gold: 1, place: 'hold' }), e => /nur Handelswaren/.test(e.player));
+  let r = await acc.trade('u1', { port: 'port_royal', item: 'rum', qty: 90, gold: 300, place: 'hold' });
+  assert.equal(r.profile.gold, 200);
+  assert.equal(onBoard(r.profile, 'rum'), 90);
+  await assert.rejects(acc.trade('u1', { port: 'port_royal', item: 'zucker', qty: 20, gold: 10, place: 'hold' }), e => /nur noch Platz für 10/.test(e.player));
+
+  // Fahrt nach Fischerhuk: unterwegs 30 Zucker erbeutet, Rumpf beschädigt, ein Sieg mit Kopfgeld
+  const lo = await acc.startSortie('u1');
+  const p = await acc.endVoyage('u1', lo.ship, { port: 'fischerhuk', cond: { hull: 70, rig: 100, crew: 200, ammo: {} }, hold: { rum: 90, zucker: 30 }, wins: 1, gold: 80 });
+  assert.equal(p.ships[0].port, 'fischerhuk');
+  assert.equal(p.ships[0].hull, 70);
+  assert.equal(onBoard(p, 'rum') + onBoard(p, 'zucker'), 100, 'nie mehr als der Laderaum fasst');
+  assert.equal(p.wins, 1);
+  assert.equal(p.gold, 280);
+  assert.equal(await acc.endVoyage('u1', lo.ship, { port: 'fischerhuk', cond: { hull: 100, rig: 100, crew: 220 }, gold: 999 }), null, 'zweimal beenden geht nicht');
+
+  // Besiegt: Ladung weg, Niederlage gezählt, zurück im Heimathafen
+  const lo2 = await acc.startSortie('u1');
+  const q = await acc.endVoyage('u1', lo2.ship, { port: 'port_royal', cond: { hull: 0, rig: 10, crew: 30, ammo: {} }, hold: {}, lost: true });
+  assert.equal(onBoard(q, 'rum'), 0);
+  assert.equal(q.losses, 1);
+  assert.equal(q.ships[0].port, 'port_royal');
 });
 
-test('Server: im Hafen handeln, auslaufen, Schaden und Munition werden gespeichert', async () => {
+test('Zustand aus der Datenbank wird zum Schiff und zurück', () => {
+  const lo = loadoutFromDb({ hull: 50, rig: 80, crew: 100, ammo: { rundkugel: 16, kettenkugel: 0, kartaetsche: 0 } });
+  const ship = Sim.applyLoadout(Sim.createState(1).ships[0], lo);
+  assert.deepEqual(Sim.shipCondition(ship), { hull: 50, rig: 80, crew: 100, ammo: { round: 16, chain: 0, grape: 0 } });
+  assert.deepEqual(conditionForDb(ship).ammo, { rundkugel: 16, kettenkugel: 0, kartaetsche: 0 });
+});
+
+test('Server mit Konto: kaufen, auslaufen, Schaden und Munition werden beim Anlegen gespeichert', async () => {
   const accounts = createMemoryAccounts(TOKENS);
-  await withServer({ accounts }, async ({ server, open }) => {
+  await withServer({ accounts, world: { npcs: false } }, async ({ server, open }) => {
     const a = await open();
     await login(a, 'token-fabi-xxxxxxxxxxxxxxxx');
     let r = await port(a, { action: 'view' });
     assert.equal(r.port.name, 'Port Royal');
-    assert.ok(r.market.length >= 10);
+    assert.ok(r.market.length >= 14);
     r = await port(a, { action: 'trade', item: 'zucker', qty: 5 });
-    assert.match(r.message, /5 × Zucker/);
+    assert.match(r.message ?? r.error, /5 × Zucker/);
     r = await port(a, { action: 'trade', item: 'zucker', qty: 99999 });
     assert.match(r.error, /Ungültig/);
-
-    // Im Hafen steuert man nicht
-    const x0 = Sim.getShip(server.world.state, 'a').rudderInput;
-    a.send({ type: 'input', cmd: { rudder: 1 } });
-    await new Promise(ok => setTimeout(ok, 60));
-    assert.equal(Sim.getShip(server.world.state, 'a').rudderInput, x0);
 
     a.send({ type: 'sail' });
     const sailed = await waitFor(a.inbox, m => m.type === 'sailed');
     assert.ok(sailed.profile, sailed.error);
     assert.equal(onBoard(sailed.profile, 'proviant'), 15, '220 Mann essen 5 Proviant');
-    r = await port(a, { action: 'view' });
-    assert.match(r.error, /auf See/);
+    assert.equal(accounts.players.get('u1').ships[0].status, 'auf_see');
 
-    // Gefecht: 20 Kugeln verschossen, Rumpf beschädigt, Gegner sinkt
-    const me = Sim.getShip(server.world.state, 'a');
+    const me = Sim.getShip(server.world.state, server.world.shipOf(1));
+    assert.match(me.name, /Fabi/);
     me.ammoStock.round -= 20;
     me.structure = me.structureMax * 0.5;
-    Sim.getShip(server.world.state, 'b').structure = 0;
-    const done = await waitFor(a.inbox, m => m.type === 'profile' && m.reward);
-    assert.deepEqual(done.reward, { won: true, gold: REWARDS.winVsAI });
+    const dest = islandById('eichenholm').port;
+    me.x = dest.x; me.y = dest.y;
+    const done = await waitFor(a.inbox, m => m.type === 'docked');
+    assert.equal(done.port, 'eichenholm');
     const ship = done.profile.ships[0];
     assert.equal(ship.status, 'im_hafen');
+    assert.equal(ship.port, 'eichenholm');
     assert.equal(ship.hull, 75, 'Struktur 50 %, Panzerung voll');
     assert.equal(onBoard(done.profile, 'rundkugel'), 180);
+    assert.equal(onBoard(done.profile, 'zucker'), 5, 'Ladung kommt mit');
     r = await port(a, { action: 'repair', kind: 'hull', pct: 25 });
-    assert.equal(r.profile.ships[0].hull, 100);
+    assert.equal(r.profile.ships[0].hull, 100, r.error);
     a.ws.close();
   });
 });
 
-test('Server: wer während der Ausfahrt geht, behält den Schaden', async () => {
+test('Server: wer ohne Gefecht geht, beendet die Fahrt ohne Niederlage', async () => {
   const accounts = createMemoryAccounts(TOKENS);
-  await withServer({ accounts }, async ({ server, open }) => {
-    const a = await open(), b = await open();
+  await withServer({ accounts, world: { npcs: false } }, async ({ server, open }) => {
+    const a = await open();
     await login(a, 'token-fabi-xxxxxxxxxxxxxxxx');
     a.send({ type: 'sail' });
     await waitFor(a.inbox, m => m.type === 'sailed' && m.profile);
-    Sim.getShip(server.world.state, server.world.shipOf(1) ?? 'a').crew = 120;
+    Sim.getShip(server.world.state, server.world.shipOf(1)).crew = 120;
     a.ws.close();
     for (let i = 0; i < 50 && accounts.players.get('u1').ships[0].status !== 'im_hafen'; i++) await new Promise(ok => setTimeout(ok, 20));
     const s = accounts.players.get('u1').ships[0];
     assert.equal(s.status, 'im_hafen');
     assert.equal(s.crew, 120);
     assert.equal(accounts.players.get('u1').losses, 0, 'Flucht zählt nicht als Niederlage');
-    b.ws.close();
   });
 });
 
-test('Gastmodus: kein Hafen, Gäste steuern und schießen wie bisher', async () => {
-  await withServer({}, async ({ server, open }) => {
+test('Gastmodus: Gäste handeln und segeln wie Kontoinhaber, nur ohne Speichern', async () => {
+  await withServer({ world: { npcs: false } }, async ({ server, open }) => {
     const p = await open();
     await waitFor(p.inbox, m => m.type === 'welcome');
-    assert.match((await port(p, { action: 'view' })).error, /nur mit Konto/);
+    const r = await port(p, { action: 'view' });
+    assert.equal(r.profile.gold, 500);
+    p.send({ type: 'input', cmd: { rudder: 1 } });          // im Hafen: kein Schiff, nichts passiert
+    p.send({ type: 'sail' });
+    await waitFor(p.inbox, m => m.type === 'sailed' && m.profile);
     p.send({ type: 'input', cmd: { rudder: 1 } });
     await new Promise(ok => setTimeout(ok, 60));
-    const ship = Sim.getShip(server.world.state, 'a');
-    assert.equal(ship.rudderInput, 1);
-    assert.equal(ship.ammoStock, null, 'Gäste haben unbegrenzt Munition');
+    assert.equal(Sim.getShip(server.world.state, server.world.shipOf(1)).rudderInput, 1);
     p.ws.close();
   });
 });

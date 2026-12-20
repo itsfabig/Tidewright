@@ -1,63 +1,79 @@
 // =====================================================================
-// SPIELSCHLEIFE im Mehrspieler-Modus (online.html).
+// SPIELSCHLEIFE der offenen Welt (online.html).
 //
-// Der Server rechnet die Welt. Der Browser
-//   1. schickt seine Kommandos (gleiches Format wie im Einzelspieler),
-//   2. übernimmt jeden Snapshot des Servers als neuen State,
-//   3. rechnet zwischen zwei Snapshots selbst weiter (nur Bewegung, keine
-//      Schüsse), damit die Darstellung mit 60 Bildern pro Sekunde flüssig
-//      bleibt. Der nächste Snapshot korrigiert eventuelle Abweichungen.
-// Grafik- und Soundeffekte kommen nur aus den Ereignissen des Servers.
+// Der Server rechnet die Welt mit Inseln, Häfen, Händlern und Piraten.
+// Der Browser
+//   1. liegt im Hafen (Hafenfenster: Markt, Preise, Werft, Ausrüstung)
+//      oder ist auf See und schickt seine Kommandos,
+//   2. übernimmt jeden Snapshot (nur die eigene Umgebung) als State,
+//   3. rechnet zwischen zwei Snapshots selbst weiter (nur Bewegung),
+//      damit die Darstellung flüssig bleibt.
+// Wer in den gelben Ring vor einer Hafenstadt segelt, läuft dort ein.
+// Gäste und angemeldete Kapitäne spielen gleich, nur bei Gästen wird
+// nichts gespeichert.
 // =====================================================================
 
 import * as Sim from '../sim/index.js';
+import { MAP, nearestPort, safeZoneAt, islandById } from '../world/map.js';
+import { GOODS } from '../world/economy.js';
 import { createInput } from './input.js';
 import { createSound } from './sound.js';
 import { createRenderer } from './renderer.js';
 import { createHUD } from './hud.js';
 import { createTouch } from './touch.js';
-import { connect, defaultUrl, toView } from './net.js';
+import { connect, defaultUrl, toWorldView } from './net.js';
 import { createAccount } from './account.js';
 import { createPort } from './port.js';
+import { createMinimap } from './minimap.js';
 
 const STEP = 1 / 60;
 const SEND_INTERVAL = 0.05;          // Ruder und Visier höchstens 20-mal pro Sekunde senden
 const $ = id => document.getElementById(id);
+const fmt = n => Number(n).toLocaleString('de-DE');
 
-const canvas = $('view');
+const canvas = $('view'), stage = $('stage');
 const Input = createInput(canvas);
 const Sound = createSound();
 const HUD = createHUD();
 const renderer = await createRenderer(canvas, { banner: $('banner'), vignette: $('vignette') });
+renderer.setMap?.(MAP);
 new ResizeObserver(() => renderer.resize()).observe(canvas);
 renderer.resize();
-const Touch = createTouch({ input: Input, renderer, stage: $('stage'), canvas, canPause: false });
+const Touch = createTouch({ input: Input, renderer, stage, canvas, canPause: false });
+const minimap = createMinimap($('mapCard'), MAP);
 
 const ov = { box: $('overlay'), title: $('ovTitle'), text: $('ovText'), btn: $('ovBtn') };
-const statusEl = $('netStatus');
-let state = null, me = null, slots = [], netStatus = 'connecting', snapTime = 0;
+const statusEl = $('netStatus'), seaEl = $('seaStatus');
+let state = null, me = null, hold = null, netStatus = 'connecting';
 let acc = 0, last = performance.now(), sinceSend = 0, lastRudder = 0;
-let shownResult = false, curtain = true, lastReward = null, kickedReason = '';
-let net = null, account = null;
-let atSea = false;                   // angemeldet und gerade auf Ausfahrt
-let sortieRound = false;             // dieses Gefecht wird gespeichert
+let net = null, account = null, kickedReason = '';
+let dockedAt = 'port_royal';        // Hafen, in dem wir liegen (null = auf See)
+let gold = null;                    // Gold laut letztem Profil
+const cache = new Map();            // Schiffe aus dem letzten Snapshot (für ferne Schiffe)
 
-// Hafen (nur mit Konto): Markt, Werft, Ausrüstung, von dort aus auslaufen
+// Hafen: Markt, Preise, Werft, Ausrüstung, von dort aus auslaufen
 const portRoot = document.createElement('div');
-$('stage').append(portRoot);
+stage.append(portRoot);
 const port = createPort(portRoot, {
   send: msg => net?.send(msg),
   onSail: () => net?.send({ type: 'sail' }),
   onClose: () => showDock(),
 });
-const captain = () => !!account?.profile;     // angemeldet mit geladenem Profil
+
+const banner = (text, sub, bad = false) => {
+  const b = $('banner');
+  b.textContent = text;
+  if (sub) { const sm = document.createElement('small'); sm.textContent = sub; b.append(sm); }
+  b.className = ''; void b.offsetWidth; b.className = 'show' + (bad ? ' bad' : '');
+};
+const goodsText = items => Object.entries(items ?? {}).filter(([, n]) => n > 0)
+  .map(([k, n]) => `${n} ${GOODS[k]?.name ?? k}`).join(', ');
 
 // Konto: Anmeldung über Supabase, falls der Server eine Datenbank hat. Sonst Gast.
 account = await createAccount($('account'), {
   onToken: token => net?.send(token ? { type: 'auth', token } : { type: 'logout' }),
-  onChange: ({ loggedIn, available, profile }) => {
-    if (curtain && !port.isOpen) ov.btn.textContent = profile ? 'Zum Hafen' : available && !loggedIn ? 'Als Gast lossegeln' : 'Lossegeln';
-    if (!profile && atSea) atSea = false;
+  onChange: ({ profile }) => {
+    if (profile) gold = profile.gold;
     updateStatus();
   },
 });
@@ -75,33 +91,50 @@ net = connect(new URLSearchParams(location.search).get('server') || defaultUrl()
   },
   onMessage: msg => {
     if (msg.type === 'snapshot') applySnapshot(msg);
+    else if (msg.type === 'welcome') { dockedAt = msg.port; me = null; updateStatus(); }
     else if (msg.type === 'profile') {
-      if (msg.reward) lastReward = msg.reward;
       account.setProfile(msg.profile, msg.error);
-      port.setProfile(msg.profile);
-      if (!msg.profile) leaveToGuest();
+      if (msg.port) dockedAt = msg.port;
+      if (msg.profile) gold = msg.profile.gold;
+      // Konto gewechselt: Hafenfenster neu laden (anderes Schiff, anderer Hafen)
+      if (port.isOpen) port.open();
     } else if (msg.type === 'port') {
-      if (msg.profile) account.setProfile(msg.profile);
+      if (msg.profile) setCaptain(msg.profile);
       port.handle(msg);
     } else if (msg.type === 'sailed') {
       if (msg.error) port.sailFailed(msg.error);
       else castOff(msg.profile);
-    } else if (msg.type === 'kicked') kickedReason = msg.reason;
+    } else if (msg.type === 'docked') docked(msg);
+    else if (msg.type === 'kicked') kickedReason = msg.reason;
   },
 });
 
+/** Neues Profil vom Server: Gold merken, beim Konto auch im Anmeldefeld zeigen (Gäste haben keins) */
+function setCaptain(profile) {
+  gold = profile.gold;
+  if (account.token) account.setProfile(profile);
+}
+
 function applySnapshot(msg) {
-  const renameEvents = toView(msg.state, msg.you);
-  state = msg.state; me = msg.you; slots = msg.slots;
+  const rename = toWorldView(msg, cache, Sim.createShip);
+  state = msg.state; me = msg.you; hold = msg.hold;
   acc = 0;
-  if (state.time < snapTime) newRound();       // Server hat eine neue Runde begonnen
-  snapTime = state.time;
-  const events = renameEvents(msg.events);
+  const events = rename(msg.events);
   const empty = events.find(e => e.type === 'noAmmo' && e.ship === 'player');
   if (empty) ammoWarning(empty);
+  worldBanners(events);
   renderer.onEvents(events, state);
   Sound.play(events, state);
-  updateStatus();
+}
+
+/** Ereignisse der offenen Welt, die nur der Browser ankündigt */
+function worldBanners(events) {
+  for (const e of events) {
+    if (e.type === 'loot' && e.ship === 'player') banner('Beute!', goodsText(e.items));
+    else if (e.type === 'victory' && e.ship === 'player') banner('Sieg!', `${e.victim} ist besiegt${e.bounty ? `, ${e.bounty} Gold Kopfgeld` : ''}`);
+    else if (e.type === 'jettison' && state.enemyId === e.ship) banner('Ladung über Bord!', 'Der Händler wirft Ware ab, sie treibt als Kiste im Wasser');
+    else if (e.type === 'struck' && e.ship !== 'player' && state.enemyId === e.ship) banner('Flagge gestrichen!', 'Segel über die Kiste, um die Beute einzusammeln');
+  }
 }
 
 /** Munition alle: groß einblenden, damit klar ist, warum die Kanonen schweigen */
@@ -110,36 +143,7 @@ function ammoWarning(e) {
   if (performance.now() - lastAmmoWarning < 2500) return;
   lastAmmoWarning = performance.now();
   const name = Sim.CONFIG.ammo[e.ammo]?.label ?? 'Kugeln';
-  const b = $('banner');
-  b.textContent = e.next ? `Keine ${name}n mehr` : 'Keine Kugeln mehr';
-  const sm = document.createElement('small');
-  sm.textContent = e.next ? `Lade ${Sim.CONFIG.ammo[e.next].label} nach` : 'Im Hafen neue Munition kaufen';
-  b.append(sm);
-  b.className = ''; void b.offsetWidth; b.className = 'show bad';
-}
-
-function newRound() {
-  if (shownResult && !captain()) ov.box.hidden = true;
-  shownResult = false;
-  lastReward = null;
-}
-
-function checkResult() {
-  if (curtain || !state.result || shownResult || state.time - state.resultTime < 2.2) return;
-  shownResult = true;
-  const p = Sim.getShip(state, 'player'), e = Sim.getShip(state, 'enemy');
-  const watching = !me;
-  const reward = lastReward && !watching ? ` Du bekommst ${lastReward.gold} Gold.` : '';
-  const title = state.result === 'win' && !watching ? 'Sieg!' : watching ? 'Gefecht vorbei' : 'Versenkt';
-  const what = state.result === 'win' ? `${e.name}: ${e.cause}.` : `${p.name}: ${p.cause}.`;
-  if (sortieRound) {
-    // Ausfahrt vorbei: zurück in den Hafen, Schaden und Munition sind gespeichert
-    atSea = false; sortieRound = false; curtain = true;
-    const towed = state.result !== 'win' ? ' Dein Schiff wurde in den Hafen geschleppt.' : '';
-    showOverlay(title, what + reward + towed + ' Schäden und verschossene Munition bleiben, bis du sie im Hafen ersetzt.', 'Zurück in den Hafen');
-    return;
-  }
-  showOverlay(title, what + reward + ' Die nächste Runde beginnt gleich.', null);
+  banner(e.next ? `Keine ${name}n mehr` : 'Keine Kugeln mehr', e.next ? `Lade ${Sim.CONFIG.ammo[e.next].label} nach` : 'Im Hafen neue Munition kaufen', true);
 }
 
 function showOverlay(title, text, btn) {
@@ -149,50 +153,74 @@ function showOverlay(title, text, btn) {
 }
 
 function updateStatus() {
-  const mine = slots.find(s => s.id === me);
-  const other = slots.find(s => s.id !== me);
   let text;
-  const who = account?.profile ? ` · Kapitän ${account.profile.name}, ${account.profile.gold.toLocaleString('de-DE')} Gold` : '';
+  const who = account?.token && account.profile ? `Kapitän ${account.profile.name}` : 'Gast (nichts wird gespeichert)';
+  const purse = gold != null ? ` · ${fmt(gold)} Gold` : '';
   if (netStatus === 'kicked') text = 'Getrennt: Dieses Konto spielt in einem anderen Fenster.';
   else if (netStatus !== 'open') text = netStatus === 'closed' ? 'Verbindung verloren, verbinde neu …' : 'Verbinde mit dem Server …';
-  else if (!state) text = 'Verbunden, warte auf die Welt …';
-  else if (!me) text = 'Zuschauer: beide Schiffe sind besetzt';
-  else if (captain() && !atSea) text = 'Dein Schiff liegt im Hafen';
-  else text = `Du segelst die ${mine?.name ?? 'Fregatte'} · Gegner: ${other?.human ? 'Mitspieler' : 'KI (warte auf zweiten Spieler)'}`;
-  text += who;
+  else if (me) text = `${who}${purse} · auf See`;
+  else text = `${who}${purse} · im Hafen von ${islandById(dockedAt)?.name ?? '…'}`;
   if (statusEl.textContent !== text) statusEl.textContent = text;
+  stage.classList.toggle('docked', !me);
+}
+
+/** Statuszeile auf See: nächster Hafen, Schutzzone, Laderaum */
+function updateSea(player) {
+  let text = '';
+  if (me && player && !player.ghost) {
+    const { island, dist } = nearestPort(MAP, player.x, player.y);
+    const zone = safeZoneAt(MAP, player.x, player.y);
+    const load = hold ? Object.values(hold.items).reduce((a, n) => a + n, 0) : 0;
+    text = zone
+      ? `${island.name}: Schutzzone${player.protected ? '' : ' (nach eigenem Schuss kurz aufgehoben)'} · Einfahrt ${Math.round(dist)} m`
+      : `Nächster Hafen: ${island.name}, ${(dist / 1000).toFixed(1).replace('.', ',')} km`;
+    if (hold) text += ` · Laderaum ${load}/${hold.cap}`;
+    seaEl.classList.toggle('safe', !!player.protected);
+  }
+  if (seaEl.textContent !== text) seaEl.textContent = text;
 }
 
 ov.btn.addEventListener('click', () => {
   Sound.init();
-  if (captain()) { ov.box.hidden = true; port.open(); return; }   // mit Konto: erst in den Hafen
-  curtain = false; ov.box.hidden = true; Input.flush(); canvas.focus?.();
-  $('account').hidden = true;               // Konto-Feld nur vor dem ersten Ablegen
+  ov.box.hidden = true;
+  if (!me) port.open();                          // erst in den Hafen, von dort läuft man aus
+  else { Input.flush(); canvas.focus?.(); }
 });
 
-/** Startfenster für angemeldete Kapitäne im Hafen (nach dem Schließen des Hafens) */
+/** Startfenster im Hafen (nach dem Schließen des Hafenfensters) */
 function showDock() {
-  if (atSea) return;
-  ov.title.textContent = 'Im Hafen';
-  ov.text.textContent = 'Dein Schiff liegt vor Anker. Im Hafen kaufst und verkaufst du Waren, reparierst und rüstest aus. Von dort läufst du auch aus.';
-  ov.btn.hidden = false; ov.btn.textContent = 'Zum Hafen';
-  ov.box.hidden = false;
+  if (me) return;
+  showOverlay(`Im Hafen von ${islandById(dockedAt)?.name ?? '…'}`,
+    'Dein Schiff liegt vor Anker. Im Hafen handelst du, reparierst und rüstest aus. Von dort läufst du auch aus.', 'Zum Hafen');
 }
 
-/** Server hat das Auslaufen bestätigt: Hafen zu, Gefecht mit dem gespeicherten Schiff */
+/** Server hat das Auslaufen bestätigt: Hafen zu, ab auf See */
 function castOff(profile) {
-  if (profile) account.setProfile(profile);
-  atSea = true; sortieRound = true; shownResult = false; lastReward = null;
-  port.close();
-  curtain = false; ov.box.hidden = true; Input.flush(); canvas.focus?.();
-  $('account').hidden = true;
+  if (profile) setCaptain(profile);
+  dockedAt = null;
+  port.close(true);
+  ov.box.hidden = true; Input.flush(); canvas.focus?.();
+  $('account').hidden = true;                    // Konto-Feld nur im Hafen
+  banner('Leinen los!', 'Im weißen Kreis bist du sicher. Draußen lauern Piraten.');
 }
 
-/** Abgemeldet: wieder Gast, der Hafen schließt */
-function leaveToGuest() {
-  atSea = false; sortieRound = false;
-  if (port.isOpen) { portRoot.hidden = true; }
+/** Fahrt vorbei: eingelaufen oder besiegt und abgeschleppt */
+function docked(msg) {
+  dockedAt = msg.port; me = null;
+  if (msg.profile) setCaptain(msg.profile);
+  const name = islandById(msg.port)?.name ?? 'Hafen';
+  const extra = [msg.wins ? `${msg.wins} Sieg${msg.wins > 1 ? 'e' : ''}` : '', msg.gold ? `${msg.gold} Gold Kopfgeld` : ''].filter(Boolean).join(', ');
+  $('account').hidden = false;
+  if (msg.outcome === 'niederlage') {
+    showOverlay(msg.cause === 'Flagge gestrichen' ? 'Flagge gestrichen' : 'Versenkt',
+      `Deine Ladung ist verloren. Dein Schiff wurde nach ${name} geschleppt, Schäden bleiben bis zur Reparatur.${extra ? ` Unterwegs: ${extra}.` : ''}`, 'Zum Hafen');
+    return;
+  }
+  banner(`Willkommen in ${name}`, [goodsText(msg.cargo) ? `An Bord: ${goodsText(msg.cargo)}` : '', extra].filter(Boolean).join(' · '));
+  ov.box.hidden = true;
+  port.open();
 }
+
 addEventListener('pointerdown', () => Sound.init());
 addEventListener('keydown', () => Sound.init());
 const muteBtn = $('muteBtn');
@@ -218,8 +246,8 @@ function sendInput(cmd, dt) {
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (state) {
-    const player = Sim.getShip(state, 'player'), enemy = Sim.getShip(state, 'enemy');
-    if (me && !curtain && (!captain() || atSea)) {
+    const player = Sim.getShip(state, 'player');
+    if (me && player && ov.box.hidden && !port.isOpen) {
       const cmd = Input.command(player, renderer.screenToWorld);
       sendInput(cmd, dt);
       player.rudderInput = cmd.rudder;
@@ -227,19 +255,20 @@ function frame(now) {
     } else Input.flush();
 
     // Vorhersage bis zum nächsten Snapshot: Ruder wie zuletzt, keine Schüsse
-    acc = Math.min(acc + dt, 0.25);
+    acc = Math.min(acc + dt, 0.3);
     while (acc >= STEP) {
-      Sim.step(state, {
-        player: { rudder: player.rudderInput },
-        enemy: enemy && { rudder: enemy.rudderInput },
-      }, STEP);
+      const commands = {};
+      for (const s of state.ships) if (!s.ghost) commands[s.id] = { rudder: s.rudderInput };
+      Sim.step(state, commands, STEP);
       acc -= STEP;
     }
-    checkResult();
     renderer.render(state, dt, true);
-    HUD.update(state);
+    if (me) HUD.update(state);
     Touch.update(state);
+    minimap.update(state);
+    updateSea(player);
   }
+  updateStatus();
   requestAnimationFrame(frame);
 }
 
