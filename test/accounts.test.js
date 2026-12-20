@@ -118,6 +118,9 @@ test('Gefecht vorbei: Sieger und Verlierer bekommen Gold und Statistik', async (
     b.send({ type: 'auth', token: 'token-gast-yyyyyyyyyyyyyyyy' });
     await waitFor(a.inbox, m => m.type === 'profile' && m.profile);
     await waitFor(b.inbox, m => m.type === 'profile' && m.profile);
+    a.send({ type: 'sail' }); b.send({ type: 'sail' });
+    await waitFor(a.inbox, m => m.type === 'sailed' && m.profile);
+    await waitFor(b.inbox, m => m.type === 'sailed' && m.profile);
     Sim.getShip(server.world.state, 'b').structure = 0;           // Schiff b sinkt
     const win = await waitFor(a.inbox, m => m.type === 'profile' && m.reward);
     const loss = await waitFor(b.inbox, m => m.type === 'profile' && m.reward);

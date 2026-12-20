@@ -18,6 +18,7 @@ import { createHUD } from './hud.js';
 import { createTouch } from './touch.js';
 import { connect, defaultUrl, toView } from './net.js';
 import { createAccount } from './account.js';
+import { createPort } from './port.js';
 
 const STEP = 1 / 60;
 const SEND_INTERVAL = 0.05;          // Ruder und Visier höchstens 20-mal pro Sekunde senden
@@ -38,12 +39,25 @@ let state = null, me = null, slots = [], netStatus = 'connecting', snapTime = 0;
 let acc = 0, last = performance.now(), sinceSend = 0, lastRudder = 0;
 let shownResult = false, curtain = true, lastReward = null, kickedReason = '';
 let net = null, account = null;
+let atSea = false;                   // angemeldet und gerade auf Ausfahrt
+let sortieRound = false;             // dieses Gefecht wird gespeichert
+
+// Hafen (nur mit Konto): Markt, Werft, Ausrüstung, von dort aus auslaufen
+const portRoot = document.createElement('div');
+$('stage').append(portRoot);
+const port = createPort(portRoot, {
+  send: msg => net?.send(msg),
+  onSail: () => net?.send({ type: 'sail' }),
+  onClose: () => showDock(),
+});
+const captain = () => !!account?.profile;     // angemeldet mit geladenem Profil
 
 // Konto: Anmeldung über Supabase, falls der Server eine Datenbank hat. Sonst Gast.
 account = await createAccount($('account'), {
   onToken: token => net?.send(token ? { type: 'auth', token } : { type: 'logout' }),
-  onChange: ({ loggedIn, available }) => {
-    if (curtain) ov.btn.textContent = available && !loggedIn ? 'Als Gast lossegeln' : 'Lossegeln';
+  onChange: ({ loggedIn, available, profile }) => {
+    if (curtain && !port.isOpen) ov.btn.textContent = profile ? 'Zum Hafen' : available && !loggedIn ? 'Als Gast lossegeln' : 'Lossegeln';
+    if (!profile && atSea) atSea = false;
     updateStatus();
   },
 });
@@ -64,6 +78,14 @@ net = connect(new URLSearchParams(location.search).get('server') || defaultUrl()
     else if (msg.type === 'profile') {
       if (msg.reward) lastReward = msg.reward;
       account.setProfile(msg.profile, msg.error);
+      port.setProfile(msg.profile);
+      if (!msg.profile) leaveToGuest();
+    } else if (msg.type === 'port') {
+      if (msg.profile) account.setProfile(msg.profile);
+      port.handle(msg);
+    } else if (msg.type === 'sailed') {
+      if (msg.error) port.sailFailed(msg.error);
+      else castOff(msg.profile);
     } else if (msg.type === 'kicked') kickedReason = msg.reason;
   },
 });
@@ -81,7 +103,7 @@ function applySnapshot(msg) {
 }
 
 function newRound() {
-  if (shownResult) ov.box.hidden = true;
+  if (shownResult && !captain()) ov.box.hidden = true;
   shownResult = false;
   lastReward = null;
 }
@@ -92,9 +114,16 @@ function checkResult() {
   const p = Sim.getShip(state, 'player'), e = Sim.getShip(state, 'enemy');
   const watching = !me;
   const reward = lastReward && !watching ? ` Du bekommst ${lastReward.gold} Gold.` : '';
-  showOverlay(state.result === 'win' && !watching ? 'Sieg!' : watching ? 'Gefecht vorbei' : 'Versenkt',
-    (state.result === 'win' ? `${e.name}: ${e.cause}.` : `${p.name}: ${p.cause}.`) + reward + ' Die nächste Runde beginnt gleich.',
-    null);
+  const title = state.result === 'win' && !watching ? 'Sieg!' : watching ? 'Gefecht vorbei' : 'Versenkt';
+  const what = state.result === 'win' ? `${e.name}: ${e.cause}.` : `${p.name}: ${p.cause}.`;
+  if (sortieRound) {
+    // Ausfahrt vorbei: zurück in den Hafen, Schaden und Munition sind gespeichert
+    atSea = false; sortieRound = false; curtain = true;
+    const towed = state.result !== 'win' ? ' Dein Schiff wurde in den Hafen geschleppt.' : '';
+    showOverlay(title, what + reward + towed + ' Schäden und verschossene Munition bleiben, bis du sie im Hafen ersetzt.', 'Zurück in den Hafen');
+    return;
+  }
+  showOverlay(title, what + reward + ' Die nächste Runde beginnt gleich.', null);
 }
 
 function showOverlay(title, text, btn) {
@@ -112,15 +141,42 @@ function updateStatus() {
   else if (netStatus !== 'open') text = netStatus === 'closed' ? 'Verbindung verloren, verbinde neu …' : 'Verbinde mit dem Server …';
   else if (!state) text = 'Verbunden, warte auf die Welt …';
   else if (!me) text = 'Zuschauer: beide Schiffe sind besetzt';
+  else if (captain() && !atSea) text = 'Dein Schiff liegt im Hafen';
   else text = `Du segelst die ${mine?.name ?? 'Fregatte'} · Gegner: ${other?.human ? 'Mitspieler' : 'KI (warte auf zweiten Spieler)'}`;
   text += who;
   if (statusEl.textContent !== text) statusEl.textContent = text;
 }
 
 ov.btn.addEventListener('click', () => {
-  Sound.init(); curtain = false; ov.box.hidden = true; Input.flush(); canvas.focus?.();
+  Sound.init();
+  if (captain()) { ov.box.hidden = true; port.open(); return; }   // mit Konto: erst in den Hafen
+  curtain = false; ov.box.hidden = true; Input.flush(); canvas.focus?.();
   $('account').hidden = true;               // Konto-Feld nur vor dem ersten Ablegen
 });
+
+/** Startfenster für angemeldete Kapitäne im Hafen (nach dem Schließen des Hafens) */
+function showDock() {
+  if (atSea) return;
+  ov.title.textContent = 'Im Hafen';
+  ov.text.textContent = 'Dein Schiff liegt vor Anker. Im Hafen kaufst und verkaufst du Waren, reparierst und rüstest aus. Von dort läufst du auch aus.';
+  ov.btn.hidden = false; ov.btn.textContent = 'Zum Hafen';
+  ov.box.hidden = false;
+}
+
+/** Server hat das Auslaufen bestätigt: Hafen zu, Gefecht mit dem gespeicherten Schiff */
+function castOff(profile) {
+  if (profile) account.setProfile(profile);
+  atSea = true; sortieRound = true; shownResult = false; lastReward = null;
+  port.close();
+  curtain = false; ov.box.hidden = true; Input.flush(); canvas.focus?.();
+  $('account').hidden = true;
+}
+
+/** Abgemeldet: wieder Gast, der Hafen schließt */
+function leaveToGuest() {
+  atSea = false; sortieRound = false;
+  if (port.isOpen) { portRoot.hidden = true; }
+}
 addEventListener('pointerdown', () => Sound.init());
 addEventListener('keydown', () => Sound.init());
 const muteBtn = $('muteBtn');
@@ -147,7 +203,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (state) {
     const player = Sim.getShip(state, 'player'), enemy = Sim.getShip(state, 'enemy');
-    if (me && !curtain) {
+    if (me && !curtain && (!captain() || atSea)) {
       const cmd = Input.command(player, renderer.screenToWorld);
       sendInput(cmd, dt);
       player.rudderInput = cmd.rudder;

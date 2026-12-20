@@ -63,7 +63,9 @@ Anderer Port: `PORT=3000 npm run server`.
 
 Mit einer kostenlosen Supabase-Datenbank können sich Spieler im Mehrspieler registrieren und anmelden. Kapitän, Schiff, Inventar, Gold und Siege bleiben dann gespeichert. Die Schritt-für-Schritt-Anleitung steht in **[docs/supabase.md](docs/supabase.md)**.
 
-Kurz: Supabase-Projekt anlegen, `supabase/migrations/*.sql` im SQL Editor ausführen, `.env.example` nach `.env` kopieren und die Schlüssel eintragen, `npm install`, `npm run server`. Ohne `.env` läuft der Server im Gastmodus wie bisher. Die `.env` kommt nie ins Repository.
+Mit Konto gibt es außerdem den **Hafen Port Royal**: Waren kaufen und verkaufen (Preise nach Angebot und Nachfrage), das Schiff in der Werft reparieren, Munition, Proviant und Mannschaft auffüllen. Schäden, Mannschaftsverluste und verschossene Munition aus dem Gefecht bleiben am gespeicherten Schiff. Gäste segeln wie bisher ohne Hafen.
+
+Kurz: Supabase-Projekt anlegen, `supabase/migrations/*.sql` der Reihe nach im SQL Editor ausführen, `.env.example` nach `.env` kopieren und die Schlüssel eintragen, `npm install`, `npm run server`. Ohne `.env` läuft der Server im Gastmodus wie bisher. Die `.env` kommt nie ins Repository.
 
 ## Steuerung
 
@@ -114,10 +116,13 @@ src/
     combat.js           Breitseiten, Kugeln, Treffer an Rumpf und Takelage
     sim.js              createState() und step(): ein Simulationstakt
     ai.js               KI-Gegner, liefert Kommandos wie ein Spieler
+  port/
+    rules.js            Hafen-Regeln (Preise, Reparatur, Seetüchtigkeit), gleiche Zahlen wie in der Datenbank
   client/               Alles, was nur im Browser läuft
     main.js             Spielschleife Einzelspieler: Eingabe, Simulation, Darstellung
     online.js           Spielschleife Mehrspieler: Eingabe an Server, Snapshots anzeigen
     account.js          Anmelden/Registrieren über Supabase, Profil und Inventar im Startfenster
+    port.js             Hafen-Fenster: Markt, Werft, Ausrüstung, Auslaufen (nur mit Konto)
     net.js              WebSocket-Verbindung und Umrechnung in die eigene Sicht
     input.js            Tastatur und Maus -> Kommandos
     touch.js            Touch-Bedienelemente und Gesten (nur auf Touch-Geräten)
@@ -139,6 +144,7 @@ docs/konzept.md         Spielkonzept, Architektur, Datenmodell, Phasenplan
 test/sim.test.js        Tests der Spiellogik in Node.js
 test/server.test.js     Tests von Welt und Server (inkl. zwei echter WebSocket-Clients)
 test/accounts.test.js   Tests für Anmeldung und Belohnungen (ohne echtes Supabase)
+test/port.test.js       Tests für Markt, Werft, Ausrüstung und Ausfahrten
 scripts/serve.mjs       Mini-Webserver für npm start (auch vom Server genutzt)
 ```
 

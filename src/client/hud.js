@@ -11,6 +11,7 @@ export function createHUD() {
   const $ = id => document.getElementById(id);
   const cards = ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'];
   const deg = r => r * 180 / Math.PI;
+  const AMMO_SHORT = { round: 'Rund', chain: 'Kette', grape: 'Kartätsche' };
   const fmt = (v, d = 1) => v.toFixed(d).replace('.', ',');
   const set = (node, prop, v) => { if (node[prop] !== v) node[prop] = v; };
   const zoneColor = f => f <= 0 ? '#5a4a40' : `hsl(${Math.round(f * 110)},65%,48%)`;
@@ -97,7 +98,13 @@ export function createHUD() {
       node.querySelector('i').style.width = (100 * (1 - r / C.ship.reload)) + '%';
       set(node.querySelector('span'), 'textContent', `${guns}/${C.ship.guns} · ` + (r === 0 ? 'bereit' : `${fmt(r)} s`));
     }
-    ['round', 'chain', 'grape'].forEach((a, i) => el.ammo[i].classList.toggle('on', p.ammo === a));
+    ['round', 'chain', 'grape'].forEach((a, i) => {
+      const chip = el.ammo[i], stock = p.ammoStock?.[a];
+      chip.classList.toggle('on', p.ammo === a);
+      // Mit Konto ist die Munition begrenzt: Vorrat anzeigen, leer = rot
+      chip.classList.toggle('empty', stock === 0);
+      set(chip, 'textContent', AMMO_SHORT[a] + (stock != null ? ` ${stock}` : ''));
+    });
     ['hull', 'rig'].forEach((k, i) => {
       const r = p.repair[k], chip = el.rep[i];
       chip.classList.toggle('busy', r.t > 0);

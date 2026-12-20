@@ -79,6 +79,69 @@ button:disabled{opacity:.6;cursor:default}
 .acc-items ul{margin:4px 0 0;padding-left:18px;columns:2;column-gap:16px}
 .acc-items small{color:var(--muted)}
 .acc-link{min-height:32px;padding:0;margin-top:8px;background:none;color:var(--sky);font-size:14px;text-decoration:underline}
+/* Munition mit Konto: Vorrat leer = rot */
+.chips span.empty{border-color:var(--red);color:var(--red)}
+.chips span.on.empty{background:var(--red);color:#fff}
+#touchUI button.empty{border-color:var(--red);color:var(--red)}
+#touchUI button.on.empty{background:var(--red);color:#fff}
+
+/* Hafen (port.js): Markt, Werft, Ausrüstung. Füllt das Spielfeld, scrollt in sich. */
+#port{position:absolute;inset:0;z-index:25;display:flex;align-items:center;justify-content:center;background:rgba(4,24,30,.72);padding:12px;
+  padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+#port[hidden]{display:none}
+.port-box{width:min(720px,100%);max-height:100%;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;backdrop-filter:blur(4px);user-select:text;-webkit-user-select:text;touch-action:pan-y}
+.port-head{display:flex;align-items:center;gap:12px}
+.port-head h2{font:700 26px/1.1 Cinzel,Georgia,serif;margin:0;flex:1}
+.port-gold{color:#f0c75e;font-weight:700;font-size:18px;white-space:nowrap}
+.port-x{min-height:40px;width:40px;padding:0;border-radius:50%;background:rgba(255,255,255,.1);color:var(--ink);font-size:24px;line-height:1}
+.port-ship{color:var(--muted);font-size:14px;margin:2px 0 8px}
+.port-tabs{display:flex;gap:6px;margin-bottom:8px}
+.port-tabs button{flex:1;min-height:40px;padding:0 8px;background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:10px;font-size:15px}
+.port-tabs button.on{background:rgba(233,245,242,.12);color:var(--ink);border-color:var(--sail)}
+.port-body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-right:4px}
+.port-group{margin:4px 0 14px}
+.port-group h3{font:700 13px Barlow,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 6px}
+.port-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:8px 0;border-top:1px solid var(--line)}
+.port-name{display:flex;flex-direction:column;line-height:1.25;flex:1 1 180px}
+.port-name small{color:var(--muted);font-size:13px}
+.port-name em{font-style:normal}
+.port-name em.knapp{color:#f0c75e}.port-name em.reichlich{color:var(--ok)}
+.port-btns{display:flex;flex-wrap:wrap;gap:6px}
+.port-btns.wide{margin:8px 0 4px}
+.port-btns button,.port-foot button{min-height:40px;padding:0 14px;font-size:14px;border-radius:10px}
+.port-btns button.sell,.port-foot button.sell{background:rgba(255,255,255,.1);color:var(--ink);border:1px solid var(--line)}
+.port-btns button.buy{background:var(--sky)}
+.port-box button:disabled{opacity:.4;cursor:default}
+.port-qty{display:flex;align-items:center;gap:6px;margin:4px 0 10px}
+.port-qty span{color:var(--muted);font-size:14px;margin-right:4px}
+.port-qty button{min-height:36px;min-width:48px;padding:0 10px;border-radius:10px;background:transparent;color:var(--ink);border:1px solid var(--line);font-size:14px}
+.port-qty button.on{background:var(--sail);color:#062a33;border-color:var(--sail)}
+.port-hint{color:var(--muted);font-size:13px;margin:4px 0 8px}
+.port-meter{position:relative;height:22px;border-radius:11px;background:rgba(255,255,255,.12);overflow:hidden}
+.port-meter i{position:absolute;inset:0 auto 0 0;background:var(--ok);border-radius:11px}
+.port-meter span{position:relative;display:block;padding-left:10px;font-size:13px;font-weight:700;line-height:22px;color:#062a33;text-shadow:0 0 3px rgba(255,255,255,.7)}
+.port-msg{margin:8px 0 0;padding:6px 10px;border-radius:8px;background:rgba(126,224,161,.15);color:var(--ok);font-size:14px}
+.port-msg.bad{background:rgba(255,90,78,.15);color:var(--red)}
+.port-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.port-why{flex:1 1 220px;margin:0;color:var(--red);font-size:13px}
+.port-foot .port-sail{min-height:46px;padding:0 26px;font-size:16px;border-radius:23px}
+@media(max-width:560px),(max-height:500px){
+  #port{padding:0}
+  .port-box{width:100%;height:100%;max-height:none;border-radius:0;border:0;padding:10px 12px}
+  .port-head h2{font-size:21px}
+}
+/* Handy quer: wenig Höhe, also Kopf und Fuß schlank halten */
+@media(max-height:500px){
+  .port-intro{display:none}
+  .port-ship{font-size:13px;margin:0 0 4px}
+  .port-head .port-x{min-height:34px;width:34px;font-size:20px}
+  .port-tabs{margin-bottom:4px}.port-tabs button{min-height:34px}
+  .port-qty{margin:2px 0 4px}.port-qty button{min-height:32px}
+  .port-foot{margin-top:4px;padding-top:6px}
+  .port-foot .port-sail{min-height:40px}
+  .port-msg{margin-top:4px;padding:4px 8px}
+}
+
 #controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px 22px;margin-top:16px;color:var(--muted);font-size:15px}
 #controls div{display:flex;gap:10px;align-items:center}
 kbd{display:inline-block;min-width:28px;text-align:center;padding:2px 7px;border-radius:6px;background:rgba(255,255,255,.1);border:1px solid var(--line);border-bottom-width:3px;color:var(--ink);font:700 13px Barlow,sans-serif}

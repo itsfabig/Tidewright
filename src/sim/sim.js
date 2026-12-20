@@ -18,7 +18,7 @@ import { elevationFor, ammoSpeed } from './ballistics.js';
 import { switchAmmo, tryFire, updateSalvo, updateBalls } from './combat.js';
 
 /** Version des State-Formats; erhöhen, wenn sich die Struktur ändert */
-export const STATE_VERSION = 3;
+export const STATE_VERSION = 4;
 
 /** Standardbesetzung im Einzelspieler: Spielerfregatte gegen eine KI-Fregatte */
 const DEFAULT_CREWS = [

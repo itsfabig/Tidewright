@@ -36,6 +36,10 @@ export function tryFire(state, s, side, events) {
   if (side !== 'port' && side !== 'starboard') return false;
   if (s.reload[side] > 0 || s.salvo) return false;
   if (!s.guns[side].some(Boolean)) return false;
+  if (s.ammoStock && !(s.ammoStock[s.loaded[side]] > 0)) {
+    events.push({ type: 'noAmmo', ship: s.id, ammo: s.loaded[side] });
+    return false;
+  }
   s.reload[side] = CONFIG.ship.reload;
   s.salvoCount++;
   s.salvo = { side, idx: 0, t: 0, n: s.salvoCount };
@@ -50,7 +54,11 @@ export function updateSalvo(state, s, dt, events) {
   if (!s.salvo) return;
   s.salvo.t -= dt;
   while (s.salvo && s.salvo.t <= 0) {
-    if (s.guns[s.salvo.side][s.salvo.idx]) fireGun(state, s, s.salvo.side, s.salvo.idx, events);
+    const ammo = s.loaded[s.salvo.side];
+    if (s.guns[s.salvo.side][s.salvo.idx] && (!s.ammoStock || s.ammoStock[ammo] > 0)) {
+      if (s.ammoStock) s.ammoStock[ammo]--;
+      fireGun(state, s, s.salvo.side, s.salvo.idx, events);
+    }
     s.salvo.idx++;
     s.salvo.t += c.gunInterval;
     if (s.salvo.idx >= c.guns) s.salvo = null;

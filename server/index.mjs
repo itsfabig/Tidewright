@@ -15,7 +15,15 @@
 //   Browser -> { type: 'logout' }        wieder Gast
 //   Server  -> { type: 'profile', profile, reward?, error? }
 //   Server  -> { type: 'kicked', reason } dasselbe Konto hat sich woanders angemeldet
-// Ohne Anmeldung spielt man als Gast, es wird nichts gespeichert.
+//
+// Hafen (nur angemeldet, siehe docs/supabase.md, Migration 2):
+//   Browser -> { type: 'port', action: 'view' | 'trade' | 'repair' | 'load' | 'hire' | 'aid', ... }
+//   Server  -> { type: 'port', profile, port, market, message?, error? }
+//   Browser -> { type: 'sail' }          auslaufen: gespeichertes Schiff ins Gefecht
+//   Server  -> { type: 'sailed', profile } oder { type: 'sailed', error }
+// Angemeldete Spieler steuern nur während einer Ausfahrt. Schaden, Mannschaft
+// und verschossene Munition werden nach dem Gefecht am Schiff gespeichert.
+// Ohne Anmeldung spielt man als Gast wie bisher, es wird nichts gespeichert.
 // =====================================================================
 
 import { createServer } from 'node:http';
@@ -24,14 +32,37 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { staticHandler } from '../scripts/serve.mjs';
-import { createWorld, TICK } from './world.mjs';
+import { createWorld, loadoutFromDb, conditionForDb, TICK } from './world.mjs';
 import { loadEnv } from './env.mjs';
 import { createAccounts, supabaseConfigFromEnv } from './accounts.mjs';
 
 const MAX_CATCHUP = 10;          // höchstens so viele Takte nachholen, falls der Server hängt
 
 /** Gold pro Gefecht. Gegen Menschen lohnt es sich mehr als gegen die KI. */
-export const REWARDS = { winVsHuman: 100, winVsAI: 25, loss: 5 };
+export const REWARDS = { winVsHuman: 150, winVsAI: 60, loss: 10 };
+
+/** Hafen-Anfragen des Browsers streng prüfen. Rückgabe: { action, args } oder null */
+const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
+const ITEM = /^[a-z_]{2,24}$/;
+export function sanitizePortRequest(msg) {
+  const a = msg?.action;
+  if (a === 'view' || a === 'aid') return { action: a, args: {} };
+  if (a === 'trade' || a === 'load') {
+    const qty = int(msg.qty, -1000, 1000);
+    if (!ITEM.test(String(msg.item)) || !qty) return null;
+    return { action: a, args: { item: msg.item, qty, buy: msg.buy === true } };
+  }
+  if (a === 'repair') {
+    const pct = int(msg.pct, 1, 100);
+    if ((msg.kind !== 'hull' && msg.kind !== 'rig') || !pct) return null;
+    return { action: a, args: { kind: msg.kind, pct } };
+  }
+  if (a === 'hire') {
+    const count = int(msg.count, -1000, 1000);
+    return count ? { action: a, args: { count } } : null;
+  }
+  return null;
+}
 
 /**
  * accounts: Konten-Schnittstelle aus accounts.mjs oder null (nur Gäste).
@@ -59,7 +90,7 @@ export function startServer({ port = 8080, host = '127.0.0.1', log = console.log
   wss.on('connection', ws => {
     const id = nextId++;
     clients.set(ws, id);
-    conns.set(id, { ws, user: null, authPending: false });
+    conns.set(id, { ws, user: null, authPending: false, portBusy: false });
     const ship = world.join(id);
     log(`Spieler ${id} verbunden (${ship ? 'Schiff ' + ship : 'Zuschauer'}), online: ${clients.size}`);
     send(ws, { type: 'welcome', id, you: ship, tick: TICK, accounts: !!accounts });
@@ -68,13 +99,20 @@ export function startServer({ port = 8080, host = '127.0.0.1', log = console.log
       let msg;
       try { msg = JSON.parse(data); } catch { return; }
       if (!msg || typeof msg !== 'object') return;
-      if (msg.type === 'input') world.input(id, msg.cmd);
+      if (msg.type === 'input') {
+        // Angemeldete Kapitäne liegen im Hafen, bis sie auslaufen
+        if (!conns.get(id)?.user || world.sortieOf(id)) world.input(id, msg.cmd);
+      }
       else if (msg.type === 'auth') authenticate(id, msg.token);
       else if (msg.type === 'logout') logout(id);
+      else if (msg.type === 'port') handlePort(id, msg);
+      else if (msg.type === 'sail') sail(id);
     });
     ws.on('close', () => {
       clients.delete(ws);
       conns.delete(id);
+      const ended = world.endSortie(id);
+      if (ended) finish(ended.sortie, ended.ship, 'flucht', 0, { grund: 'verbindung_getrennt' });
       world.leave(id);
       log(`Spieler ${id} getrennt, online: ${clients.size}`);
     });
@@ -119,25 +157,83 @@ export function startServer({ port = 8080, host = '127.0.0.1', log = console.log
   function logout(id) {
     const conn = conns.get(id);
     if (!conn) return;
+    const ended = world.endSortie(id);
+    if (ended) finish(ended.sortie, ended.ship, 'flucht', 0, { grund: 'abgemeldet' });
     conn.user = null;
     world.setLabel(id, null);
     send(conn.ws, { type: 'profile', profile: null });
   }
 
-  /** Gefecht vorbei: angemeldete Spieler bekommen Sieg/Niederlage und Gold gutgeschrieben */
+  /** Hafen: Ansicht laden oder eine Aktion ausführen (eine Anfrage pro Verbindung gleichzeitig) */
+  async function handlePort(id, msg) {
+    const conn = conns.get(id);
+    if (!conn) return;
+    const reply = data => send(conn.ws, { type: 'port', ...data });
+    if (!accounts || !conn.user) return reply({ error: 'Der Hafen ist nur mit Konto geöffnet.' });
+    if (conn.portBusy) return reply({ error: 'Einen Moment, die letzte Aktion läuft noch.' });
+    const req = sanitizePortRequest(msg);
+    if (!req) return reply({ error: 'Ungültige Anfrage.' });
+    if (world.sortieOf(id)) return reply({ error: 'Du bist auf See. Der Hafen öffnet nach dem Gefecht.' });
+    const user = conn.user;
+    conn.portBusy = true;
+    try {
+      const data = req.action === 'view'
+        ? await accounts.portState(user.id)
+        : await accounts.portAction(user.id, req.action, req.args);
+      if (conn.user?.id === user.id) reply(data);
+    } catch (err) {
+      if (!err.player) log(`Hafen-Aktion ${req.action} von ${user.name} fehlgeschlagen: ${err.message}`);
+      reply({ error: err.player || 'Die Datenbank antwortet gerade nicht.' });
+    } finally {
+      conn.portBusy = false;
+    }
+  }
+
+  /** Auslaufen: gespeichertes Schiff aus der Datenbank ins Gefecht übernehmen */
+  async function sail(id) {
+    const conn = conns.get(id);
+    if (!conn || !accounts || !conn.user || conn.portBusy || world.sortieOf(id)) return;
+    const reply = data => send(conn.ws, { type: 'sailed', ...data });
+    if (!world.shipOf(id)) return reply({ error: 'Beide Schiffe sind besetzt. Du schaust zu, bis ein Platz frei wird.' });
+    const user = conn.user;
+    conn.portBusy = true;
+    try {
+      const lo = await accounts.startSortie(user.id);
+      const sortie = { userId: user.id, name: user.name, shipId: lo.ship };
+      // Inzwischen getrennt oder Platz verloren: Ausfahrt sofort ohne Folgen beenden
+      if (conns.get(id) !== conn || conn.user?.id !== user.id || !world.equip(id, loadoutFromDb(lo), sortie)) {
+        await accounts.finishSortie(user.id, lo.ship, { hull: lo.hull, rig: lo.rig, crew: lo.crew, ammo: lo.ammo }, 'flucht', 0, { grund: 'abgebrochen' });
+        return;
+      }
+      log(`${user.name} läuft aus (Rumpf ${lo.hull} %, Takelage ${lo.rig} %, ${lo.crew} Mann)`);
+      reply({ profile: lo.profile });
+    } catch (err) {
+      if (!err.player) log(`Auslaufen von ${user.name} fehlgeschlagen: ${err.message}`);
+      reply({ error: err.player || 'Die Datenbank antwortet gerade nicht.' });
+    } finally {
+      conn.portBusy = false;
+    }
+  }
+
+  /** Ausfahrt in der Datenbank verbuchen. Rückgabe: Profil oder null */
+  function finish(sortie, ship, outcome, gold, details = {}) {
+    return accounts.finishSortie(sortie.userId, sortie.shipId, conditionForDb(ship), outcome, gold, details)
+      .catch(err => { log(`Gefecht für ${sortie.name} nicht gespeichert: ${err.message}`); return null; });
+  }
+
+  /** Gefecht vorbei: Kapitäne auf Ausfahrt bekommen Schaden, Statistik und Gold verbucht */
   function onResult({ winner, ships }) {
     if (!accounts) return;
     for (const s of ships) {
-      const conn = s.player != null ? conns.get(s.player) : null;
-      if (!conn?.user) continue;
+      if (!s.sortie) continue;
       const won = winner != null && s.team === winner;
       const gold = won ? (s.opponentHuman ? REWARDS.winVsHuman : REWARDS.winVsAI) : REWARDS.loss;
-      const user = conn.user;
-      accounts.recordBattle(user.id, won, gold, { gegner: s.opponentHuman ? 'spieler' : 'ki' })
+      const sortie = s.sortie;
+      finish(sortie, s.ship, won ? 'sieg' : 'niederlage', gold, { gegner: s.opponentHuman ? 'spieler' : 'ki', ursache: s.ship.cause || null })
         .then(profile => {
-          if (profile && conn.user?.id === user.id) send(conn.ws, { type: 'profile', profile, reward: { won, gold } });
-        })
-        .catch(err => log(`Gefecht für ${user.name} nicht gespeichert: ${err.message}`));
+          const conn = s.player != null ? conns.get(s.player) : null;
+          if (profile && conn?.user?.id === sortie.userId) send(conn.ws, { type: 'profile', profile, reward: { won, gold } });
+        });
     }
   }
 
@@ -204,7 +300,16 @@ async function accountsFromEnv(envFile) {
     const accounts = await createAccounts(config);
     const problem = await accounts.check();
     if (problem) console.warn(`Achtung, Supabase meldet ein Problem: ${problem}`);
-    else console.log(`Supabase verbunden (${config.url}): Anmeldung und Speichern aktiv.`);
+    else {
+      console.log(`Supabase verbunden (${config.url}): Anmeldung und Speichern aktiv.`);
+      // Nach einem Absturz hängen Schiffe eventuell noch "auf See": zurück in den Hafen
+      try {
+        const n = await accounts.releaseShips();
+        if (n) console.log(`${n} Schiff(e) waren noch auf See und liegen wieder im Hafen.`);
+      } catch (err) {
+        console.warn(`Achtung: ${err.player || err.message} Ohne sie gibt es keinen Hafen.`);
+      }
+    }
     return { accounts, publicAuth: { url: config.url, key: config.publishable } };
   } catch (err) {
     console.warn(`Supabase konnte nicht geladen werden (${err.message}). Fehlt "npm install"? Weiter im Gastmodus.`);

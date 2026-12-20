@@ -1,0 +1,77 @@
+// =====================================================================
+// HAFEN-REGELN: Preise, Reparatur, Mannschaft und Seetüchtigkeit.
+//
+// Reine Logik ohne DOM, läuft im Browser (Vorschau der Preise im Hafen)
+// und im Server (Test-Variante der Konten). Entscheidend ist immer die
+// Datenbank: supabase/migrations/20261221000000_hafen_markt.sql rechnet
+// mit denselben Zahlen. Wer hier etwas ändert, ändert es dort mit.
+// =====================================================================
+
+export const PORT_RULES = {
+  buyMarkup: 1.1,          // Kaufen kostet 10 % über dem Marktpreis ...
+  sellMarkdown: 0.9,       // ... Verkaufen bringt 10 % darunter
+  elasticity: 0.6,         // wie stark der Preis auf Knappheit reagiert
+  minFactor: 0.35,         // Preis höchstens auf 35 % ...
+  maxFactor: 3,            // ... und höchstens auf 300 % des Grundpreises
+  regenHours: 6,           // Lagerbestand der Händler erholt sich mit dieser Zeitkonstante
+  maxTrade: 1000,          // höchstens so viele Stück pro Handel
+  repairPerMaterial: 10,   // 1 Planke bzw. 1 Segeltuch repariert 10 Prozentpunkte
+  labourPerPct: 1,         // Arbeitslohn der Werft in Gold pro Prozentpunkt
+  crewWage: 1,             // Handgeld pro angeheuertem Matrosen
+  minCrewShare: 0.3,       // Mindestbesatzung zum Auslaufen: 30 %
+  minHull: 10,             // Rumpf und Takelage mindestens 10 %
+  minRig: 10,
+  crewPerProvision: 50,    // 1 Proviant pro angefangene 50 Mann und Ausfahrt
+  aidGoldLimit: 50,        // Notversorgung für Kapitäne mit weniger Gold
+  aidRepairTo: 25,         // Notversorgung flickt Rumpf und Takelage bis 25 %
+};
+
+const R = PORT_RULES;
+const round2 = x => Math.round(x * 100) / 100;
+
+/** Marktpreis eines Stücks bei gegebenem Händlerbestand */
+export function unitPrice(base, stock, target, factor = 1) {
+  const f = Math.min(R.maxFactor, Math.max(R.minFactor, (target / Math.max(stock, 1)) ** R.elasticity));
+  return round2(base * factor * f);
+}
+
+// In ganzen Cent rechnen, damit das Runden genau wie in der Datenbank ausgeht
+const cents = x => Math.round(x * 100);
+
+/** Gesamtpreis für den Kauf von qty Stück (Preis in der Mitte der Menge, plus Aufschlag) */
+export function buyTotal(m, qty) {
+  const unit = Math.round(cents(unitPrice(m.base, m.stock - qty / 2, m.target, m.factor)) * Math.round(R.buyMarkup * 100) / 100);
+  return Math.ceil(unit * qty / 100);
+}
+
+/** Erlös für den Verkauf von qty Stück */
+export function sellTotal(m, qty) {
+  const unit = Math.round(cents(unitPrice(m.base, m.stock + qty / 2, m.target, m.factor)) * Math.round(R.sellMarkdown * 100) / 100);
+  return Math.floor(unit * qty / 100);
+}
+
+/** Händlerbestand nach `hours` Stunden Erholung Richtung Zielbestand */
+export const regenStock = (stock, target, hours) =>
+  Math.round(target + (stock - target) * Math.exp(-Math.max(0, hours) / R.regenHours));
+
+export const provisionsNeeded = crew => Math.ceil(Math.max(0, crew) / R.crewPerProvision);
+export const minCrew = crewMax => Math.ceil(crewMax * R.minCrewShare);
+
+/** Material (Planken bzw. Segeltuch) für pct Prozentpunkte Reparatur */
+export const repairMaterial = pct => Math.ceil(Math.max(0, pct) / R.repairPerMaterial);
+
+/**
+ * Warum kann das Schiff nicht auslaufen? Rückgabe: Liste deutscher Gründe
+ * (leer = seetüchtig). ship: { hull, rig, crew, crewMax, status }, provisions an Bord.
+ */
+export function seaworthiness(ship, provisions) {
+  const why = [];
+  if (!ship) return ['Du hast kein Schiff.'];
+  if (ship.status && ship.status !== 'im_hafen') why.push('Dein Schiff ist nicht im Hafen.');
+  if (ship.hull < R.minHull) why.push(`Rumpf nur ${ship.hull} %, mindestens ${R.minHull} % nötig.`);
+  if (ship.rig < R.minRig) why.push(`Takelage nur ${ship.rig} %, mindestens ${R.minRig} % nötig.`);
+  if (ship.crew < minCrew(ship.crewMax)) why.push(`Nur ${ship.crew} Mann an Bord, mindestens ${minCrew(ship.crewMax)} nötig.`);
+  const need = provisionsNeeded(ship.crew);
+  if (provisions < need) why.push(`Proviant: ${provisions} an Bord, ${need} nötig.`);
+  return why;
+}

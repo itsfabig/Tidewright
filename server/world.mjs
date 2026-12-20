@@ -51,12 +51,36 @@ export function sanitizeCommand(raw) {
   return cmd;
 }
 
+/**
+ * Zustand aus der Datenbank (start_sortie) in die Sprache der Simulation:
+ * Munition heißt dort round/chain/grape statt rundkugel/kettenkugel/kartaetsche.
+ */
+export function loadoutFromDb(lo) {
+  const ammo = {};
+  for (const [a, def] of Object.entries(Sim.CONFIG.ammo)) ammo[a] = lo.ammo?.[def.item] ?? 0;
+  return { hull: lo.hull, rig: lo.rig, crew: lo.crew, ammo };
+}
+
+/** Zustand eines Schiffs für finish_sortie (Munition wieder mit Datenbank-Namen) */
+export function conditionForDb(ship) {
+  const c = Sim.shipCondition(ship);
+  const ammo = {};
+  if (c.ammo) for (const [a, def] of Object.entries(Sim.CONFIG.ammo)) ammo[def.item] = c.ammo[a] ?? 0;
+  return { hull: c.hull, rig: c.rig, crew: c.crew, ammo };
+}
+
 const emptyInput = () => ({ rudder: 0, aim: null, sailSet: null, fire: null, ammo: null, repair: null });
 
 /**
  * onResult(result) wird einmal pro Gefecht aufgerufen, sobald ein Sieger
- * feststeht: { winner: Team oder null, ships: [{ id, team, player, opponentHuman }] }.
- * Der Server verbucht damit Siege und Belohnungen in der Datenbank.
+ * feststeht: { winner: Team oder null, ships: [{ id, team, player, opponentHuman,
+ * sortie, condition }] }. sortie ist das, was equip() bekommen hat (oder null),
+ * condition der Zustand des Schiffs am Ende (für die Datenbank).
+ * Der Server verbucht damit Siege, Schäden und Belohnungen.
+ *
+ * Ausfahrten (angemeldete Spieler): equip(playerId, loadout, sortie) setzt
+ * den gespeicherten Zustand des Schiffs ein (Schaden, Mannschaft, Munition).
+ * Die Ausfahrt endet mit dem Gefecht oder mit endSortie() (z. B. beim Gehen).
  */
 export function createWorld({ random = Math.random, onResult = null } = {}) {
   let state;
@@ -64,12 +88,19 @@ export function createWorld({ random = Math.random, onResult = null } = {}) {
   let reported = false;                  // Ergebnis dieser Runde schon gemeldet?
   const labels = new Map();              // Spieler-ID -> Anzeigename (angemeldete Kapitäne)
   let events = [];                       // Ereignisse seit dem letzten Snapshot
-  const slots = SLOTS.map(s => ({ ...s, player: null, input: emptyInput() }));
+  const slots = SLOTS.map(s => ({ ...s, player: null, input: emptyInput(), loadout: null, sortie: null }));
   const spectators = [];                 // Verbindungen ohne Schiff, in Beitrittsreihenfolge
 
   function newRound() {
+    // Laufende Ausfahrten nehmen ihren Schaden mit in die neue Runde
+    if (state && !state.result) {
+      for (const slot of slots) if (slot.sortie) slot.loadout = Sim.shipCondition(Sim.getShip(state, slot.id));
+    }
     state = Sim.createState((random() * 2 ** 31) | 0, { ships: SLOTS });
-    for (const slot of slots) slot.input = emptyInput();
+    for (const slot of slots) {
+      slot.input = emptyInput();
+      if (slot.sortie) Sim.applyLoadout(Sim.getShip(state, slot.id), slot.loadout);
+    }
     events = [];
     reported = false;
     refreshNames();
@@ -104,6 +135,31 @@ export function createWorld({ random = Math.random, onResult = null } = {}) {
     return slot.id;
   }
 
+  /**
+   * Ausfahrt beginnen: gespeicherten Zustand ins Schiff des Spielers übernehmen.
+   * Segelt auf der anderen Seite die KI, beginnt ein frisches Gefecht. Sonst
+   * wird das eigene Schiff an Ort und Stelle angepasst (nie besser als vorher).
+   * Rückgabe: true, wenn der Spieler ein Schiff hat.
+   */
+  function equip(playerId, loadout, sortie = true) {
+    const slot = slots.find(s => s.player === playerId);
+    if (!slot) return false;
+    const other = slots.find(s => s !== slot);
+    if (!other.player || state.result) { slot.sortie = null; newRound(); }
+    slot.loadout = loadout; slot.sortie = sortie;
+    Sim.applyLoadout(Sim.getShip(state, slot.id), loadout);
+    return true;
+  }
+
+  /** Ausfahrt vorzeitig beenden (Spieler geht). Rückgabe: { sortie, ship } oder null */
+  function endSortie(playerId) {
+    const slot = slots.find(s => s.player === playerId);
+    if (!slot?.sortie) return null;
+    const out = { sortie: slot.sortie, ship: Sim.getShip(state, slot.id) };
+    slot.sortie = slot.loadout = null;
+    return out;
+  }
+
   /** Spieler weg: die KI übernimmt sein Schiff, ein Zuschauer rückt nach */
   function leave(playerId) {
     labels.delete(playerId);
@@ -111,6 +167,7 @@ export function createWorld({ random = Math.random, onResult = null } = {}) {
     if (i >= 0) { spectators.splice(i, 1); return; }
     const slot = slots.find(s => s.player === playerId);
     if (!slot) return;
+    slot.sortie = slot.loadout = null;
     slot.player = spectators.shift() ?? null;
     slot.input = emptyInput();
     refreshNames();
@@ -145,13 +202,18 @@ export function createWorld({ random = Math.random, onResult = null } = {}) {
     tickCount++;
     if (state.result && !reported) {
       reported = true;
-      onResult?.({
+      const result = {
         winner: state.winner ?? null,
         ships: slots.map(s => ({
           id: s.id, team: s.team, player: s.player,
           opponentHuman: slots.some(o => o !== s && o.player != null),
+          sortie: s.sortie,
+          ship: Sim.getShip(state, s.id),
         })),
-      });
+      };
+      // Die Ausfahrt endet mit dem Gefecht, die nächste Runde beginnt mit einem Übungsschiff
+      for (const s of slots) s.sortie = s.loadout = null;
+      onResult?.(result);
     }
     return tickCount % SNAPSHOT_EVERY === 0;
   }
@@ -165,17 +227,18 @@ export function createWorld({ random = Math.random, onResult = null } = {}) {
       tick: tickCount,
       state,
       events,
-      slots: slots.map(s => ({ id: s.id, name: s.name, human: !!s.player })),
+      slots: slots.map(s => ({ id: s.id, name: s.name, human: !!s.player, sortie: !!s.sortie })),
     };
     events = [];
     return snap;
   }
 
+  const sortieOf = playerId => slots.find(s => s.player === playerId)?.sortie ?? null;
   const shipOf = playerId => slots.find(s => s.player === playerId)?.id ?? null;
 
   newRound();
   return {
-    join, leave, input, tick, snapshot, shipOf, setLabel,
+    join, leave, input, tick, snapshot, shipOf, setLabel, equip, endSortie, sortieOf,
     get state() { return state; },
     get players() { return humans() + spectators.length; },
   };

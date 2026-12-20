@@ -95,6 +95,7 @@ Im Supabase-Dashboard unter **Table Editor → players** siehst du deinen Spiele
 | `Supabase unvollständig eingerichtet, es fehlt: …` | Einer der drei Werte ist leer. |
 | `… dort steht der öffentliche Schlüssel` | Publishable und Secret key sind vertauscht. |
 | `Die Tabellen fehlen` | Schritt 3 nachholen. |
+| `Der Hafen ist noch nicht eingerichtet` | Die zweite Migration einspielen, siehe „Neue Migration einspielen“. |
 | `Der Schlüssel wird abgelehnt` | Secret key neu kopieren, auf Leerzeichen am Anfang oder Ende achten. |
 | `Supabase nicht erreichbar` | Project URL prüfen. Ist das Projekt im Dashboard pausiert? |
 | `Supabase konnte nicht geladen werden … npm install` | `npm install` ausführen. |
@@ -106,6 +107,34 @@ Im Supabase-Dashboard unter **Table Editor → players** siehst du deinen Spiele
 | „Die Datenbank antwortet gerade nicht“ | Terminal ansehen, dort steht der genaue Fehler. |
 
 **Wenn der geheime Schlüssel doch einmal irgendwo gelandet ist** (Chat, Screenshot, GitHub): Unter **Project Settings → API Keys** einen neuen Secret key anlegen, den alten löschen und den neuen in die `.env` eintragen.
+
+## Neue Migration einspielen: Hafen mit Markt
+
+Für den Hafen (Markt, Werft, Ausrüstung) braucht die Datenbank eine zweite Migration. Das machst du **einmal**, genau wie in Schritt 3. Deine Spieler, Schiffe und dein Gold bleiben dabei erhalten.
+
+1. In GitHub Desktop auf **Fetch origin** bzw. **Pull origin** klicken, damit du die neue Datei hast.
+2. Öffne im Projektordner die Datei `supabase/migrations/20261221000000_hafen_markt.sql` und kopiere den **gesamten** Inhalt (`Strg+A`, `Strg+C`).
+3. Im Supabase-Dashboard links auf **SQL Editor**, dann **+** bzw. **New query**.
+4. Einfügen (`Strg+V`) und unten rechts auf **Run** klicken.
+5. Unten sollte **Success. No rows returned** stehen. Hinweise mit „NOTICE“ sind normal.
+6. Zur Kontrolle: Unter **Table Editor** gibt es jetzt zusätzlich die Tabelle `market`.
+7. Den Spielserver neu starten (`Strg+C`, dann `npm run server`). Steht dort **„Achtung: Der Hafen ist noch nicht eingerichtet“**, hat Schritt 4 nicht geklappt: einfach noch einmal ausführen.
+
+Die Datei darf mehrfach laufen. **Wichtig:** Falls du irgendwann die erste Migration noch einmal ausführst, danach auch diese zweite noch einmal, sonst fehlen im Profil die neuen Angaben (Mannschaft, Laderaum).
+
+### So spielt sich der Hafen
+
+- Nach dem Anmelden führt **Zum Hafen** in den Hafen von Port Royal. Von dort aus läufst du mit **Auslaufen** ins Gefecht.
+- **Markt:** Waren kaufen und verkaufen. Gekauftes liegt im Hafenlager. Wird eine Ware knapp, steigt ihr Preis, die Händler füllen ihre Bestände über einige Stunden wieder auf. Kaufen kostet 10 % über, Verkaufen bringt 10 % unter dem Marktpreis.
+- **Werft:** Je 10 % Rumpf braucht es 1 Planke, je 10 % Takelage 1 Segeltuch, dazu 1 Gold Lohn pro Prozent. Material aus deinem Lager wird zuerst verbraucht, der Rest wird gekauft.
+- **Ausrüstung:** Munition (240 Kugeln Platz) und Proviant (20) an Bord nehmen, Matrosen anheuern (1 Gold pro Kopf, höchstens 220).
+- **Auslaufen** geht mit mindestens 10 % Rumpf und Takelage, 66 Mann und genug Proviant. Jede Ausfahrt isst 1 Proviant pro angefangene 50 Mann.
+- **Nach dem Gefecht** bleiben Schaden, Verluste an Mannschaft und verschossene Munition am gespeicherten Schiff. Ein versenktes Starterschiff wird vorerst in den Hafen geschleppt (Wracks und Versicherung kommen später). Wer mitten im Gefecht geht, behält den Schaden bis dahin, es zählt aber nicht als Niederlage.
+- **Belohnung:** 150 Gold für einen Sieg gegen einen Mitspieler, 60 gegen die KI, 10 bei einer Niederlage.
+- **Notversorgung:** Wer weniger als 50 Gold hat und nicht auslaufen kann, bekommt bei der Hafenbehörde kostenlos Rumpf und Takelage bis 25 %, Mindestbesatzung und Proviant für eine Fahrt.
+- Ohne Konto (Gastmodus) gibt es keinen Hafen, Gäste segeln wie bisher mit voller Munition.
+
+Im **Table Editor** siehst du unter `market` die Bestände der Händler und unter `event_log` jeden Kauf, jede Reparatur und jede Ausfahrt.
 
 ## Wie es technisch funktioniert
 
@@ -120,15 +149,17 @@ Im Supabase-Dashboard unter **Table Editor → players** siehst du deinen Spiele
 | Tabelle | Inhalt |
 | --- | --- |
 | `players` | Kapitänsname, Gold, Heimathafen, Siege, Niederlagen, aktives Schiff |
-| `ships` | Schiffe mit Typ, Name, Rumpf, Takelage, Status (im Hafen, auf See, versenkt), Ort |
+| `ships` | Schiffe mit Typ, Name, Rumpf, Takelage, Mannschaft, Status (im Hafen, auf See, versenkt), Ort |
+| `market` | Händler je Hafen und Ware: Bestand, Zielbestand, Preisfaktor |
 | `items` | Gegenstände mit Typ und Menge, jeweils genau an einem Ort: Hafenlager oder Schiff |
 | `ports`, `ship_types`, `item_types` | Stammdaten: Häfen, Schiffstypen, Warentypen |
-| `event_log` | Protokoll: neuer Spieler, Siege, Niederlagen |
+| `event_log` | Protokoll: neuer Spieler, Käufe, Verkäufe, Reparaturen, Ausfahrten, Siege, Niederlagen |
 
 Neue Spieler starten in **Port Royal** mit 500 Gold, der Fregatte *Möwe*, Munition und Proviant an Bord sowie Planken und Segeltuch im Hafenlager.
 
 ### Bewusst noch nicht gebaut
 
-- Schaden und Munitionsverbrauch aus dem Gefecht wirken sich noch nicht auf das gespeicherte Schiff und Inventar aus. Das Duell bleibt vorerst eine Übungsarena. Echter Verlust kommt mit Häfen, Markt und Wracks (Phase 4).
+- Echter Verlust von Schiffen mit Wracks, Beute und Versicherung (Phase 4, kommt mit der offenen Seekarte). Bis dahin werden versenkte Schiffe abgeschleppt.
+- Handel zwischen mehreren Häfen und Laderaum für Handelswaren (kommt mit der Seekarte).
 - Passwort vergessen, Login mit Google oder Discord, Kapitänsnamen ändern.
 - Eigener Mail-Versand (SMTP) für die E-Mail-Bestätigung.

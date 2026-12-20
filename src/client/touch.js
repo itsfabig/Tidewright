@@ -20,6 +20,7 @@ import * as Sim from '../sim/index.js';
 
 const C = Sim.CONFIG;
 const fmt = (v, d = 1) => v.toFixed(d).replace('.', ',');
+const AMMO_SHORT = { round: 'Rund', chain: 'Kette', grape: 'Kartätsche' };
 const RANGE_MIN = 20, RANGE_MAX = 900;
 
 const HTML = `
@@ -237,7 +238,12 @@ export function createTouch({ input, renderer, stage, canvas, canPause = false }
       b.classList.toggle('ready', r === 0 && guns > 0 && p.alive);
       set(b.lastElementChild, 'textContent', r === 0 ? `${guns}/${C.ship.guns} bereit` : `${fmt(r)} s`);
     }
-    ui.ammo.forEach(b => b.classList.toggle('on', p.ammo === b.dataset.ammo));
+    ui.ammo.forEach(b => {
+      const a = b.dataset.ammo, stock = p.ammoStock?.[a];
+      b.classList.toggle('on', p.ammo === a);
+      b.classList.toggle('empty', stock === 0);
+      set(b, 'textContent', AMMO_SHORT[a] + (stock != null ? ` ${stock}` : ''));
+    });
     ui.repair.forEach(b => {
       const r = p.repair[b.dataset.repair];
       b.classList.toggle('busy', r.t > 0);
