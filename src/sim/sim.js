@@ -12,29 +12,41 @@
 // =====================================================================
 
 import { CONFIG } from './config.js';
-import { DEG, clamp, wrap, wrapPos, rand, jitter, getShip } from './util.js';
+import { DEG, clamp, wrap, wrapPos, rand, jitter } from './util.js';
 import { createShip, updateAggregates, rigFactor, crewFactor, polar, checkDefeat } from './ship.js';
 import { elevationFor, ammoSpeed } from './ballistics.js';
 import { switchAmmo, tryFire, updateSalvo, updateBalls } from './combat.js';
 
 /** Version des State-Formats; erhöhen, wenn sich die Struktur ändert */
-export const STATE_VERSION = 2;
+export const STATE_VERSION = 3;
 
-/** Neue Gefechtssituation: Spielerfregatte gegen eine feindliche Fregatte */
-export function createState(seed = 12345) {
+/** Standardbesetzung im Einzelspieler: Spielerfregatte gegen eine KI-Fregatte */
+const DEFAULT_CREWS = [
+  { id: 'player', team: 'player', name: 'Deine Fregatte' },
+  { id: 'enemy', team: 'enemy', name: 'Feindliche Fregatte' },
+];
+
+/**
+ * Neue Gefechtssituation mit zwei Fregatten.
+ * options.ships: optional zwei Einträge { id, team, name }, z. B. für den
+ * Mehrspieler-Server. Ohne Angabe: 'player' gegen 'enemy'.
+ */
+export function createState(seed = 12345, options = {}) {
   const { w, h } = CONFIG.world;
+  const [a, b] = options.ships || DEFAULT_CREWS;
   return {
     version: STATE_VERSION,
     time: 0,
     rng: seed | 0,
     wind: { from: CONFIG.wind.base, target: CONFIG.wind.base, strength: 1, nextShift: 30 },
     ships: [
-      createShip('player', 'player', 'Deine Fregatte', w / 2 - 200, h / 2 + 170, 135 * DEG),
-      createShip('enemy', 'enemy', 'Feindliche Fregatte', w / 2 + 260, h / 2 - 210, 270 * DEG),
+      createShip(a.id, a.team, a.name, w / 2 - 200, h / 2 + 170, 135 * DEG),
+      createShip(b.id, b.team, b.name, w / 2 + 260, h / 2 - 210, 270 * DEG),
     ],
     balls: [],
     nextBallId: 1,
-    result: null,
+    result: null,     // 'win' | 'lose' aus Sicht des Teams 'player' (Einzelspieler)
+    winner: null,     // Team, das als letztes schwimmt (null = noch offen oder alle besiegt)
     resultTime: 0,
   };
 }
@@ -223,12 +235,15 @@ function resolveCollisions(state) {
   }
 }
 
+/** Gefecht vorbei, sobald höchstens noch ein Team schwimmt */
 function checkResult(state, events) {
   if (state.result) return;
-  const p = getShip(state, 'player'), e = getShip(state, 'enemy');
-  const result = !p.alive ? 'lose' : !e.alive ? 'win' : null;
-  if (result) {
-    state.result = result; state.resultTime = state.time;
-    events.push({ type: 'result', result, cause: (result === 'win' ? e : p).cause });
-  }
+  const alive = new Set(state.ships.filter(s => s.alive).map(s => s.team));
+  if (alive.size > 1) return;
+  const winner = alive.size === 1 ? [...alive][0] : null;
+  const loser = state.ships.find(s => !s.alive && s.team !== winner);
+  state.winner = winner;
+  state.result = winner === 'player' ? 'win' : 'lose';
+  state.resultTime = state.time;
+  events.push({ type: 'result', result: state.result, winner, cause: loser ? loser.cause : '' });
 }

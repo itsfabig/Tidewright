@@ -1,0 +1,74 @@
+// =====================================================================
+// NETZWERK im Browser: WebSocket-Verbindung zum Mehrspieler-Server und
+// Umrechnung der Server-Sicht in die Sicht dieses Spielers.
+//
+// Renderer, HUD und Sound zeigen immer das Schiff mit der ID 'player' als
+// "eigenes" und 'enemy' als Gegner. toView() benennt die Schiffe im
+// Snapshot entsprechend um, damit diese Module unverändert bleiben
+// (auch ein späterer Three.js-Renderer).
+// =====================================================================
+
+/** Verbindet sich mit dem Server und baut die Verbindung nach Abbrüchen neu auf */
+export function connect(url, { onMessage, onStatus }) {
+  let ws = null, retry = 1000, closed = false;
+
+  function open() {
+    onStatus('connecting');
+    ws = new WebSocket(url);
+    ws.addEventListener('open', () => { retry = 1000; onStatus('open'); });
+    ws.addEventListener('message', e => {
+      let msg;
+      try { msg = JSON.parse(e.data); } catch { return; }
+      onMessage(msg);
+    });
+    ws.addEventListener('close', () => {
+      if (closed) return;
+      onStatus('closed');
+      setTimeout(open, retry);
+      retry = Math.min(retry * 2, 10000);
+    });
+  }
+  open();
+
+  return {
+    send(msg) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg)); },
+    close() { closed = true; ws?.close(); },
+  };
+}
+
+/** Standard-Adresse: derselbe Server, der die Seite ausgeliefert hat */
+export const defaultUrl = () => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+
+/**
+ * Server-State in die eigene Sicht umbenennen (verändert `state` direkt).
+ * myId: eigene Schiffs-ID oder null (Zuschauer: erstes Schiff wird gezeigt).
+ * Rückgabe: Funktion, die Ereignisse desselben Snapshots umbenennt.
+ */
+export function toView(state, myId) {
+  const me = state.ships.find(s => s.id === myId) || state.ships[0];
+  const ids = {}, teams = {};
+  let enemyNamed = false;
+  for (const s of state.ships) {
+    if (s === me) ids[s.id] = 'player';
+    else if (!enemyNamed) { ids[s.id] = 'enemy'; enemyNamed = true; }
+    teams[s.team] = s.team === me.team ? 'player' : 'enemy';
+  }
+  const id = x => ids[x] ?? x;
+  for (const s of state.ships) { s.id = id(s.id); s.team = teams[s.team] ?? s.team; }
+  for (const b of state.balls) b.owner = id(b.owner);
+  if (state.result) {
+    state.winner = state.winner == null ? null : teams[state.winner] ?? state.winner;
+    state.result = state.winner === 'player' ? 'win' : 'lose';
+  }
+  return events => {
+    for (const e of events) {
+      if (e.ship != null) e.ship = id(e.ship);
+      if (e.by != null) e.by = id(e.by);
+      if (e.type === 'result') {
+        e.winner = e.winner == null ? null : teams[e.winner] ?? e.winner;
+        e.result = e.winner === 'player' ? 'win' : 'lose';
+      }
+    }
+    return events;
+  };
+}

@@ -2,13 +2,17 @@
   "name": "tidewright",
   "version": "0.1.0",
   "private": true,
-  "description": "Segelkampf: taktische Top-Down-Segelgefechte im Browser (Phase 1 Prototyp)",
+  "description": "Segelkampf: taktische Top-Down-Segelgefechte im Browser (Phase 1 Prototyp, erstes Mehrspieler-Gerüst)",
   "type": "module",
   "scripts": {
     "start": "node scripts/serve.mjs",
+    "server": "node server/index.mjs",
     "test": "node --test"
   },
   "engines": {
     "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
   }
 }
