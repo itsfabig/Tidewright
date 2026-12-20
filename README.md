@@ -2,7 +2,7 @@
 
 Ein Browserspiel, das taktische Top-Down-Segelgefechte mit Handel und Gilden-Wirtschaft verbindet. Das vollständige Konzept steht in [docs/konzept.md](docs/konzept.md).
 
-**Aktueller Stand: Phase 1.** Ein spielbarer 2D-Prototyp: Deine Fregatte gegen ein KI-Schiff, mit Wind, Segeln, trägem Ruder, Breitseiten, Munitionsarten, Reparaturen und Schadensmodell.
+**Aktueller Stand: Phase 1.** Ein spielbarer Prototyp in schräger 3D-Draufsicht (Three.js): Deine Fregatte gegen ein KI-Schiff, mit Wind, Segeln, trägem Ruder, Breitseiten, Munitionsarten, Reparaturen und Schadensmodell.
 
 ## Spiel starten
 
@@ -17,7 +17,9 @@ Das Spiel braucht keinen Build-Schritt, aber einen kleinen lokalen Webserver. Br
    ```
 3. Im Browser **http://localhost:8080** öffnen. Beenden mit `Strg+C` im Terminal.
 
-Es werden keine Pakete installiert, `npm install` ist nicht nötig.
+Es werden keine Pakete installiert, `npm install` ist nicht nötig. Three.js kommt per Import-Map aus dem CDN (Version in `index.html`), dafür braucht der Browser beim ersten Laden Internet.
+
+**2D-Ansicht:** Mit `http://localhost:8080/?2d` läuft der alte 2D-Renderer. Er springt auch automatisch ein, wenn der Browser kein WebGL 2 kann oder Three.js nicht lädt.
 
 **Variante B: mit Python**
 
@@ -43,7 +45,10 @@ Mit der Erweiterung *Live Server* auf `index.html` rechtsklicken und *Open with 
 | Maus | Visier: Abstand des Zeigers zum Schiff = Schussweite |
 | `1` `2` `3` | Rundkugel / Kettenkugel / Kartätsche |
 | `F` / `G` | Rumpf / Takelage reparieren |
-| Mausrad | Zoom |
+| Mausrad | Zoom (ganz nah senkt sich die Kamera Richtung Horizont) |
+| `Umschalt` + Mausrad | Kamera neigen |
+| Mittlere Maustaste oder `Umschalt` + Linksklick ziehen | Kamera drehen und neigen |
+| `C` | Kamera zurücksetzen |
 | `P` · `R` · `M` | Pause · Neustart · Ton |
 
 ## Ordnerstruktur
@@ -63,7 +68,8 @@ src/
   client/               Alles, was nur im Browser läuft
     main.js             Spielschleife: verbindet Eingabe, Simulation, Darstellung
     input.js            Tastatur und Maus -> Kommandos
-    renderer2d.js       Canvas-2D-Darstellung (austauschbar)
+    renderer3d.js       Three.js-Darstellung: schräge Draufsicht, zoom-, neig- und drehbare Kamera
+    renderer2d.js       Canvas-2D-Darstellung (Rückfall und ?2d)
     hud.js              DOM-Anzeigen: Kompass, Schiffszustand, Steuerstand
     sound.js            Synthetische Geräusche per Web Audio
     style.css           Layout und HUD-Styles
@@ -89,7 +95,7 @@ const events = Sim.step(state, {
 - **Eingaben** sind Kommandos (`rudder`, `sailSet`, `fire`, `aim`, `ammo`, `repair`). Spieler und KI liefern dasselbe Format, später kommen sie per WebSocket vom Server.
 - **Ereignisse** (`shot`, `hit`, `splash`, `mastFall`, ...) gibt `step()` zurück. Renderer und Sound machen daraus Effekte, ohne den State zu verändern.
 - **Zufall** ist deterministisch (Seed im State). Gleicher Seed und gleiche Eingaben ergeben exakt denselben Verlauf, das ist die Grundlage für Server und Vorhersage im Browser.
-- **Renderer** brauchen nur vier Methoden: `resize()`, `onEvents(events, state)`, `render(state, dt, live)` und `screenToWorld(x, y)`. Ein Three.js-Renderer ersetzt später `renderer2d.js`, ohne dass sich an `src/sim/` etwas ändert.
+- **Renderer** brauchen nur vier Methoden: `resize()`, `onEvents(events, state)`, `render(state, dt, live)` und `screenToWorld(x, y)`. `renderer3d.js` (Three.js) und `renderer2d.js` erfüllen beide diese Schnittstelle, `main.js` wählt einen davon aus. An `src/sim/` ändert sich dadurch nichts.
 
 Der Weltserver aus Phase 2 importiert `src/sim/` direkt in Node.js.
 

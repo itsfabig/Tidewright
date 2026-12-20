@@ -3,8 +3,10 @@
 // HUD und Sound. Die Logik läuft in festen Zeitschritten (STEP), das
 // Rendern einmal pro Bildschirm-Frame.
 //
-// Für eine 3D-Ansicht wird nur createRenderer2D durch einen Renderer mit
-// denselben Methoden (resize, onEvents, render, screenToWorld) ersetzt.
+// Standard ist die 3D-Ansicht (Three.js, renderer3d.js). Mit ?2d in der
+// Adresse oder wenn WebGL bzw. Three.js nicht laden, läuft der alte
+// 2D-Renderer. Beide haben dieselben Methoden (resize, onEvents, render,
+// screenToWorld), die Spielschleife merkt keinen Unterschied.
 // =====================================================================
 
 import * as Sim from '../sim/index.js';
@@ -17,10 +19,24 @@ const STEP = 1 / 60;                 // feste Simulationsschrittweite in Sekunde
 const $ = id => document.getElementById(id);
 
 const canvas = $('view');
+
+/** 3D-Renderer laden, bei Problemen auf 2D zurückfallen */
+async function createRenderer(opts) {
+  const want2D = new URLSearchParams(location.search).has('2d');
+  if (!want2D && document.createElement('canvas').getContext('webgl2')) {
+    try {
+      const { createRenderer3D } = await import('./renderer3d.js');
+      return createRenderer3D(canvas, opts);
+    } catch (err) {
+      console.warn('3D-Ansicht nicht verfügbar, nutze 2D:', err);
+    }
+  }
+  return createRenderer2D(canvas, opts);
+}
 const Input = createInput(canvas);
 const Sound = createSound();
 const HUD = createHUD();
-const renderer = createRenderer2D(canvas, { banner: $('banner'), vignette: $('vignette') });
+const renderer = await createRenderer({ banner: $('banner'), vignette: $('vignette') });
 new ResizeObserver(() => renderer.resize()).observe(canvas);
 renderer.resize();
 
