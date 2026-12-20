@@ -21,8 +21,11 @@ export function connect(url, { onMessage, onStatus }) {
       try { msg = JSON.parse(e.data); } catch { return; }
       onMessage(msg);
     });
-    ws.addEventListener('close', () => {
+    ws.addEventListener('close', e => {
       if (closed) return;
+      // 4001: dasselbe Konto hat sich in einem anderen Fenster angemeldet. Nicht neu verbinden,
+      // sonst werfen sich zwei Fenster gegenseitig hinaus.
+      if (e.code === 4001) { closed = true; onStatus('kicked'); return; }
       onStatus('closed');
       setTimeout(open, retry);
       retry = Math.min(retry * 2, 10000);

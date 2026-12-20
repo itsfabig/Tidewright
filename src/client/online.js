@@ -17,6 +17,7 @@ import { createRenderer } from './renderer.js';
 import { createHUD } from './hud.js';
 import { createTouch } from './touch.js';
 import { connect, defaultUrl, toView } from './net.js';
+import { createAccount } from './account.js';
 
 const STEP = 1 / 60;
 const SEND_INTERVAL = 0.05;          // Ruder und Visier höchstens 20-mal pro Sekunde senden
@@ -35,12 +36,35 @@ const ov = { box: $('overlay'), title: $('ovTitle'), text: $('ovText'), btn: $('
 const statusEl = $('netStatus');
 let state = null, me = null, slots = [], netStatus = 'connecting', snapTime = 0;
 let acc = 0, last = performance.now(), sinceSend = 0, lastRudder = 0;
-let shownResult = false, curtain = true;
+let shownResult = false, curtain = true, lastReward = null, kickedReason = '';
+let net = null, account = null;
 
-const net = connect(new URLSearchParams(location.search).get('server') || defaultUrl(), {
-  onStatus: s => { netStatus = s; updateStatus(); },
+// Konto: Anmeldung über Supabase, falls der Server eine Datenbank hat. Sonst Gast.
+account = await createAccount($('account'), {
+  onToken: token => net?.send(token ? { type: 'auth', token } : { type: 'logout' }),
+  onChange: ({ loggedIn, available }) => {
+    if (curtain) ov.btn.textContent = available && !loggedIn ? 'Als Gast lossegeln' : 'Lossegeln';
+    updateStatus();
+  },
+});
+
+net = connect(new URLSearchParams(location.search).get('server') || defaultUrl(), {
+  onStatus: s => {
+    netStatus = s;
+    // Nach jedem (Neu-)Verbinden wieder anmelden: der Server kennt uns dann nicht mehr
+    if (s === 'open' && account.token) net.send({ type: 'auth', token: account.token });
+    if (s === 'kicked') {
+      showOverlay('Abgemeldet', kickedReason || 'Dieses Konto spielt jetzt in einem anderen Fenster.', null);
+      $('account').hidden = true;
+    }
+    updateStatus();
+  },
   onMessage: msg => {
     if (msg.type === 'snapshot') applySnapshot(msg);
+    else if (msg.type === 'profile') {
+      if (msg.reward) lastReward = msg.reward;
+      account.setProfile(msg.profile, msg.error);
+    } else if (msg.type === 'kicked') kickedReason = msg.reason;
   },
 });
 
@@ -59,6 +83,7 @@ function applySnapshot(msg) {
 function newRound() {
   if (shownResult) ov.box.hidden = true;
   shownResult = false;
+  lastReward = null;
 }
 
 function checkResult() {
@@ -66,8 +91,9 @@ function checkResult() {
   shownResult = true;
   const p = Sim.getShip(state, 'player'), e = Sim.getShip(state, 'enemy');
   const watching = !me;
+  const reward = lastReward && !watching ? ` Du bekommst ${lastReward.gold} Gold.` : '';
   showOverlay(state.result === 'win' && !watching ? 'Sieg!' : watching ? 'Gefecht vorbei' : 'Versenkt',
-    (state.result === 'win' ? `${e.name}: ${e.cause}.` : `${p.name}: ${p.cause}.`) + ' Die nächste Runde beginnt gleich.',
+    (state.result === 'win' ? `${e.name}: ${e.cause}.` : `${p.name}: ${p.cause}.`) + reward + ' Die nächste Runde beginnt gleich.',
     null);
 }
 
@@ -81,15 +107,19 @@ function updateStatus() {
   const mine = slots.find(s => s.id === me);
   const other = slots.find(s => s.id !== me);
   let text;
-  if (netStatus !== 'open') text = netStatus === 'closed' ? 'Verbindung verloren, verbinde neu …' : 'Verbinde mit dem Server …';
+  const who = account?.profile ? ` · Kapitän ${account.profile.name}, ${account.profile.gold.toLocaleString('de-DE')} Gold` : '';
+  if (netStatus === 'kicked') text = 'Getrennt: Dieses Konto spielt in einem anderen Fenster.';
+  else if (netStatus !== 'open') text = netStatus === 'closed' ? 'Verbindung verloren, verbinde neu …' : 'Verbinde mit dem Server …';
   else if (!state) text = 'Verbunden, warte auf die Welt …';
   else if (!me) text = 'Zuschauer: beide Schiffe sind besetzt';
   else text = `Du segelst die ${mine?.name ?? 'Fregatte'} · Gegner: ${other?.human ? 'Mitspieler' : 'KI (warte auf zweiten Spieler)'}`;
+  text += who;
   if (statusEl.textContent !== text) statusEl.textContent = text;
 }
 
 ov.btn.addEventListener('click', () => {
   Sound.init(); curtain = false; ov.box.hidden = true; Input.flush(); canvas.focus?.();
+  $('account').hidden = true;               // Konto-Feld nur vor dem ersten Ablegen
 });
 addEventListener('pointerdown', () => Sound.init());
 addEventListener('keydown', () => Sound.init());

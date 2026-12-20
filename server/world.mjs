@@ -53,9 +53,16 @@ export function sanitizeCommand(raw) {
 
 const emptyInput = () => ({ rudder: 0, aim: null, sailSet: null, fire: null, ammo: null, repair: null });
 
-export function createWorld({ random = Math.random } = {}) {
+/**
+ * onResult(result) wird einmal pro Gefecht aufgerufen, sobald ein Sieger
+ * feststeht: { winner: Team oder null, ships: [{ id, team, player, opponentHuman }] }.
+ * Der Server verbucht damit Siege und Belohnungen in der Datenbank.
+ */
+export function createWorld({ random = Math.random, onResult = null } = {}) {
   let state;
   let tickCount = 0;
+  let reported = false;                  // Ergebnis dieser Runde schon gemeldet?
+  const labels = new Map();              // Spieler-ID -> Anzeigename (angemeldete Kapitäne)
   let events = [];                       // Ereignisse seit dem letzten Snapshot
   const slots = SLOTS.map(s => ({ ...s, player: null, input: emptyInput() }));
   const spectators = [];                 // Verbindungen ohne Schiff, in Beitrittsreihenfolge
@@ -64,15 +71,24 @@ export function createWorld({ random = Math.random } = {}) {
     state = Sim.createState((random() * 2 ** 31) | 0, { ships: SLOTS });
     for (const slot of slots) slot.input = emptyInput();
     events = [];
+    reported = false;
     refreshNames();
   }
 
-  /** Von der KI gesegelte Schiffe tragen ein (KI) im Namen */
+  /** Von der KI gesegelte Schiffe tragen ein (KI) im Namen, angemeldete den Kapitän */
   function refreshNames() {
     for (const slot of slots) {
       const ship = Sim.getShip(state, slot.id);
-      if (ship) ship.name = slot.name + (slot.player ? '' : ' (KI)');
+      if (!ship) continue;
+      const label = slot.player != null ? labels.get(slot.player) : null;
+      ship.name = label ? `${slot.name} (${label})` : slot.name + (slot.player ? '' : ' (KI)');
     }
+  }
+
+  /** Anzeigename eines Spielers setzen (null = Gast) */
+  function setLabel(playerId, label) {
+    if (label) labels.set(playerId, String(label).slice(0, 24)); else labels.delete(playerId);
+    refreshNames();
   }
 
   const humans = () => slots.filter(s => s.player).length;
@@ -90,6 +106,7 @@ export function createWorld({ random = Math.random } = {}) {
 
   /** Spieler weg: die KI übernimmt sein Schiff, ein Zuschauer rückt nach */
   function leave(playerId) {
+    labels.delete(playerId);
     const i = spectators.indexOf(playerId);
     if (i >= 0) { spectators.splice(i, 1); return; }
     const slot = slots.find(s => s.player === playerId);
@@ -126,6 +143,16 @@ export function createWorld({ random = Math.random } = {}) {
     }
     events.push(...Sim.step(state, commands, TICK));
     tickCount++;
+    if (state.result && !reported) {
+      reported = true;
+      onResult?.({
+        winner: state.winner ?? null,
+        ships: slots.map(s => ({
+          id: s.id, team: s.team, player: s.player,
+          opponentHuman: slots.some(o => o !== s && o.player != null),
+        })),
+      });
+    }
     return tickCount % SNAPSHOT_EVERY === 0;
   }
 
@@ -148,7 +175,7 @@ export function createWorld({ random = Math.random } = {}) {
 
   newRound();
   return {
-    join, leave, input, tick, snapshot, shipOf,
+    join, leave, input, tick, snapshot, shipOf, setLabel,
     get state() { return state; },
     get players() { return humans() + spectators.length; },
   };

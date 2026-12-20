@@ -37,7 +37,7 @@ Mit der Erweiterung *Live Server* auf `index.html` rechtsklicken und *Open with 
 
 Zwei Browser segeln gegeneinander. Die Simulation läuft auf einem kleinen Node.js-Server, die Browser schicken nur ihre Eingaben und zeigen an, was der Server meldet.
 
-1. Einmalig die Abhängigkeit installieren (nur das Paket `ws` für WebSockets):
+1. Einmalig die Abhängigkeiten installieren (`ws` für WebSockets, `@supabase/supabase-js` für den optionalen Login):
    ```
    npm install
    ```
@@ -58,6 +58,12 @@ HOST=0.0.0.0 npm run server
 Der Server zeigt dann die Adresse im Heimnetz an (etwa `http://192.168.178.20:8080/online.html`), die dein Mitspieler öffnet. Unter Windows in der PowerShell: `$env:HOST="0.0.0.0"; npm run server`. Eventuell fragt die Firewall einmal nach.
 
 Anderer Port: `PORT=3000 npm run server`.
+
+## Login und Speichern (optional)
+
+Mit einer kostenlosen Supabase-Datenbank können sich Spieler im Mehrspieler registrieren und anmelden. Kapitän, Schiff, Inventar, Gold und Siege bleiben dann gespeichert. Die Schritt-für-Schritt-Anleitung steht in **[docs/supabase.md](docs/supabase.md)**.
+
+Kurz: Supabase-Projekt anlegen, `supabase/migrations/*.sql` im SQL Editor ausführen, `.env.example` nach `.env` kopieren und die Schlüssel eintragen, `npm install`, `npm run server`. Ohne `.env` läuft der Server im Gastmodus wie bisher. Die `.env` kommt nie ins Repository.
 
 ## Steuerung
 
@@ -111,6 +117,7 @@ src/
   client/               Alles, was nur im Browser läuft
     main.js             Spielschleife Einzelspieler: Eingabe, Simulation, Darstellung
     online.js           Spielschleife Mehrspieler: Eingabe an Server, Snapshots anzeigen
+    account.js          Anmelden/Registrieren über Supabase, Profil und Inventar im Startfenster
     net.js              WebSocket-Verbindung und Umrechnung in die eigene Sicht
     input.js            Tastatur und Maus -> Kommandos
     touch.js            Touch-Bedienelemente und Gesten (nur auf Touch-Geräten)
@@ -123,9 +130,15 @@ src/
 server/
   index.mjs             Mehrspieler-Server: HTTP + WebSocket, fester Takt, Snapshots
   world.mjs             Autoritative Welt: Plätze, Eingaben prüfen, KI, Runden
+  accounts.mjs          Anmeldung prüfen, Spielerdaten in Supabase lesen und schreiben
+  env.mjs               Liest die .env (Supabase-Schlüssel)
+supabase/migrations/    Datenbank-Schema als SQL, der Reihe nach einspielen
+docs/supabase.md        Anleitung: Supabase einrichten
+.env.example            Vorlage für die .env
 docs/konzept.md         Spielkonzept, Architektur, Datenmodell, Phasenplan
 test/sim.test.js        Tests der Spiellogik in Node.js
 test/server.test.js     Tests von Welt und Server (inkl. zwei echter WebSocket-Clients)
+test/accounts.test.js   Tests für Anmeldung und Belohnungen (ohne echtes Supabase)
 scripts/serve.mjs       Mini-Webserver für npm start (auch vom Server genutzt)
 ```
 
@@ -162,7 +175,7 @@ Der Mehrspieler-Server importiert `src/sim/` direkt in Node.js.
 - Interessengebiete: Heute bekommt jeder Browser alles. Der Ansatzpunkt ist `broadcast()` in `server/index.mjs`, dort wird später pro Spieler nach Entfernung gefiltert und entfernte Schiffe seltener geschickt.
 - Mehr als zwei Schiffe, freies Kommen und Gehen statt fester Plätze, Zonen über mehrere Server.
 - Kleinere Snapshots (nur Änderungen statt des ganzen States) und Eingabe-Abgleich für spürbar weniger Verzögerung bei hohem Ping. Im Heimnetz ist das nicht nötig.
-- Login, Datenbank und Speichern der Positionen.
+- Speichern der Positionen auf See (kommt mit der offenen Welt). Login und Spielerdaten gibt es schon, siehe [docs/supabase.md](docs/supabase.md).
 
 ## Tests
 
