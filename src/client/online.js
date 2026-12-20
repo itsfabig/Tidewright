@@ -97,9 +97,25 @@ function applySnapshot(msg) {
   if (state.time < snapTime) newRound();       // Server hat eine neue Runde begonnen
   snapTime = state.time;
   const events = renameEvents(msg.events);
+  const empty = events.find(e => e.type === 'noAmmo' && e.ship === 'player');
+  if (empty) ammoWarning(empty);
   renderer.onEvents(events, state);
   Sound.play(events, state);
   updateStatus();
+}
+
+/** Munition alle: groß einblenden, damit klar ist, warum die Kanonen schweigen */
+let lastAmmoWarning = 0;
+function ammoWarning(e) {
+  if (performance.now() - lastAmmoWarning < 2500) return;
+  lastAmmoWarning = performance.now();
+  const name = Sim.CONFIG.ammo[e.ammo]?.label ?? 'Kugeln';
+  const b = $('banner');
+  b.textContent = e.next ? `Keine ${name}n mehr` : 'Keine Kugeln mehr';
+  const sm = document.createElement('small');
+  sm.textContent = e.next ? `Lade ${Sim.CONFIG.ammo[e.next].label} nach` : 'Im Hafen neue Munition kaufen';
+  b.append(sm);
+  b.className = ''; void b.offsetWidth; b.className = 'show bad';
 }
 
 function newRound() {
