@@ -1,0 +1,66 @@
+// =====================================================================
+// Alle Balancing-Werte an einer Stelle. Später werden Schiffstypen und
+// Munition aus Stammdaten (ship_types, item_types) geladen, siehe
+// docs/konzept.md. Bis dahin gibt es genau einen Schiffstyp: die Fregatte.
+// =====================================================================
+
+import { DEG } from './util.js';
+
+export const CONFIG = {
+  world: { w: 4000, h: 4000, margin: 80 },
+  wind: { base: 45 * DEG, maxShift: 35 * DEG, shiftRate: 1.2 * DEG },
+  knots: 0.8,                // Umrechnung Spiel-Einheiten/s -> Knoten (Anzeige)
+  gravity: 16,               // Schwerkraft für Kugeln (Einheiten/s²)
+  ship: {
+    length: 46, beam: 13,
+    hullTop: 4,              // Höhe des Schanzkleids über Wasser
+    draft: 1.4,              // bis zu dieser Tiefe kann eine Kugel noch den Rumpf treffen
+    rigTop: 34,              // Höhe der Mastspitzen
+    gunHeight: 2.5,          // Höhe der Stückpforten
+    maxSpeed: 15,            // Einheiten/s bei 100 % Segel und optimalem Kurs
+    accel: 0.28, decel: 0.16,
+    rudderRate: 0.8, minTurnRadius: 45, minSteerSpeed: 3, turnInertia: 1.6, rudderDrag: 0.2,
+    sailRate: 0.4,           // Segelfläche pro Sekunde (bei voller Mannschaft)
+    heelMax: 5 * DEG,        // maximale Krängung
+    heelAim: 0.35,           // so stark wirkt die Krängung auf die Rohrerhöhung
+    structure: 100,          // Rumpfstruktur: 0 = Schiff bricht auseinander
+    // Panzerung je Zone: Trefferpunkte und Holzdicke (gegen Durchschlag)
+    armor: {
+      bow: { hp: 80, thick: 52 }, stern: { hp: 45, thick: 26 },
+      port: { hp: 100, thick: 48 }, starboard: { hp: 100, thick: 48 },
+    },
+    // Masten: Position entlang des Rumpfs (Anteil der Länge, + = achtern),
+    // Anteil am Vortrieb, Mast-HP und Segel-HP
+    masts: [
+      { name: 'Fockmast', pos: -0.24, share: 0.32, hp: 55, sail: 90 },
+      { name: 'Großmast', pos: 0, share: 0.43, hp: 75, sail: 120 },
+      { name: 'Besanmast', pos: 0.22, share: 0.25, hp: 45, sail: 70 },
+    ],
+    crew: 220,
+    strikeAt: 0.12,          // unter 12 % Mannschaft wird die Flagge gestrichen
+    guns: 8, gunInterval: 0.08, reload: 7,
+    muzzleSpeed: 170,
+    elevMin: -2 * DEG, elevMax: 7 * DEG,
+    spread: 1.5 * DEG, elevSpread: 0.3 * DEG, speedJitter: 0.04,
+    penFalloff: 0.55,        // Durchschlag verliert bis zur Maximaldistanz 55 %
+    maxRange: 430,
+    waterMax: 100, leakRate: 0.55, pumpRate: 1.2,
+    repair: {
+      hull: { time: 12, cooldown: 60, charges: 3 },
+      rig: { time: 10, cooldown: 50, charges: 3 },
+    },
+  },
+  // Munitionsarten: Durchschlag, Schaden an Panzer/Struktur, Takelage, Masten,
+  // Mannschaft, Reichweite (Anteil) und Streuung
+  ammo: {
+    round: { label: 'Rundkugel', pen: 100, dmg: 10, rig: 6, mast: 5, crew: [1, 3], range: 1, spread: 1, stopsAtRig: false },
+    chain: { label: 'Kettenkugel', pen: 18, dmg: 2, rig: 20, mast: 3, crew: [0, 1], range: 0.6, spread: 1.6, stopsAtRig: true },
+    grape: { label: 'Kartätsche', pen: 32, dmg: 2.5, rig: 3, mast: 0, crew: [5, 9], range: 0.38, spread: 2.6, stopsAtRig: false },
+  },
+};
+
+/** Polardiagramm: Winkel zum Wind (Grad) -> Anteil der Maximalgeschwindigkeit */
+export const POLAR = [
+  [0, -0.08], [25, -0.04], [35, 0.06], [45, 0.35], [60, 0.68], [75, 0.86],
+  [95, 0.97], [120, 1.0], [140, 0.95], [160, 0.82], [180, 0.72],
+];

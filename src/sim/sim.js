@@ -1,0 +1,234 @@
+// =====================================================================
+// Simulationskern: Welt erzeugen und um einen festen Zeitschritt
+// vorrücken.
+//
+//   events = step(state, commands, dt)
+//
+// `state` ist reines JSON (Zahlen, Strings, Arrays, Objekte) und kann
+// gespeichert, über das Netzwerk geschickt oder von einem beliebigen
+// Renderer (2D-Canvas, später Three.js) dargestellt werden. Die Logik
+// hat keinen Zugriff auf DOM, Canvas oder Fenster und läuft daher auch
+// in Node.js (späterer Weltserver, Tests).
+// =====================================================================
+
+import { CONFIG } from './config.js';
+import { DEG, clamp, wrap, wrapPos, rand, jitter, getShip } from './util.js';
+import { createShip, updateAggregates, rigFactor, crewFactor, polar, checkDefeat } from './ship.js';
+import { elevationFor, ammoSpeed } from './ballistics.js';
+import { switchAmmo, tryFire, updateSalvo, updateBalls } from './combat.js';
+
+/** Version des State-Formats; erhöhen, wenn sich die Struktur ändert */
+export const STATE_VERSION = 2;
+
+/** Neue Gefechtssituation: Spielerfregatte gegen eine feindliche Fregatte */
+export function createState(seed = 12345) {
+  const { w, h } = CONFIG.world;
+  return {
+    version: STATE_VERSION,
+    time: 0,
+    rng: seed | 0,
+    wind: { from: CONFIG.wind.base, target: CONFIG.wind.base, strength: 1, nextShift: 30 },
+    ships: [
+      createShip('player', 'player', 'Deine Fregatte', w / 2 - 200, h / 2 + 170, 135 * DEG),
+      createShip('enemy', 'enemy', 'Feindliche Fregatte', w / 2 + 260, h / 2 - 210, 270 * DEG),
+    ],
+    balls: [],
+    nextBallId: 1,
+    result: null,
+    resultTime: 0,
+  };
+}
+
+/**
+ * Rückt die Welt um dt Sekunden vor (verändert `state` direkt).
+ * commands: { [shipId]: { rudder, sailSet, fire, aim:{x,y}, aimRange, ammo, repair } }
+ *   rudder   -1..1 (Backbord..Steuerbord)
+ *   sailSet  0 | 0.5 | 1 (gewünschte Segelfläche)
+ *   fire     'port' | 'starboard' | 'auto' | null
+ *   aim      Weltpunkt, dessen Abstand die Schussweite bestimmt
+ *   aimRange alternativ direkt die Schussweite in Metern
+ *   ammo     'round' | 'chain' | 'grape' | null
+ *   repair   'hull' | 'rig' | null
+ * Rückgabe: Liste von Ereignissen für Grafik und Sound.
+ */
+export function step(state, commands, dt) {
+  const events = [];
+  state.time += dt;
+  updateWind(state, dt);
+  for (const ship of state.ships) {
+    if (!ship.alive) { updateWreck(ship, dt); continue; }
+    applyCommand(state, ship, commands[ship.id], events);
+    updateShip(state, ship, dt, events);
+  }
+  updateBalls(state, dt, events);
+  resolveCollisions(state);
+  checkResult(state, events);
+  return events;
+}
+
+/** Wind dreht langsam um die Grundrichtung und schwankt leicht in der Stärke */
+function updateWind(state, dt) {
+  const w = state.wind, cw = CONFIG.wind;
+  w.nextShift -= dt;
+  if (w.nextShift <= 0) {
+    w.target = wrapPos(cw.base + jitter(state) * cw.maxShift);
+    w.nextShift = 25 + rand(state) * 25;
+  }
+  const d = wrap(w.target - w.from);
+  w.from = wrapPos(w.from + clamp(d, -cw.shiftRate * dt, cw.shiftRate * dt));
+  w.strength = 0.93 + 0.07 * Math.sin(state.time * 0.17);
+}
+
+function applyCommand(state, s, cmd, events) {
+  if (!cmd) { s.rudderInput = 0; return; }
+  s.rudderInput = clamp(cmd.rudder || 0, -1, 1);
+  if (cmd.sailSet != null) s.sailTarget = clamp(Math.round(cmd.sailSet * 2) / 2, 0, 1);
+  if (cmd.aimRange) s.aimRange = clamp(cmd.aimRange, 20, 900);
+  else if (cmd.aim) s.aimRange = clamp(Math.hypot(cmd.aim.x - s.x, cmd.aim.y - s.y), 20, 900);
+  if (cmd.ammo && CONFIG.ammo[cmd.ammo] && cmd.ammo !== s.ammo) switchAmmo(s, cmd.ammo, events);
+  if (cmd.repair) startRepair(s, cmd.repair, events);
+  if (cmd.fire) tryFire(state, s, cmd.fire, events);
+}
+
+function startRepair(s, kind, events) {
+  const r = s.repair[kind];
+  if (!r || r.t > 0 || r.cd > 0 || r.charges <= 0) return;
+  r.t = CONFIG.ship.repair[kind].time;
+  r.charges--;
+  events.push({ type: 'repairStart', ship: s.id, kind, x: s.x, y: s.y });
+}
+
+function finishRepair(s, kind, events) {
+  const c = CONFIG.ship;
+  if (kind === 'hull') {
+    for (const z in s.armor) { const a = s.armor[z]; a.hp = Math.min(a.max, a.hp + a.max * 0.3); }
+    s.structure = Math.min(s.structureMax, s.structure + s.structureMax * 0.12);
+    s.leaks = 0; s.fire = 0;
+  } else {
+    for (const m of s.masts) if (m.up) {
+      m.sail = Math.min(m.sailMax, m.sail + m.sailMax * 0.4);
+      m.hp = Math.min(m.max, m.hp + m.max * 0.25);
+    }
+    updateAggregates(s);
+  }
+  s.repair[kind].cd = c.repair[kind].cooldown;
+  events.push({ type: 'repairDone', ship: s.id, kind, x: s.x, y: s.y });
+}
+
+function updateShip(state, s, dt, events) {
+  const c = CONFIG.ship, w = state.wind, cf = crewFactor(s);
+  const busy = s.repair.hull.t > 0 || s.repair.rig.t > 0;   // Mannschaft repariert
+
+  // Ruder und Segel (Segelmanöver brauchen Mannschaft)
+  s.rudder += clamp(s.rudderInput - s.rudder, -c.rudderRate * dt, c.rudderRate * dt);
+  const sr = c.sailRate * cf * dt;
+  s.sail += clamp(s.sailTarget - s.sail, -sr, sr);
+
+  // Zielgeschwindigkeit: Wind x Kurs x Segelfläche x Takelage x Wasser im Rumpf
+  const waterDrag = 1 - 0.4 * s.water / c.waterMax;
+  const maxV = c.maxSpeed * w.strength * rigFactor(s) * waterDrag;
+  let target = maxV * polar(s.heading - w.from) * s.sail;
+  target *= 1 - c.rudderDrag * Math.abs(s.rudder);
+  const rate = Math.abs(target) > Math.abs(s.speed) ? c.accel : c.decel;
+  s.speed += (target - s.speed) * Math.min(1, rate * dt);
+
+  // Drehung: ohne Besan- oder Fockmast dreht das Schiff schlechter
+  const turnMul = (s.masts[2].up ? 1 : 0.75) * (s.masts[0].up ? 1 : 0.85);
+  const steer = Math.max(Math.abs(s.speed), c.minSteerSpeed);
+  const targetAng = s.rudder * steer / c.minTurnRadius * turnMul;
+  s.angVel += (targetAng - s.angVel) * Math.min(1, c.turnInertia * dt);
+  s.heading = wrapPos(s.heading + s.angVel * dt);
+
+  // Krängung: Wind von Steuerbord drückt das Schiff nach Backbord (heel > 0)
+  const windRel = wrap(w.from - s.heading);
+  const heelTarget = Math.sin(windRel) * c.heelMax * s.sail * rigFactor(s) * clamp(Math.abs(s.speed) / 10, 0.3, 1);
+  s.heel += (heelTarget - s.heel) * Math.min(1, dt * 0.8);
+
+  // Bewegung, am Kartenrand abbremsen
+  s.x += Math.sin(s.heading) * s.speed * dt;
+  s.y -= Math.cos(s.heading) * s.speed * dt;
+  const { w: W, h: H, margin: m } = CONFIG.world;
+  if (s.x < m || s.x > W - m || s.y < m || s.y > H - m) {
+    s.x = clamp(s.x, m, W - m); s.y = clamp(s.y, m, H - m);
+    s.speed *= 0.9;
+  }
+
+  // Visier: Elevation je Seite für die gewünschte Weite (ohne Krängung!)
+  for (const side of ['port', 'starboard']) {
+    s.elev[side] = elevationFor(s.aimRange, ammoSpeed(s.loaded[side]), c.gunHeight);
+  }
+
+  // Nachladen: hängt von der Mannschaft ab, Reparaturen bremsen
+  const rl = dt * cf * (busy ? 0.5 : 1);
+  s.reload.port = Math.max(0, s.reload.port - rl);
+  s.reload.starboard = Math.max(0, s.reload.starboard - rl);
+
+  // Laufende Salve
+  updateSalvo(state, s, dt, events);
+
+  // Reparaturen
+  for (const kind of ['hull', 'rig']) {
+    const r = s.repair[kind];
+    if (r.cd > 0) r.cd = Math.max(0, r.cd - dt);
+    if (r.t > 0) { r.t -= dt; if (r.t <= 0) { r.t = 0; finishRepair(s, kind, events); } }
+  }
+
+  // Wasser: Lecks gegen Pumpen
+  s.water = clamp(s.water + (s.leaks * c.leakRate - c.pumpRate * cf) * dt, 0, c.waterMax);
+
+  // Feuer an Bord: frisst Struktur und Mannschaft, wird langsam gelöscht
+  if (s.fire > 0) {
+    s.fire = Math.max(0, s.fire - dt * (0.4 + 0.8 * cf));
+    s.structure -= 0.5 * dt;
+    s.crew = Math.max(0, s.crew - 0.15 * dt);
+    const mm = s.masts[1]; if (mm.up) mm.sail = Math.max(0, mm.sail - 0.6 * dt);
+    updateAggregates(s);
+    if (s.fire === 0) events.push({ type: 'fireOut', ship: s.id });
+  }
+
+  checkDefeat(s, events);
+}
+
+/** Besiegte Schiffe treiben aus und sinken (sinkT zählt für die Darstellung hoch) */
+function updateWreck(s, dt) {
+  s.sinkT += dt;
+  s.speed *= Math.max(0, 1 - dt * 0.6);
+  s.x += Math.sin(s.heading) * s.speed * dt;
+  s.y -= Math.cos(s.heading) * s.speed * dt;
+  s.salvo = null;
+}
+
+/** Schiffe als drei Kreise entlang des Rumpfs nähern und auseinanderschieben */
+function resolveCollisions(state) {
+  const c = CONFIG.ship, R = c.beam * 0.55;
+  const pts = s => [-0.3, 0, 0.3].map(k => ({
+    x: s.x + Math.sin(s.heading) * c.length * k,
+    y: s.y - Math.cos(s.heading) * c.length * k,
+  }));
+  const live = state.ships.filter(s => s.alive || s.struck);
+  for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
+    const a = live[i], b = live[j];
+    if (Math.hypot(a.x - b.x, a.y - b.y) > c.length + R * 2) continue;
+    let best = null;
+    for (const p of pts(a)) for (const q of pts(b)) {
+      const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 0.001;
+      const o = 2 * R - d;
+      if (o > 0 && (!best || o > best.o)) best = { o, nx: dx / d, ny: dy / d };
+    }
+    if (best) {
+      a.x -= best.nx * best.o / 2; a.y -= best.ny * best.o / 2;
+      b.x += best.nx * best.o / 2; b.y += best.ny * best.o / 2;
+      a.speed *= 0.97; b.speed *= 0.97;
+    }
+  }
+}
+
+function checkResult(state, events) {
+  if (state.result) return;
+  const p = getShip(state, 'player'), e = getShip(state, 'enemy');
+  const result = !p.alive ? 'lose' : !e.alive ? 'win' : null;
+  if (result) {
+    state.result = result; state.resultTime = state.time;
+    events.push({ type: 'result', result, cause: (result === 'win' ? e : p).cause });
+  }
+}

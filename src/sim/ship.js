@@ -1,0 +1,110 @@
+// =====================================================================
+// Schiff: Erzeugen, abgeleitete Werte, Segeleigenschaften, Rumpfgeometrie
+// und Niederlage-Prüfung. Reine Logik, der Zustand ist reines JSON.
+// =====================================================================
+
+import { CONFIG, POLAR } from './config.js';
+import { DEG, clamp, wrap, sideSign } from './util.js';
+
+export function createShip(id, team, name, x, y, heading) {
+  const c = CONFIG.ship;
+  const armor = {};
+  for (const z in c.armor) armor[z] = { hp: c.armor[z].hp, max: c.armor[z].hp, thick: c.armor[z].thick };
+  const ship = {
+    id, team, name, x, y, heading,
+    speed: 0, angVel: 0, heel: 0,
+    rudder: 0, rudderInput: 0,
+    sail: 0.5, sailTarget: 0.5,
+    structure: c.structure, structureMax: c.structure,
+    armor,
+    masts: c.masts.map(m => ({ hp: m.hp, max: m.hp, sail: m.sail, sailMax: m.sail, up: true })),
+    sails: 0, sailsMax: 0,                       // Summe aller Segel (wird abgeleitet)
+    crew: c.crew, crewMax: c.crew,
+    water: 0, leaks: 0, fire: 0,
+    guns: { port: Array(c.guns).fill(true), starboard: Array(c.guns).fill(true) },
+    ammo: 'round', loaded: { port: 'round', starboard: 'round' },
+    reload: { port: 0, starboard: 0 },
+    aimRange: 250, elev: { port: 0, starboard: 0 },
+    salvo: null, salvoCount: 0,
+    repair: {
+      hull: { t: 0, cd: 0, charges: c.repair.hull.charges },
+      rig: { t: 0, cd: 0, charges: c.repair.rig.charges },
+    },
+    alive: true, struck: false, sinkT: 0, cause: '',
+    ai: null,                                    // Gedächtnis der KI (falls KI-gesteuert)
+  };
+  updateAggregates(ship);
+  return ship;
+}
+
+/** Abgeleitete Summen neu berechnen (z. B. nach Segelschaden) */
+export function updateAggregates(s) {
+  s.sails = s.masts.reduce((a, m) => a + m.sail, 0);
+  s.sailsMax = s.masts.reduce((a, m) => a + m.sailMax, 0);
+}
+
+/** Antriebsfaktor aus den Masten: gefallene Masten tragen nichts bei */
+export function rigFactor(s) {
+  let f = 0;
+  CONFIG.ship.masts.forEach((cm, i) => {
+    const m = s.masts[i];
+    if (m.up) f += cm.share * (0.2 + 0.8 * m.sail / m.sailMax);
+  });
+  return f;
+}
+
+/** Mannschaftsfaktor: weniger Leute = langsameres Nachladen, Segeln, Pumpen */
+export const crewFactor = s => clamp(0.3 + 0.7 * s.crew / s.crewMax, 0.3, 1);
+
+/** Anhebung einer Bordwand durch Krängung (positiv = Seite liegt höher) */
+export const sideRaise = (s, side) => Math.sin(s.heel) * CONFIG.ship.beam / 2 * sideSign(side);
+
+/** Anteil der Maximalgeschwindigkeit für einen Winkel zum Wind (lineare Interpolation im Polardiagramm) */
+export function polar(offWind) {
+  const d = Math.abs(wrap(offWind)) / DEG;
+  for (let i = 1; i < POLAR.length; i++) {
+    const [a0, v0] = POLAR[i - 1], [a1, v1] = POLAR[i];
+    if (d <= a1) return v0 + (v1 - v0) * (d - a0) / (a1 - a0);
+  }
+  return POLAR[POLAR.length - 1][1];
+}
+
+/** Kurs zum Wind als Schlüssel und deutscher Bezeichnung */
+export function pointOfSail(ship, wind) {
+  const d = Math.abs(wrap(ship.heading - wind.from)) / DEG;
+  if (d < 38) return { key: 'irons', label: 'Im Eisen' };
+  if (d < 60) return { key: 'close', label: 'Hart am Wind' };
+  if (d < 80) return { key: 'closereach', label: 'Am Wind' };
+  if (d < 110) return { key: 'beam', label: 'Halber Wind' };
+  if (d < 155) return { key: 'broad', label: 'Raumschots' };
+  return { key: 'run', label: 'Vor dem Wind' };
+}
+
+/** Lokale Koordinaten eines Punktes relativ zum Schiff: f = Richtung Bug, r = Richtung Steuerbord */
+export function toLocal(s, x, y) {
+  const dx = x - s.x, dy = y - s.y;
+  return { f: dx * Math.sin(s.heading) - dy * Math.cos(s.heading), r: dx * Math.cos(s.heading) + dy * Math.sin(s.heading) };
+}
+
+/** Liegt Punkt (x,y) innerhalb des (vorne spitz zulaufenden) Rumpfs? */
+export function insideHull(s, x, y) {
+  const c = CONFIG.ship, { f, r } = toLocal(s, x, y);
+  const t = f / (c.length / 2);            // +1 = Bug, -1 = Heck
+  if (t < -1 || t > 1) return false;
+  const half = (c.beam / 2) * (t > 0.3 ? (1 - t) / 0.7 : 1);
+  return Math.abs(r) <= half;
+}
+
+/** Ist das Schiff besiegt? Setzt alive/struck/cause und meldet ein Ereignis. */
+export function checkDefeat(s, events) {
+  const c = CONFIG.ship;
+  let cause = '';
+  if (s.structure <= 0) cause = 'Rumpf zerbrochen';
+  else if (s.water >= c.waterMax) cause = 'Vollgelaufen';
+  else if (s.crew <= s.crewMax * c.strikeAt) cause = 'Flagge gestrichen';
+  if (!cause || !s.alive) return;
+  s.alive = false; s.sinkT = 0; s.cause = cause;
+  s.struck = cause === 'Flagge gestrichen';
+  s.salvo = null;
+  events.push({ type: s.struck ? 'struck' : 'sunk', ship: s.id, x: s.x, y: s.y, cause });
+}

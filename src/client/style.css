@@ -1,0 +1,76 @@
+/* Layout & HUD-Styles (nur Darstellung, keine Spiellogik) */
+:root{color-scheme:dark;--bg:#0b3540;--ink:#e9f5f2;--muted:#9fc3c1;--panel:rgba(6,30,37,.82);--line:rgba(233,245,242,.18);--red:#ff5a4e;--sky:#8fd3ff;--ok:#7ee0a1;--sail:#f4efe2}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+header{max-width:1240px;margin:0 auto;padding:18px 16px 10px;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px}
+h1{font:700 clamp(30px,5vw,46px)/1.05 Cinzel,Georgia,serif;margin:0;letter-spacing:.02em}
+header p{margin:0;color:var(--muted)}
+main{max-width:1240px;margin:0 auto;padding:0 16px 24px}
+#stage{position:relative;height:min(76vh,820px);min-height:440px;border-radius:14px;overflow:hidden;background:#0f4c5c;box-shadow:0 0 0 3px #062a33,0 18px 40px rgba(0,0,0,.35);user-select:none;-webkit-user-select:none;touch-action:none}
+canvas{display:block;width:100%;height:100%;cursor:crosshair}
+.card{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;backdrop-filter:blur(3px);font-size:14px;pointer-events:none}
+#windCard{top:12px;left:12px;width:150px;text-align:center}
+#compass{width:110px;height:110px;display:block;margin:0 auto 4px}
+#compass .rim{fill:rgba(255,255,255,.06);stroke:var(--line);stroke-width:2}
+#compass text{fill:var(--muted);font:700 11px Barlow,sans-serif;text-anchor:middle;dominant-baseline:central}
+#compass #windArrow{fill:var(--sky)}
+#compass #shipNeedle{fill:var(--sail);stroke:#062a33;stroke-width:1}
+#windTxt{font-weight:700}
+#shipsCard{top:12px;right:12px;width:260px}
+.ship .row{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;align-items:start;margin-top:4px}
+.diag{width:44px;height:96px;display:block}
+.diag .hullBg{fill:#2b1d12;stroke:rgba(255,255,255,.35);stroke-width:.8}
+.diag .zone{stroke:#062a33;stroke-width:.6}
+.diag .mast{stroke:#062a33;stroke-width:.8}
+.bar.water i{background:#4fa3ff}.bar.crew i{background:#e7c26a}
+.status{font-size:12px;margin-top:4px;min-height:16px;color:var(--muted)}
+.status b{display:inline;color:var(--red);font-size:12px}
+.ship+.ship{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.ship b{display:block;font-size:14px}
+.ship.enemy b{color:var(--red)}
+.bar{position:relative;height:14px;border-radius:7px;background:rgba(255,255,255,.12);margin-top:5px;overflow:hidden}
+.bar i{position:absolute;inset:0 auto 0 0;background:var(--ok);border-radius:7px;transition:width .2s}
+.bar.sails i{background:var(--sail)}
+.bar span{position:relative;display:block;font-size:11px;line-height:14px;padding-left:7px;color:#062a33;font-weight:700;mix-blend-mode:normal;text-shadow:0 0 3px rgba(255,255,255,.6)}
+#helmCard{left:50%;bottom:12px;transform:translateX(-50%);width:min(620px,calc(100% - 24px));display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 14px}
+.lbl{color:var(--muted);font-size:12px}
+.val{font-weight:700;font-size:17px;line-height:1.2}
+.val.warn{color:var(--red)}
+#sailPips{display:flex;gap:4px;margin-top:3px}
+#sailPips i{flex:1;height:8px;border-radius:4px;background:rgba(255,255,255,.15)}
+#sailPips i.on{background:var(--sail)}
+#rudder{position:relative;height:8px;border-radius:4px;background:rgba(255,255,255,.15);margin-top:7px}
+#rudder::before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--line)}
+#rudder i{position:absolute;top:-3px;width:6px;height:14px;margin-left:-3px;border-radius:3px;background:var(--sky)}
+.guns{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.reload .bar i{background:var(--sky)}
+.reload.ready .bar i{background:var(--ok)}
+.chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px}
+.chips span{padding:1px 7px;border-radius:9px;border:1px solid var(--line);font-size:12px;font-weight:700;color:var(--muted)}
+.chips span.on{background:var(--sail);color:#062a33;border-color:var(--sail)}
+.chips span.busy{background:var(--sky);color:#062a33;border-color:var(--sky)}
+#overlay{position:absolute;inset:0;display:grid;place-items:center;background:rgba(4,24,30,.62);padding:16px}
+#overlay[hidden]{display:none}
+#overlay div{max-width:440px;text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px 22px 18px}
+#overlay h2{font:700 30px/1.1 Cinzel,Georgia,serif;margin:0 0 8px}
+#overlay p{margin:0 0 16px;color:var(--muted)}
+button{font:700 16px Barlow,sans-serif;min-height:44px;padding:0 22px;border-radius:22px;border:0;background:var(--sail);color:#062a33;cursor:pointer}
+button:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+#controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px 22px;margin-top:16px;color:var(--muted);font-size:15px}
+#controls div{display:flex;gap:10px;align-items:center}
+kbd{display:inline-block;min-width:28px;text-align:center;padding:2px 7px;border-radius:6px;background:rgba(255,255,255,.1);border:1px solid var(--line);border-bottom-width:3px;color:var(--ink);font:700 13px Barlow,sans-serif}
+#banner{position:absolute;left:50%;top:22%;transform:translate(-50%,-50%);font:700 clamp(26px,4.5vw,44px)/1.1 Cinzel,Georgia,serif;color:var(--sail);text-shadow:0 3px 0 #062a33,0 0 18px rgba(0,0,0,.5);pointer-events:none;opacity:0;white-space:nowrap;text-align:center}
+#banner small{display:block;font:700 16px Barlow,sans-serif;color:var(--muted);margin-top:4px}
+#banner.show{animation:pop 1.9s ease-out forwards}
+#banner.bad{color:var(--red)}
+@keyframes pop{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}12%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}22%{transform:translate(-50%,-50%) scale(1)}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-62%)}}
+#vignette{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 120px 30px rgba(220,30,20,.75);opacity:0;transition:opacity .5s}
+#muteBtn{margin-left:auto;min-height:36px;padding:0 14px;font-size:14px;background:rgba(255,255,255,.1);color:var(--ink);border:1px solid var(--line)}
+@media(prefers-reduced-motion:reduce){#banner.show{animation:none;opacity:1}}
+@media(max-width:700px){
+  #stage{min-height:520px}
+  .card{font-size:12px;padding:8px}
+  #windCard{width:104px}#compass{width:76px;height:76px}
+  #shipsCard{width:200px}.ship .row{grid-template-columns:32px minmax(0,1fr)}.diag{width:32px;height:70px}
+  .val{font-size:14px}
+}
