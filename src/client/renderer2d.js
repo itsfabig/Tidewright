@@ -8,6 +8,7 @@
 //   onEvents(events, state)     Ereignisse aus Sim.step in Effekte übersetzen
 //   render(state, frameDt, live) einen Frame zeichnen
 //   screenToWorld(px, py)       Bildschirm- in Weltkoordinaten (für das Visier)
+//   camera.zoomBy/orbit/reset   Kamera per Touch-Geste steuern (touch.js)
 // =====================================================================
 
 import * as Sim from '../sim/index.js';
@@ -45,6 +46,12 @@ export function createRenderer2D(canvas, { banner, vignette }) {
     e.preventDefault();
     userZoom = Sim.clamp(userZoom * (e.deltaY > 0 ? 0.9 : 1.1), 0.5, 2.2);
   }, { passive: false });
+  // Für die Touch-Steuerung (touch.js): Pinch-Zoom. Drehen gibt es in 2D nicht.
+  const camera2d = {
+    zoomBy(f) { userZoom = Sim.clamp(userZoom * f, 0.5, 2.2); },
+    orbit() {},
+    reset() { userZoom = 1; },
+  };
 
   const rnd = (a, b) => a + Math.random() * (b - a);   // nur für Optik
 
@@ -455,5 +462,5 @@ export function createRenderer2D(canvas, { banner, vignette }) {
     drawPointer(enemy, cam, zoom);
   }
 
-  return { resize, onEvents, render, screenToWorld };
+  return { resize, onEvents, render, screenToWorld, camera: camera2d };
 }

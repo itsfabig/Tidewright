@@ -11,6 +11,7 @@ import { createInput } from './input.js';
 import { createSound } from './sound.js';
 import { createRenderer } from './renderer.js';
 import { createHUD } from './hud.js';
+import { createTouch } from './touch.js';
 
 const STEP = 1 / 60;                 // feste Simulationsschrittweite in Sekunden
 const $ = id => document.getElementById(id);
@@ -23,6 +24,7 @@ const HUD = createHUD();
 const renderer = await createRenderer(canvas, { banner: $('banner'), vignette: $('vignette') });
 new ResizeObserver(() => renderer.resize()).observe(canvas);
 renderer.resize();
+const Touch = createTouch({ input: Input, renderer, stage: $('stage'), canvas, canPause: true });
 
 const ov = { box: $('overlay'), title: $('ovTitle'), text: $('ovText'), btn: $('ovBtn') };
 let state, running = false, acc = 0, last = performance.now(), shownResult = false;
@@ -88,6 +90,7 @@ function frame(now) {
   } else Input.flush();
   renderer.render(state, dt, running);
   HUD.update(state);
+  Touch.update(state);
   requestAnimationFrame(frame);
 }
 

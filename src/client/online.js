@@ -15,6 +15,7 @@ import { createInput } from './input.js';
 import { createSound } from './sound.js';
 import { createRenderer } from './renderer.js';
 import { createHUD } from './hud.js';
+import { createTouch } from './touch.js';
 import { connect, defaultUrl, toView } from './net.js';
 
 const STEP = 1 / 60;
@@ -28,6 +29,7 @@ const HUD = createHUD();
 const renderer = await createRenderer(canvas, { banner: $('banner'), vignette: $('vignette') });
 new ResizeObserver(() => renderer.resize()).observe(canvas);
 renderer.resize();
+const Touch = createTouch({ input: Input, renderer, stage: $('stage'), canvas, canPause: false });
 
 const ov = { box: $('overlay'), title: $('ovTitle'), text: $('ovText'), btn: $('ovBtn') };
 const statusEl = $('netStatus');
@@ -134,6 +136,7 @@ function frame(now) {
     checkResult();
     renderer.render(state, dt, true);
     HUD.update(state);
+    Touch.update(state);
   }
   requestAnimationFrame(frame);
 }

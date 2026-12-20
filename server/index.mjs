@@ -97,7 +97,7 @@ function lanAddresses() {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT) || 8080;
-  const host = process.env.HOST || '127.0.0.1';
+  const host = (process.env.HOST || '127.0.0.1').trim();
   startServer({ port, host }).then(s => {
     console.log(`Segelkampf-Server läuft: http://localhost:${s.port}/online.html  (Beenden mit Strg+C)`);
     if (host === '0.0.0.0') for (const ip of lanAddresses()) console.log(`  im Heimnetz: http://${ip}:${s.port}/online.html`);

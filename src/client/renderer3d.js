@@ -6,6 +6,7 @@
 //   onEvents(events, state)      Ereignisse aus Sim.step in Effekte übersetzen
 //   render(state, frameDt, live) einen Frame zeichnen
 //   screenToWorld(px, py)        Bildschirm- in Weltkoordinaten (für das Visier)
+//   camera.zoomBy/orbit/reset    Kamera per Touch-Geste steuern (touch.js)
 //
 // Koordinaten: Die Simulation rechnet in der Ebene (x nach Osten,
 // y nach Süden) plus Höhe z. In Three.js zeigt y nach oben, deshalb gilt
@@ -18,6 +19,7 @@
 //   Umschalt + Mausrad         Neigen
 //   Mittlere Maustaste ziehen  Drehen und Neigen (alternativ Umschalt + Linksklick ziehen)
 //   C                          Kamera zurücksetzen
+//   Touch: zwei Finger spreizen Zoom, zwei Finger ziehen Drehen und Neigen
 // =====================================================================
 
 import * as THREE from 'three';
@@ -688,6 +690,17 @@ export function createRenderer3D(canvas, { banner, vignette }) {
   canvas.addEventListener('auxclick', e => e.preventDefault());
   addEventListener('keydown', e => { if (e.code === 'KeyC' && !e.repeat) resetCam(); });
 
+  // Für die Touch-Steuerung (touch.js): Pinch-Zoom und Drehen mit zwei Fingern
+  const camera3d = {
+    zoomBy(f) { goal.dist = Sim.clamp(goal.dist / f, CAM.minDist, CAM.maxDist); cam.dist = goal.dist; },
+    orbit(dx, dy) {
+      goal.yaw -= dx * 0.006;
+      goal.tilt = Sim.clamp(goal.tilt + dy * 0.005, CAM.minTilt, CAM.maxTilt);
+      cam.yaw = goal.yaw; cam.tilt = goal.tilt;
+    },
+    reset: resetCam,
+  };
+
   const target = new THREE.Vector3();
   function placeCamera(player, dt) {
     const k = 1 - Math.exp(-dt * 10);
@@ -798,5 +811,5 @@ export function createRenderer3D(canvas, { banner, vignette }) {
     drawOverlay(player, enemy);
   }
 
-  return { resize, onEvents, render, screenToWorld };
+  return { resize, onEvents, render, screenToWorld, camera: camera3d };
 }

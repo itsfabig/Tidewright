@@ -75,3 +75,87 @@ kbd{display:inline-block;min-width:28px;text-align:center;padding:2px 7px;border
   #shipsCard{width:200px}.ship .row{grid-template-columns:32px minmax(0,1fr)}.diag{width:32px;height:70px}
   .val{font-size:14px}
 }
+
+/* ---------------------------------------------------------------------
+   Touch-Steuerung (touch.js). Nur aktiv, wenn body.touch gesetzt ist.
+   Das Spielfeld füllt dann den ganzen Bildschirm.
+   --------------------------------------------------------------------- */
+#touchUI{display:none}
+body.touch{overflow:hidden;overscroll-behavior:none}
+body.touch header>*{display:none}
+body.touch header{padding:0}
+body.touch #controls{display:none}
+body.touch main{padding:0;max-width:none}
+body.touch #stage{position:fixed;inset:0;height:100%;min-height:0;border-radius:0;box-shadow:none;-webkit-touch-callout:none}
+body.touch #helmCard{display:none}
+body.touch #overlay{z-index:20}
+body.touch #windCard{top:calc(8px + env(safe-area-inset-top));left:calc(8px + env(safe-area-inset-left));transform:scale(.72);transform-origin:top left}
+body.touch #shipsCard{top:calc(8px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));transform:scale(.66);transform-origin:top right}
+body.touch #touchUI{display:block;position:absolute;inset:0;pointer-events:none;z-index:10;
+  --pad-l:calc(10px + env(safe-area-inset-left));--pad-r:calc(10px + env(safe-area-inset-right));--pad-b:calc(10px + env(safe-area-inset-bottom))}
+#touchUI button,#touchUI #tRudder,#touchUI #tAim{pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent}
+#touchUI button{min-height:40px;padding:0 10px;border-radius:12px;font-size:14px;background:var(--panel);color:var(--ink);border:1px solid var(--line);backdrop-filter:blur(3px)}
+#touchUI button small{font-size:11px;color:var(--muted);font-weight:700}
+#touchUI button.on{background:var(--sail);color:#062a33;border-color:var(--sail)}
+#touchUI button.on small{color:#062a33}
+#touchUI button.busy{background:var(--sky);color:#062a33;border-color:var(--sky)}
+#touchUI button.busy small{color:#062a33}
+#touchUI button.hit{animation:tHit .25s ease-out}
+@keyframes tHit{0%{filter:brightness(1.8);transform:scale(.92)}100%{filter:none;transform:none}}
+
+#tTop{position:absolute;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 330px);display:flex;flex-wrap:wrap;justify-content:center;gap:6px 10px}
+.tGroup{display:flex;gap:4px}
+.tUtil button{min-width:40px;padding:0}
+
+#tLeft,#tRight{position:absolute;bottom:var(--pad-b);display:flex;gap:10px;align-items:flex-end}
+#tLeft{left:var(--pad-l);flex-direction:column;align-items:flex-start}
+#tRight{right:var(--pad-r)}
+
+.tFire{--p:1;width:92px;height:92px;min-height:0;border-radius:50% !important;padding:0 !important;display:grid;place-content:center;gap:0;line-height:1.1;
+  background:radial-gradient(circle at center,rgba(6,30,37,.92) 58%,transparent 59%),conic-gradient(var(--sky) calc(var(--p) * 1turn),rgba(255,255,255,.14) 0) !important;border:2px solid var(--line) !important}
+.tFire b{font-size:14px}
+.tFire.ready{background:radial-gradient(circle at center,rgba(10,70,48,.94) 58%,transparent 59%),conic-gradient(var(--ok) 1turn,var(--ok) 0) !important;border-color:var(--ok) !important}
+.tFire.ready small{color:var(--ok) !important}
+
+#tRudder{position:relative;width:min(230px,42vw);height:62px;border-radius:31px;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(3px)}
+#tRudder::before{content:"";position:absolute;left:50%;top:10px;bottom:10px;width:1px;background:var(--line)}
+#tRudder span{position:absolute;inset:0;display:flex;justify-content:space-between;align-items:center;padding:0 14px;font-size:13px;font-weight:700;color:var(--muted);pointer-events:none}
+#tRudder em{font-style:normal}
+#tRudder em:nth-child(2){font-size:10px;align-self:flex-start;margin-top:2px;opacity:.7}
+#tRudder b{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(244,239,226,.22);border:2px solid var(--sail);transition:left .12s}
+#tRudder.held b{background:rgba(244,239,226,.45);transition:none}
+#tRudder i{position:absolute;left:50%;top:6px;width:4px;height:12px;margin-left:-2px;border-radius:2px;background:var(--sky)}
+
+#tSail{display:flex;flex-direction:column;align-items:center;gap:4px}
+#tSail button{width:56px;height:50px;font-size:20px;padding:0}
+#tSail span{font-weight:700;font-size:13px;text-shadow:0 1px 3px #000}
+
+#tAim{display:flex;flex-direction:column;align-items:center;gap:4px;width:52px}
+#tAim .track{position:relative;width:44px;height:126px;border-radius:22px;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(3px)}
+#tAim .track::before{content:"";position:absolute;left:50%;top:14px;bottom:14px;width:2px;margin-left:-1px;background:linear-gradient(var(--red),var(--sky))}
+#tAim i{position:absolute;left:50%;width:36px;height:16px;margin:0 0 -8px -18px;border-radius:8px;background:var(--sail);box-shadow:0 0 0 2px #062a33}
+#tAim .track{padding:0}
+#tAim span{font-weight:700;font-size:13px;white-space:nowrap;text-shadow:0 1px 3px #000}
+
+#tInfo{position:absolute;left:50%;bottom:var(--pad-b);transform:translateX(-50%);text-align:center;pointer-events:none;font-weight:700;font-size:14px;text-shadow:0 1px 3px #000;max-width:calc(100% - 520px);line-height:1.25}
+#tInfo span.warn{color:var(--red)}
+#tInfo small{display:block;font-size:11px;color:var(--muted);font-weight:600}
+#tHint{display:none}
+
+/* Niedriger Bildschirm (Handy quer): HUD-Karten kleiner */
+@media (max-height:430px){
+  body.touch #shipsCard{transform:scale(.56)}
+  body.touch #windCard{transform:scale(.6)}
+  .tFire{width:84px;height:84px}
+  #tAim .track{height:110px}
+}
+/* Hochkant: Knöpfe über die Bedienung statt nach oben */
+@media (orientation:portrait){
+  #tTop{top:auto;bottom:calc(var(--pad-b) + 190px);max-width:calc(100% - 20px)}
+  #tInfo{bottom:calc(var(--pad-b) + 300px);max-width:calc(100% - 20px)}
+  #tHint{display:block;animation:tFade 7s forwards;position:absolute;left:50%;top:calc(50% - 40px);transform:translateX(-50%);font-size:12px;color:var(--muted);background:var(--panel);padding:2px 10px;border-radius:10px;white-space:nowrap}
+  #tRudder{width:min(170px,42vw)}
+  .tFire{width:80px;height:80px}
+  #tRight{gap:6px}
+}
+@keyframes tFade{0%,75%{opacity:1}100%{opacity:0;visibility:hidden}}
