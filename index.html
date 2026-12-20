@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Segelkampf</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Barlow:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="src/client/style.css">
+<script type="module" src="src/client/main.js"></script>
+</head>
+<body>
+<header>
+  <h1>Segelkampf</h1>
+  <p>Prototyp Phase 1 · Fregatte gegen KI-Schiff</p>
+  <button id="muteBtn" type="button" aria-pressed="false">Ton an</button>
+</header>
+<main>
+  <div id="stage">
+    <canvas id="view" aria-label="Spielfeld: Meer von oben mit zwei Segelschiffen"></canvas>
+
+    <!-- HUD: Wind-Kompass -->
+    <div class="card" id="windCard">
+      <svg id="compass" viewBox="-50 -50 100 100" aria-hidden="true">
+        <circle class="rim" r="46"/>
+        <text y="-37">N</text><text x="37">O</text><text y="37">S</text><text x="-37">W</text>
+        <g id="windArrow"><path d="M0,-30 L8,-16 L2.5,-16 L2.5,28 L-2.5,28 L-2.5,-16 L-8,-16Z"/></g>
+        <g id="shipNeedle"><path d="M0,-20 L5,12 L0,8 L-5,12Z"/></g>
+      </svg>
+      <div id="windTxt">Wind aus NO</div>
+      <div class="lbl">Blauer Pfeil: Windrichtung</div>
+    </div>
+
+    <!-- HUD: Zustand beider Schiffe (Inhalt wird per Skript aufgebaut) -->
+    <div class="card" id="shipsCard"></div>
+
+    <!-- HUD: Steuerstand -->
+    <div class="card" id="helmCard">
+      <div><div class="lbl">Fahrt</div><div class="val" id="speedTxt">0,0 kn</div></div>
+      <div><div class="lbl">Kurs zum Wind</div><div class="val" id="posTxt">Halber Wind</div></div>
+      <div><div class="lbl" id="sailTxt">Segel 50 %</div><div id="sailPips"><i></i><i></i></div>
+        <div class="lbl" style="margin-top:4px">Ruder</div><div id="rudder"><i></i></div></div>
+      <div class="guns">
+        <div class="reload" id="rlPort"><div class="lbl">Backbord (links) <span></span></div><div class="bar"><i></i></div></div>
+        <div class="reload" id="rlStar"><div class="lbl">Steuerbord (rechts) <span></span></div><div class="bar"><i></i></div></div>
+      </div>
+      <div><div class="lbl">Munition (1, 2, 3)</div><div class="chips" id="ammoChips"><span>Rund</span><span>Kette</span><span>Kartätsche</span></div></div>
+      <div><div class="lbl">Reparatur (F, G)</div><div class="chips" id="repChips"><span>Rumpf</span><span>Takelage</span></div></div>
+      <div><div class="lbl">Visier (Maus)</div><div class="val" id="aimTxt">250 m</div></div>
+    </div>
+
+    <div id="vignette"></div>
+    <div id="banner" aria-live="polite"></div>
+
+    <!-- Start-, Pause- und Ergebnis-Overlay -->
+    <div id="overlay">
+      <div>
+        <h2 id="ovTitle">Klar zum Gefecht</h2>
+        <p id="ovText">Bring deine Breitseite in Stellung und stell mit der Maus die Entfernung ein. Senkrechte Treffer schlagen durch, flache prallen ab. Ein Schuss längs durchs Heck (Raking) ist verheerend.</p>
+        <button id="ovBtn" type="button">Gefecht starten</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="controls">
+    <div><kbd>W</kbd><kbd>S</kbd> Segel setzen / reffen (0, 50, 100 %)</div>
+    <div><kbd>A</kbd><kbd>D</kbd> Ruder nach Backbord / Steuerbord</div>
+    <div><kbd>Leertaste</kbd> Breitseite zur Seite des Gegners</div>
+    <div><kbd>Linksklick</kbd><kbd>Q</kbd> Backbord feuern</div>
+    <div><kbd>Rechtsklick</kbd><kbd>E</kbd> Steuerbord feuern</div>
+    <div><kbd>Maus</kbd> Visier: Abstand des Zeigers = Schussweite</div>
+    <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> Rundkugel / Kettenkugel / Kartätsche</div>
+    <div><kbd>F</kbd> Rumpf reparieren · <kbd>G</kbd> Takelage reparieren</div>
+    <div><kbd>Mausrad</kbd> Zoom · <kbd>P</kbd> Pause · <kbd>R</kbd> Neustart · <kbd>M</kbd> Ton</div>
+  </div>
+</main>
+</body>
+</html>
