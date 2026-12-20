@@ -189,13 +189,17 @@ function lanAddresses() {
 }
 
 /** Supabase anbinden, falls in .env eingetragen. Sonst Gastmodus. */
-async function accountsFromEnv() {
+async function accountsFromEnv(envFile) {
   const { config, missing } = supabaseConfigFromEnv();
   if (missing.length) {
     console.warn(`Supabase unvollständig eingerichtet, es fehlt: ${missing.join(', ')}. Weiter im Gastmodus.`);
     return {};
   }
-  if (!config) { console.log('Keine Supabase-Daten in .env: Gastmodus, es wird nichts gespeichert.'); return {}; }
+  if (!config) {
+    if (envFile.found) console.warn('.env gefunden, aber SUPABASE_URL und die Schlüssel sind leer. Ist die Datei gespeichert (Strg+S)? Weiter im Gastmodus.');
+    else console.log('Keine .env im Projektordner: Gastmodus, es wird nichts gespeichert. Anleitung: docs/supabase.md');
+    return {};
+  }
   try {
     const accounts = await createAccounts(config);
     const problem = await accounts.check();
@@ -209,10 +213,10 @@ async function accountsFromEnv() {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  loadEnv();
+  const envFile = loadEnv();
   const port = Number(process.env.PORT) || 8080;
   const host = (process.env.HOST || '127.0.0.1').trim();
-  accountsFromEnv().then(auth => startServer({ port, host, ...auth })).then(s => {
+  accountsFromEnv(envFile).then(auth => startServer({ port, host, ...auth })).then(s => {
     console.log(`Segelkampf-Server läuft: http://localhost:${s.port}/online.html  (Beenden mit Strg+C)`);
     if (host === '0.0.0.0') for (const ip of lanAddresses()) console.log(`  im Heimnetz: http://${ip}:${s.port}/online.html`);
   }).catch(err => {

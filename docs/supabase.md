@@ -90,7 +90,8 @@ Im Supabase-Dashboard unter **Table Editor → players** siehst du deinen Spiele
 
 | Meldung im Terminal | Lösung |
 | --- | --- |
-| `Keine Supabase-Daten in .env: Gastmodus` | Die `.env` wird nicht gefunden. Liegt sie direkt im Projektordner (neben `package.json`) und heißt wirklich `.env`, nicht `.env.txt`? |
+| `Keine .env im Projektordner` | Die `.env` wird nicht gefunden. Liegt sie direkt im Projektordner (neben `package.json`) und heißt wirklich `.env`, nicht `.env.txt`? |
+| `.env gefunden, aber … leer` | Die Werte sind nicht gespeichert (in VS Code zeigt ein weißer Punkt im Tab ungespeicherte Änderungen, dann `Strg+S`). Prüfen ohne die Schlüssel zu zeigen: `dir /a .env*` muss die `.env` größer als die `.env.example` zeigen. |
 | `Supabase unvollständig eingerichtet, es fehlt: …` | Einer der drei Werte ist leer. |
 | `… dort steht der öffentliche Schlüssel` | Publishable und Secret key sind vertauscht. |
 | `Die Tabellen fehlen` | Schritt 3 nachholen. |
