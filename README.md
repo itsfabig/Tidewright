@@ -77,6 +77,22 @@ Anderer Port: `PORT=3000 npm run server`.
 | `C` | Kamera zurücksetzen |
 | `P` · `R` · `M` | Pause · Neustart · Ton (Pause und Neustart nur im Einzelspieler) |
 
+### Touch (Handy und Tablet)
+
+Auf Touch-Geräten blendet das Spiel eigene Bedienelemente ein und füllt den ganzen Bildschirm. Am Desktop bleibt alles wie oben. Mit `?touch` in der Adresse lässt sich die Touch-Oberfläche auch am PC erzwingen.
+
+| Element | Aktion |
+| --- | --- |
+| Ruder-Feld unten links | Finger nach links oder rechts ziehen, loslassen = Ruder mittschiffs |
+| Runde Knöpfe *Backbord* / *Steuerbord* | Breitseite feuern, der Ring zeigt das Nachladen |
+| ▲ / ▼ | Segel setzen / reffen |
+| Visier-Regler | nach oben schieben = weiter schießen |
+| Tippen oder Wischen aufs Meer | Abstand zum Schiff wird die Schussweite |
+| Zwei Finger spreizen / ziehen | Zoom / Kamera drehen und neigen |
+| Leiste oben | Munition, Reparatur, Pause, Ton, Vollbild, Kamera zurücksetzen |
+
+**Am Handy testen:** PC und Handy ins selbe WLAN, den Server mit `HOST=0.0.0.0 npm run server` starten (Windows-Eingabeaufforderung: `set HOST=0.0.0.0 && npm run server`, PowerShell: `$env:HOST="0.0.0.0"; npm run server`), die IP des PCs nachsehen (`ipconfig` bzw. `ip addr`) und am Handy `http://<IP>:8080/` (Einzelspieler) oder `http://<IP>:8080/online.html` öffnen. Handy quer halten.
+
 ## Ordnerstruktur
 
 ```
@@ -97,6 +113,7 @@ src/
     online.js           Spielschleife Mehrspieler: Eingabe an Server, Snapshots anzeigen
     net.js              WebSocket-Verbindung und Umrechnung in die eigene Sicht
     input.js            Tastatur und Maus -> Kommandos
+    touch.js            Touch-Bedienelemente und Gesten (nur auf Touch-Geräten)
     renderer.js         Wählt 3D oder 2D (?2d, Rückfall ohne WebGL 2)
     renderer3d.js       Three.js-Darstellung: schräge Draufsicht, zoom-, neig- und drehbare Kamera
     renderer2d.js       Canvas-2D-Darstellung (Rückfall und ?2d)
