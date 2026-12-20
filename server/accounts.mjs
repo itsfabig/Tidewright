@@ -17,7 +17,8 @@
 
 /** Zugangsdaten aus der Umgebung lesen. Rückgabe: { server, browser } oder null */
 export function supabaseConfigFromEnv(env = process.env) {
-  const url = env.SUPABASE_URL?.trim();
+  // Nur https://<projekt>.supabase.co, ohne Pfad: ein mitkopiertes /rest/v1/ würde alle Anfragen ins Leere schicken
+  const url = env.SUPABASE_URL?.trim().replace(/\/(rest|auth)\/v1\/?$/, '').replace(/\/+$/, '');
   const secret = (env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY)?.trim();
   const publishable = (env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY)?.trim();
   const missing = [];
