@@ -50,12 +50,12 @@ export const CONFIG = {
       rig: { time: 10, cooldown: 50, charges: 3 },
     },
   },
-  // Munitionsarten: Durchschlag, Schaden an Panzer/Struktur, Takelage, Masten,
+  // Munitionsarten: Gegenstand in der Datenbank (item_types), Durchschlag, Schaden an Panzer/Struktur, Takelage, Masten,
   // Mannschaft, Reichweite (Anteil) und Streuung
   ammo: {
-    round: { label: 'Rundkugel', pen: 100, dmg: 10, rig: 6, mast: 5, crew: [1, 3], range: 1, spread: 1, stopsAtRig: false },
-    chain: { label: 'Kettenkugel', pen: 18, dmg: 2, rig: 20, mast: 3, crew: [0, 1], range: 0.6, spread: 1.6, stopsAtRig: true },
-    grape: { label: 'Kartätsche', pen: 32, dmg: 2.5, rig: 3, mast: 0, crew: [5, 9], range: 0.38, spread: 2.6, stopsAtRig: false },
+    round: { label: 'Rundkugel', item: 'rundkugel', pen: 100, dmg: 10, rig: 6, mast: 5, crew: [1, 3], range: 1, spread: 1, stopsAtRig: false },
+    chain: { label: 'Kettenkugel', item: 'kettenkugel', pen: 18, dmg: 2, rig: 20, mast: 3, crew: [0, 1], range: 0.6, spread: 1.6, stopsAtRig: true },
+    grape: { label: 'Kartätsche', item: 'kartaetsche', pen: 32, dmg: 2.5, rig: 3, mast: 0, crew: [5, 9], range: 0.38, spread: 2.6, stopsAtRig: false },
   },
 };
 

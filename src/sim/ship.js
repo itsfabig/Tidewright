@@ -23,6 +23,7 @@ export function createShip(id, team, name, x, y, heading) {
     water: 0, leaks: 0, fire: 0,
     guns: { port: Array(c.guns).fill(true), starboard: Array(c.guns).fill(true) },
     ammo: 'round', loaded: { port: 'round', starboard: 'round' },
+    ammoStock: null,                             // Kugeln an Bord je Art, null = unbegrenzt (Einzelspieler, KI, Gäste)
     reload: { port: 0, starboard: 0 },
     aimRange: 250, elev: { port: 0, starboard: 0 },
     salvo: null, salvoCount: 0,
@@ -35,6 +36,52 @@ export function createShip(id, team, name, x, y, heading) {
   };
   updateAggregates(ship);
   return ship;
+}
+
+/**
+ * Gespeicherten Zustand auf ein frisches Schiff übertragen (Mehrspieler mit Konto).
+ * loadout: { hull, rig } in Prozent, crew in Köpfen, ammo: { round, chain, grape } Kugeln.
+ * Werte, die fehlen, bleiben voll. Das Schiff wird dadurch nie besser als vorher.
+ */
+export function applyLoadout(s, lo) {
+  if (!lo) return s;
+  const pct = v => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v / 100)) : 1);
+  const h = pct(lo.hull), r = pct(lo.rig);
+  s.structure = Math.min(s.structure, s.structureMax * h);
+  for (const z in s.armor) s.armor[z].hp = Math.min(s.armor[z].hp, s.armor[z].max * h);
+  for (const m of s.masts) {
+    m.hp = Math.min(m.hp, m.max * r);
+    m.sail = Math.min(m.sail, m.sailMax * r);
+    if (m.hp <= 0) { m.up = false; m.sail = 0; }
+  }
+  updateAggregates(s);
+  if (typeof lo.crew === 'number') s.crew = Math.min(s.crew, Math.max(0, Math.floor(lo.crew)));
+  if (lo.ammo) {
+    s.ammoStock = {};
+    for (const a in CONFIG.ammo) s.ammoStock[a] = Math.max(0, Math.floor(lo.ammo[a] || 0));
+  }
+  return s;
+}
+
+/**
+ * Zustand des Schiffs zum Speichern: Rumpf und Takelage in Prozent (0-100,
+ * abgerundet), Mannschaft in Köpfen, Munition je Art (null = unbegrenzt).
+ * applyLoadout(createShip(...), shipCondition(s)) ergibt ein höchstens so gutes Schiff.
+ */
+export function shipCondition(s) {
+  let armor = 0, armorMax = 0;
+  for (const z in s.armor) { armor += Math.max(0, s.armor[z].hp); armorMax += s.armor[z].max; }
+  // Rumpf: Mittel aus Struktur und Panzerung. Ist die Struktur weg, ist der Rumpf es auch.
+  const struct = Math.max(0, s.structure) / s.structureMax;
+  const hull = struct > 0 ? (struct + armor / armorMax) / 2 : 0;
+  let rig = 0, rigMax = 0;
+  for (const m of s.masts) { rig += m.up ? Math.max(0, m.hp) + Math.max(0, m.sail) : 0; rigMax += m.max + m.sailMax; }
+  return {
+    hull: Math.floor(100 * hull + 1e-9),
+    rig: Math.floor(100 * rig / rigMax + 1e-9),
+    crew: Math.max(0, Math.floor(s.crew)),
+    ammo: s.ammoStock ? { ...s.ammoStock } : null,
+  };
 }
 
 /** Abgeleitete Summen neu berechnen (z. B. nach Segelschaden) */

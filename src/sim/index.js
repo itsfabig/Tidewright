@@ -12,6 +12,6 @@
 export { CONFIG, POLAR } from './config.js';
 export { clamp, wrap, wrapPos, bearing, getShip, DEG, TAU } from './util.js';
 export { createState, step, STATE_VERSION } from './sim.js';
-export { polar, pointOfSail, crewFactor, rigFactor, toLocal, insideHull } from './ship.js';
+export { applyLoadout, shipCondition, polar, pointOfSail, crewFactor, rigFactor, toLocal, insideHull } from './ship.js';
 export { rangeFor, elevationFor, ammoSpeed, predictImpact } from './ballistics.js';
 export { think } from './ai.js';
