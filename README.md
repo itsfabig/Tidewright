@@ -17,9 +17,9 @@ Das Spiel braucht keinen Build-Schritt, aber einen kleinen lokalen Webserver. Br
    ```
 3. Im Browser **http://localhost:8080** öffnen. Beenden mit `Strg+C` im Terminal.
 
-Es werden keine Pakete installiert, `npm install` ist nicht nötig. Three.js kommt per Import-Map aus dem CDN (Version in `index.html`), dafür braucht der Browser beim ersten Laden Internet.
+Für den Einzelspieler werden keine Pakete installiert, `npm install` ist nicht nötig. Der Mehrspieler-Modus braucht es einmalig, siehe unten. Three.js kommt per Import-Map aus dem CDN (Version in `index.html` und `online.html`), dafür braucht der Browser beim ersten Laden Internet.
 
-**2D-Ansicht:** Mit `http://localhost:8080/?2d` läuft der alte 2D-Renderer. Er springt auch automatisch ein, wenn der Browser kein WebGL 2 kann oder Three.js nicht lädt.
+**2D-Ansicht:** Mit `?2d` hinter der Adresse (z. B. `http://localhost:8080/?2d`, auch im Mehrspieler) läuft der alte 2D-Renderer. Er springt auch automatisch ein, wenn der Browser kein WebGL 2 kann oder Three.js nicht lädt.
 
 **Variante B: mit Python**
 
@@ -32,6 +32,32 @@ Danach ebenfalls http://localhost:8080 öffnen.
 **Variante C: VS Code**
 
 Mit der Erweiterung *Live Server* auf `index.html` rechtsklicken und *Open with Live Server* wählen.
+
+## Mehrspieler starten
+
+Zwei Browser segeln gegeneinander. Die Simulation läuft auf einem kleinen Node.js-Server, die Browser schicken nur ihre Eingaben und zeigen an, was der Server meldet.
+
+1. Einmalig die Abhängigkeit installieren (nur das Paket `ws` für WebSockets):
+   ```
+   npm install
+   ```
+2. Server starten:
+   ```
+   npm run server
+   ```
+3. **http://localhost:8080/online.html** in zwei Browserfenstern öffnen (zum Beispiel einmal normal und einmal im privaten Fenster) und jeweils auf *Lossegeln* klicken.
+
+Ist nur ein Spieler da, segelt die KI das zweite Schiff. Sobald der zweite Spieler beitritt, beginnt ein frisches Gefecht. Weitere Fenster schauen zu und rücken nach, wenn jemand geht. Nach jedem Gefecht startet nach ein paar Sekunden automatisch die nächste Runde. Pause und Neustart gibt es online nicht.
+
+**Mit jemandem im selben WLAN spielen:**
+
+```
+HOST=0.0.0.0 npm run server
+```
+
+Der Server zeigt dann die Adresse im Heimnetz an (etwa `http://192.168.178.20:8080/online.html`), die dein Mitspieler öffnet. Unter Windows in der PowerShell: `$env:HOST="0.0.0.0"; npm run server`. Eventuell fragt die Firewall einmal nach.
+
+Anderer Port: `PORT=3000 npm run server`.
 
 ## Steuerung
 
@@ -49,12 +75,13 @@ Mit der Erweiterung *Live Server* auf `index.html` rechtsklicken und *Open with 
 | `Umschalt` + Mausrad | Kamera neigen |
 | Mittlere Maustaste oder `Umschalt` + Linksklick ziehen | Kamera drehen und neigen |
 | `C` | Kamera zurücksetzen |
-| `P` · `R` · `M` | Pause · Neustart · Ton |
+| `P` · `R` · `M` | Pause · Neustart · Ton (Pause und Neustart nur im Einzelspieler) |
 
 ## Ordnerstruktur
 
 ```
-index.html              Seite mit Spielfeld und HUD-Gerüst
+index.html              Einzelspieler: Seite mit Spielfeld und HUD-Gerüst
+online.html             Mehrspieler: dieselbe Seite, lädt online.js
 src/
   sim/                  Reine Spiellogik: kein DOM, kein Canvas, läuft auch in Node.js
     index.js            Öffentliche Schnittstelle (hier importieren)
@@ -66,16 +93,23 @@ src/
     sim.js              createState() und step(): ein Simulationstakt
     ai.js               KI-Gegner, liefert Kommandos wie ein Spieler
   client/               Alles, was nur im Browser läuft
-    main.js             Spielschleife: verbindet Eingabe, Simulation, Darstellung
+    main.js             Spielschleife Einzelspieler: Eingabe, Simulation, Darstellung
+    online.js           Spielschleife Mehrspieler: Eingabe an Server, Snapshots anzeigen
+    net.js              WebSocket-Verbindung und Umrechnung in die eigene Sicht
     input.js            Tastatur und Maus -> Kommandos
+    renderer.js         Wählt 3D oder 2D (?2d, Rückfall ohne WebGL 2)
     renderer3d.js       Three.js-Darstellung: schräge Draufsicht, zoom-, neig- und drehbare Kamera
     renderer2d.js       Canvas-2D-Darstellung (Rückfall und ?2d)
     hud.js              DOM-Anzeigen: Kompass, Schiffszustand, Steuerstand
     sound.js            Synthetische Geräusche per Web Audio
     style.css           Layout und HUD-Styles
+server/
+  index.mjs             Mehrspieler-Server: HTTP + WebSocket, fester Takt, Snapshots
+  world.mjs             Autoritative Welt: Plätze, Eingaben prüfen, KI, Runden
 docs/konzept.md         Spielkonzept, Architektur, Datenmodell, Phasenplan
 test/sim.test.js        Tests der Spiellogik in Node.js
-scripts/serve.mjs       Mini-Webserver für npm start
+test/server.test.js     Tests von Welt und Server (inkl. zwei echter WebSocket-Clients)
+scripts/serve.mjs       Mini-Webserver für npm start (auch vom Server genutzt)
 ```
 
 ## Architektur: Logik und Darstellung getrennt
@@ -95,9 +129,23 @@ const events = Sim.step(state, {
 - **Eingaben** sind Kommandos (`rudder`, `sailSet`, `fire`, `aim`, `ammo`, `repair`). Spieler und KI liefern dasselbe Format, später kommen sie per WebSocket vom Server.
 - **Ereignisse** (`shot`, `hit`, `splash`, `mastFall`, ...) gibt `step()` zurück. Renderer und Sound machen daraus Effekte, ohne den State zu verändern.
 - **Zufall** ist deterministisch (Seed im State). Gleicher Seed und gleiche Eingaben ergeben exakt denselben Verlauf, das ist die Grundlage für Server und Vorhersage im Browser.
-- **Renderer** brauchen nur vier Methoden: `resize()`, `onEvents(events, state)`, `render(state, dt, live)` und `screenToWorld(x, y)`. `renderer3d.js` (Three.js) und `renderer2d.js` erfüllen beide diese Schnittstelle, `main.js` wählt einen davon aus. An `src/sim/` ändert sich dadurch nichts.
+- **Renderer** brauchen nur vier Methoden: `resize()`, `onEvents(events, state)`, `render(state, dt, live)` und `screenToWorld(x, y)`. `renderer3d.js` (Three.js) und `renderer2d.js` erfüllen beide diese Schnittstelle, `renderer.js` wählt einen davon aus, für Einzel- und Mehrspieler gleich. An `src/sim/` ändert sich dadurch nichts.
 
-Der Weltserver aus Phase 2 importiert `src/sim/` direkt in Node.js.
+Der Mehrspieler-Server importiert `src/sim/` direkt in Node.js.
+
+## Mehrspieler: so funktioniert es
+
+- **Der Server entscheidet.** `server/world.mjs` rechnet die Simulation mit 60 Takten pro Sekunde. Browser schicken nur Kommandos (`{ type: 'input', cmd }`), der Server prüft sie streng (`sanitizeCommand`) und wendet sie an. Treffer, Schaden und Sieg kann ein Browser nicht fälschen.
+- **Snapshots.** 20-mal pro Sekunde schickt der Server jedem Browser den kompletten State plus die Ereignisse seit dem letzten Snapshot (`{ type: 'snapshot', you, state, events, slots }`). Grafik- und Soundeffekte entstehen nur aus diesen Ereignissen.
+- **Flüssige Darstellung.** Zwischen zwei Snapshots rechnet der Browser die Bewegung mit derselben Simulation selbst weiter (ohne Schüsse). Der nächste Snapshot ersetzt das Ergebnis. Weil die Schiffe träge sind, fallen die Korrekturen nicht auf.
+- **Eigene Sicht.** Renderer, HUD und Sound zeigen immer das Schiff `player` als eigenes. `toView()` in `net.js` benennt die Schiffe im Snapshot entsprechend um, daher brauchen diese Module keine Mehrspieler-Sonderfälle.
+
+**Bewusst noch nicht gebaut** (kommt mit der offenen Welt aus dem Konzept):
+
+- Interessengebiete: Heute bekommt jeder Browser alles. Der Ansatzpunkt ist `broadcast()` in `server/index.mjs`, dort wird später pro Spieler nach Entfernung gefiltert und entfernte Schiffe seltener geschickt.
+- Mehr als zwei Schiffe, freies Kommen und Gehen statt fester Plätze, Zonen über mehrere Server.
+- Kleinere Snapshots (nur Änderungen statt des ganzen States) und Eingabe-Abgleich für spürbar weniger Verzögerung bei hohem Ping. Im Heimnetz ist das nicht nötig.
+- Login, Datenbank und Speichern der Positionen.
 
 ## Tests
 
