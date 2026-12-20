@@ -13,7 +13,7 @@
 import * as Sim from '../sim/index.js';
 import { createInput } from './input.js';
 import { createSound } from './sound.js';
-import { createRenderer2D } from './renderer2d.js';
+import { createRenderer } from './renderer.js';
 import { createHUD } from './hud.js';
 import { connect, defaultUrl, toView } from './net.js';
 
@@ -25,7 +25,7 @@ const canvas = $('view');
 const Input = createInput(canvas);
 const Sound = createSound();
 const HUD = createHUD();
-const renderer = createRenderer2D(canvas, { banner: $('banner'), vignette: $('vignette') });
+const renderer = await createRenderer(canvas, { banner: $('banner'), vignette: $('vignette') });
 new ResizeObserver(() => renderer.resize()).observe(canvas);
 renderer.resize();
 

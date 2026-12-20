@@ -3,24 +3,24 @@
 // HUD und Sound. Die Logik läuft in festen Zeitschritten (STEP), das
 // Rendern einmal pro Bildschirm-Frame.
 //
-// Für eine 3D-Ansicht wird nur createRenderer2D durch einen Renderer mit
-// denselben Methoden (resize, onEvents, render, screenToWorld) ersetzt.
+// Welcher Renderer (3D oder 2D) läuft, entscheidet renderer.js.
 // =====================================================================
 
 import * as Sim from '../sim/index.js';
 import { createInput } from './input.js';
 import { createSound } from './sound.js';
-import { createRenderer2D } from './renderer2d.js';
+import { createRenderer } from './renderer.js';
 import { createHUD } from './hud.js';
 
 const STEP = 1 / 60;                 // feste Simulationsschrittweite in Sekunden
 const $ = id => document.getElementById(id);
 
 const canvas = $('view');
+
 const Input = createInput(canvas);
 const Sound = createSound();
 const HUD = createHUD();
-const renderer = createRenderer2D(canvas, { banner: $('banner'), vignette: $('vignette') });
+const renderer = await createRenderer(canvas, { banner: $('banner'), vignette: $('vignette') });
 new ResizeObserver(() => renderer.resize()).observe(canvas);
 renderer.resize();
 

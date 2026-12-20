@@ -2,7 +2,7 @@
 
 Ein Browserspiel, das taktische Top-Down-Segelgefechte mit Handel und Gilden-Wirtschaft verbindet. Das vollständige Konzept steht in [docs/konzept.md](docs/konzept.md).
 
-**Aktueller Stand: Phase 1.** Ein spielbarer 2D-Prototyp: Deine Fregatte gegen ein KI-Schiff, mit Wind, Segeln, trägem Ruder, Breitseiten, Munitionsarten, Reparaturen und Schadensmodell.
+**Aktueller Stand: Phase 1.** Ein spielbarer Prototyp in schräger 3D-Draufsicht (Three.js): Deine Fregatte gegen ein KI-Schiff, mit Wind, Segeln, trägem Ruder, Breitseiten, Munitionsarten, Reparaturen und Schadensmodell.
 
 ## Spiel starten
 
@@ -17,7 +17,9 @@ Das Spiel braucht keinen Build-Schritt, aber einen kleinen lokalen Webserver. Br
    ```
 3. Im Browser **http://localhost:8080** öffnen. Beenden mit `Strg+C` im Terminal.
 
-Für den Einzelspieler werden keine Pakete installiert, `npm install` ist nicht nötig. Der Mehrspieler-Modus braucht es einmalig, siehe unten.
+Für den Einzelspieler werden keine Pakete installiert, `npm install` ist nicht nötig. Der Mehrspieler-Modus braucht es einmalig, siehe unten. Three.js kommt per Import-Map aus dem CDN (Version in `index.html` und `online.html`), dafür braucht der Browser beim ersten Laden Internet.
+
+**2D-Ansicht:** Mit `?2d` hinter der Adresse (z. B. `http://localhost:8080/?2d`, auch im Mehrspieler) läuft der alte 2D-Renderer. Er springt auch automatisch ein, wenn der Browser kein WebGL 2 kann oder Three.js nicht lädt.
 
 **Variante B: mit Python**
 
@@ -69,7 +71,10 @@ Anderer Port: `PORT=3000 npm run server`.
 | Maus | Visier: Abstand des Zeigers zum Schiff = Schussweite |
 | `1` `2` `3` | Rundkugel / Kettenkugel / Kartätsche |
 | `F` / `G` | Rumpf / Takelage reparieren |
-| Mausrad | Zoom |
+| Mausrad | Zoom (ganz nah senkt sich die Kamera Richtung Horizont) |
+| `Umschalt` + Mausrad | Kamera neigen |
+| Mittlere Maustaste oder `Umschalt` + Linksklick ziehen | Kamera drehen und neigen |
+| `C` | Kamera zurücksetzen |
 | `P` · `R` · `M` | Pause · Neustart · Ton (Pause und Neustart nur im Einzelspieler) |
 
 ## Ordnerstruktur
@@ -92,7 +97,9 @@ src/
     online.js           Spielschleife Mehrspieler: Eingabe an Server, Snapshots anzeigen
     net.js              WebSocket-Verbindung und Umrechnung in die eigene Sicht
     input.js            Tastatur und Maus -> Kommandos
-    renderer2d.js       Canvas-2D-Darstellung (austauschbar)
+    renderer.js         Wählt 3D oder 2D (?2d, Rückfall ohne WebGL 2)
+    renderer3d.js       Three.js-Darstellung: schräge Draufsicht, zoom-, neig- und drehbare Kamera
+    renderer2d.js       Canvas-2D-Darstellung (Rückfall und ?2d)
     hud.js              DOM-Anzeigen: Kompass, Schiffszustand, Steuerstand
     sound.js            Synthetische Geräusche per Web Audio
     style.css           Layout und HUD-Styles
@@ -122,7 +129,7 @@ const events = Sim.step(state, {
 - **Eingaben** sind Kommandos (`rudder`, `sailSet`, `fire`, `aim`, `ammo`, `repair`). Spieler und KI liefern dasselbe Format, später kommen sie per WebSocket vom Server.
 - **Ereignisse** (`shot`, `hit`, `splash`, `mastFall`, ...) gibt `step()` zurück. Renderer und Sound machen daraus Effekte, ohne den State zu verändern.
 - **Zufall** ist deterministisch (Seed im State). Gleicher Seed und gleiche Eingaben ergeben exakt denselben Verlauf, das ist die Grundlage für Server und Vorhersage im Browser.
-- **Renderer** brauchen nur vier Methoden: `resize()`, `onEvents(events, state)`, `render(state, dt, live)` und `screenToWorld(x, y)`. Ein Three.js-Renderer ersetzt später `renderer2d.js`, ohne dass sich an `src/sim/` etwas ändert.
+- **Renderer** brauchen nur vier Methoden: `resize()`, `onEvents(events, state)`, `render(state, dt, live)` und `screenToWorld(x, y)`. `renderer3d.js` (Three.js) und `renderer2d.js` erfüllen beide diese Schnittstelle, `renderer.js` wählt einen davon aus, für Einzel- und Mehrspieler gleich. An `src/sim/` ändert sich dadurch nichts.
 
 Der Mehrspieler-Server importiert `src/sim/` direkt in Node.js.
 
@@ -131,7 +138,7 @@ Der Mehrspieler-Server importiert `src/sim/` direkt in Node.js.
 - **Der Server entscheidet.** `server/world.mjs` rechnet die Simulation mit 60 Takten pro Sekunde. Browser schicken nur Kommandos (`{ type: 'input', cmd }`), der Server prüft sie streng (`sanitizeCommand`) und wendet sie an. Treffer, Schaden und Sieg kann ein Browser nicht fälschen.
 - **Snapshots.** 20-mal pro Sekunde schickt der Server jedem Browser den kompletten State plus die Ereignisse seit dem letzten Snapshot (`{ type: 'snapshot', you, state, events, slots }`). Grafik- und Soundeffekte entstehen nur aus diesen Ereignissen.
 - **Flüssige Darstellung.** Zwischen zwei Snapshots rechnet der Browser die Bewegung mit derselben Simulation selbst weiter (ohne Schüsse). Der nächste Snapshot ersetzt das Ergebnis. Weil die Schiffe träge sind, fallen die Korrekturen nicht auf.
-- **Eigene Sicht.** Renderer, HUD und Sound zeigen immer das Schiff `player` als eigenes. `toView()` in `net.js` benennt die Schiffe im Snapshot entsprechend um, daher brauchen diese Module (und ein späterer Three.js-Renderer) keine Mehrspieler-Sonderfälle.
+- **Eigene Sicht.** Renderer, HUD und Sound zeigen immer das Schiff `player` als eigenes. `toView()` in `net.js` benennt die Schiffe im Snapshot entsprechend um, daher brauchen diese Module keine Mehrspieler-Sonderfälle.
 
 **Bewusst noch nicht gebaut** (kommt mit der offenen Welt aus dem Konzept):
 
