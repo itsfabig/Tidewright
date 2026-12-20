@@ -42,6 +42,8 @@ test('Zugangsdaten aus .env: vollständig, leer, unvollständig, vertauscht', ()
   assert.deepEqual(supabaseConfigFromEnv({ SUPABASE_URL: 'https://x.supabase.co' }).missing, ['SUPABASE_SECRET_KEY', 'SUPABASE_PUBLISHABLE_KEY']);
   const ok = supabaseConfigFromEnv({ SUPABASE_URL: 'https://x.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_a', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_b' });
   assert.equal(ok.config.secret, 'sb_secret_a');
+  const slash = supabaseConfigFromEnv({ SUPABASE_URL: 'https://x.supabase.co/rest/v1/', SUPABASE_SECRET_KEY: 'sb_secret_a', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_b' });
+  assert.equal(slash.config.url, 'https://x.supabase.co', 'mitkopierter API-Pfad wird entfernt');
   const swapped = supabaseConfigFromEnv({ SUPABASE_URL: 'https://x.supabase.co', SUPABASE_SECRET_KEY: 'sb_publishable_b', SUPABASE_PUBLISHABLE_KEY: 'sb_secret_a' });
   assert.equal(swapped.config, null);
 });
