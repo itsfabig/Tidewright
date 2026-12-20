@@ -52,11 +52,33 @@ canvas{display:block;width:100%;height:100%;cursor:crosshair}
 .chips span.busy{background:var(--sky);color:#062a33;border-color:var(--sky)}
 #overlay{position:absolute;inset:0;display:grid;place-items:center;background:rgba(4,24,30,.62);padding:16px}
 #overlay[hidden]{display:none}
-#overlay div{max-width:440px;text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px 22px 18px}
+#overlay>div{max-width:440px;max-height:100%;overflow:auto;text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px 22px 18px}
 #overlay h2{font:700 30px/1.1 Cinzel,Georgia,serif;margin:0 0 8px}
 #overlay p{margin:0 0 16px;color:var(--muted)}
 button{font:700 16px Barlow,sans-serif;min-height:44px;padding:0 22px;border-radius:22px;border:0;background:var(--sail);color:#062a33;cursor:pointer}
 button:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+/* Konto im Start-Overlay (nur Mehrspieler) */
+#account{margin:0 0 16px;text-align:left}
+#account[hidden]{display:none}
+#account p{margin:8px 0 0;font-size:14px}
+#account .acc-msg{color:var(--sail)}
+.acc-tabs{display:flex;gap:6px;margin-bottom:10px}
+.acc-tabs button{flex:1;min-height:36px;padding:0 10px;background:transparent;color:var(--muted);border:1px solid var(--line);font-size:15px}
+.acc-tabs button.on{background:rgba(233,245,242,.12);color:var(--ink);border-color:var(--sail)}
+.acc-form label{display:block;font-size:13px;color:var(--muted);margin-top:8px}
+.acc-form input{display:block;width:100%;margin-top:3px;min-height:40px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:rgba(0,0,0,.25);color:var(--ink);font:16px Barlow,sans-serif}
+.acc-form input:focus-visible{outline:2px solid var(--sky);outline-offset:1px}
+.acc-submit{width:100%;margin-top:12px;min-height:40px;background:var(--sky)}
+button:disabled{opacity:.6;cursor:default}
+.acc-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.acc-head b{font-size:18px}
+.acc-gold{color:#f0c75e;font-weight:700}
+.acc-stats,.acc-ship{color:var(--muted);font-size:14px}
+.acc-items{margin-top:6px;font-size:14px}
+.acc-items summary{cursor:pointer;color:var(--sky)}
+.acc-items ul{margin:4px 0 0;padding-left:18px;columns:2;column-gap:16px}
+.acc-items small{color:var(--muted)}
+.acc-link{min-height:32px;padding:0;margin-top:8px;background:none;color:var(--sky);font-size:14px;text-decoration:underline}
 #controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px 22px;margin-top:16px;color:var(--muted);font-size:15px}
 #controls div{display:flex;gap:10px;align-items:center}
 kbd{display:inline-block;min-width:28px;text-align:center;padding:2px 7px;border-radius:6px;background:rgba(255,255,255,.1);border:1px solid var(--line);border-bottom-width:3px;color:var(--ink);font:700 13px Barlow,sans-serif}

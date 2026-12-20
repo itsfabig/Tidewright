@@ -10,7 +10,10 @@
 <link rel="stylesheet" href="src/client/style.css">
 <!-- Three.js direkt vom CDN, ohne Build-Schritt. Version hier zentral festlegen. -->
 <script type="importmap">
-{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js" } }
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "@supabase/supabase-js": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/+esm"
+} }
 </script>
 <script type="module" src="src/client/online.js"></script>
 </head>
@@ -62,6 +65,7 @@
       <div>
         <h2 id="ovTitle">Mehrspieler-Gefecht</h2>
         <p id="ovText">Die Welt läuft auf dem Server und wartet nicht auf dich. Öffne die Seite in einem zweiten Browserfenster oder schick sie einem Mitspieler. Solange niemand da ist, segelt die KI das zweite Schiff.</p>
+        <section id="account" aria-label="Konto"></section>
         <button id="ovBtn" type="button">Lossegeln</button>
       </div>
     </div>
