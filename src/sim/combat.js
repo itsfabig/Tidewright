@@ -37,7 +37,11 @@ export function tryFire(state, s, side, events) {
   if (s.reload[side] > 0 || s.salvo) return false;
   if (!s.guns[side].some(Boolean)) return false;
   if (s.ammoStock && !(s.ammoStock[s.loaded[side]] > 0)) {
-    events.push({ type: 'noAmmo', ship: s.id, ammo: s.loaded[side] });
+    // Diese Sorte ist alle: auf die Sorte mit dem größten Vorrat umladen (kostet ein Nachladen)
+    const empty = s.loaded[side];
+    const next = Object.keys(s.ammoStock).filter(a => s.ammoStock[a] > 0).sort((a, b) => s.ammoStock[b] - s.ammoStock[a])[0] ?? null;
+    events.push({ type: 'noAmmo', ship: s.id, ammo: empty, next });
+    if (next) switchAmmo(s, next, events);
     return false;
   }
   s.reload[side] = CONFIG.ship.reload;

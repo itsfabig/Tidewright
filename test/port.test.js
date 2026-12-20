@@ -83,6 +83,11 @@ test('Spiellogik: Munitionsvorrat begrenzt Breitseiten, Zustand lässt sich spei
   assert.equal(shots, 5, 'nur 5 Kugeln an Bord');
   assert.equal(me.ammoStock.round, 0);
   assert.ok(noAmmo > 0, 'leere Rohre werden gemeldet');
+  // Ist eine Sorte alle, wird auf die nächste mit Vorrat umgeladen
+  me.ammoStock.chain = 3;
+  const ev = Sim.step(state, { player: { fire: 'starboard' } }, 1 / 60);
+  assert.equal(ev.find(e => e.type === 'noAmmo').next, 'chain');
+  assert.equal(me.loaded.starboard, 'chain');
   // Ohne Vorrat (Einzelspieler, KI) bleibt alles wie bisher
   assert.equal(Sim.getShip(state, 'enemy').ammoStock, null);
   // Nie besser als vorher: ein frisches Schiff mit dem gespeicherten Zustand
@@ -124,7 +129,7 @@ test('Markt und Werft: kaufen, verkaufen, reparieren mit Planken aus dem Lager, 
 
   // Auffüllen: Platz an Bord ist begrenzt, Fehlendes wird gekauft
   r = await acc.portAction('u1', 'load', { item: 'rundkugel', qty: 1000, buy: true });
-  assert.equal(['rundkugel', 'kettenkugel', 'kartaetsche'].reduce((a, t) => a + onBoard(r.profile, t), 0), 240);
+  assert.equal(['rundkugel', 'kettenkugel', 'kartaetsche'].reduce((a, t) => a + onBoard(r.profile, t), 0), 400);
   await assert.rejects(acc.portAction('u1', 'load', { item: 'rundkugel', qty: 1, buy: true }), e => /kein Platz/.test(e.player));
   await assert.rejects(acc.portAction('u1', 'load', { item: 'rum', qty: 1 }), e => /nur Munition und Proviant/.test(e.player));
   r = await acc.portAction('u1', 'hire', { count: 50 });
@@ -186,7 +191,7 @@ test('Server: im Hafen handeln, auslaufen, Schaden und Munition werden gespeiche
     a.send({ type: 'sail' });
     const sailed = await waitFor(a.inbox, m => m.type === 'sailed');
     assert.ok(sailed.profile, sailed.error);
-    assert.equal(onBoard(sailed.profile, 'proviant'), 5, '220 Mann essen 5 Proviant');
+    assert.equal(onBoard(sailed.profile, 'proviant'), 15, '220 Mann essen 5 Proviant');
     r = await port(a, { action: 'view' });
     assert.match(r.error, /auf See/);
 
@@ -200,7 +205,7 @@ test('Server: im Hafen handeln, auslaufen, Schaden und Munition werden gespeiche
     const ship = done.profile.ships[0];
     assert.equal(ship.status, 'im_hafen');
     assert.equal(ship.hull, 75, 'Struktur 50 %, Panzerung voll');
-    assert.equal(onBoard(done.profile, 'rundkugel'), 40);
+    assert.equal(onBoard(done.profile, 'rundkugel'), 180);
     r = await port(a, { action: 'repair', kind: 'hull', pct: 25 });
     assert.equal(r.profile.ships[0].hull, 100);
     a.ws.close();

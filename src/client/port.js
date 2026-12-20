@@ -44,6 +44,7 @@ export function createPort(root, { send, onSail, onClose }) {
     .filter(i => i.type === type && (where === 'ship' ? i.ship : i.port)).reduce((a, i) => a + i.quantity, 0);
   const market = item => data?.market.find(m => m.item === item);
   const gold = () => data?.profile.gold ?? 0;
+  const ammoAboard = () => AMMO.reduce((a, t) => a + count(t, 'ship'), 0);
 
   /** Aktion an den Server schicken, bis zur Antwort sind alle Knöpfe gesperrt */
   function act(msg) {
@@ -211,6 +212,8 @@ export function createPort(root, { send, onSail, onClose }) {
       message ? el('p', { className: 'port-msg' + (bad ? ' bad' : ''), role: 'status' }, message) : null,
       el('div', { className: 'port-foot' },
         why.length ? el('p', { className: 'port-why' }, 'Noch nicht seetüchtig: ', why.join(' ')) : null,
+        !why.length && ammoAboard() < 120 ? el('p', { className: 'port-why' },
+          `Wenig Munition: ${ammoAboard()} Kugeln reichen für etwa ${Math.floor(ammoAboard() / 8)} Breitseiten. Unter Ausrüstung auffüllen.`) : null,
         poor ? btn('Hafenbehörde um Hilfe bitten', () => act({ action: 'aid' }), { cls: 'sell', title: 'Kostenlos: flickt das Schiff bis 25 %, stellt Matrosen und Proviant' }) : null,
         btn(sailing ? 'Lege ab …' : 'Auslaufen', () => { sailing = true; message = ''; render(); onSail(); },
           { disabled: why.length > 0 || sailing, cls: 'port-sail' }))));

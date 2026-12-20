@@ -134,7 +134,7 @@ const ITEM_TYPES = {
   holz: ['Holz', 'rohstoff', 6, 300], eisen: ['Eisen', 'rohstoff', 14, 150], hanf: ['Hanf', 'rohstoff', 5, 250],
   zucker: ['Zucker', 'handelsware', 15, 200], rum: ['Rum', 'handelsware', 28, 120], tabak: ['Tabak', 'handelsware', 22, 100],
 };
-const FREGATTE = { crewMax: 220, ammoCapacity: 240, provisionsCapacity: 20 };
+const FREGATTE = { crewMax: 220, ammoCapacity: 400, provisionsCapacity: 20 };
 
 /**
  * Konten im Arbeitsspeicher, für Tests und zum Ausprobieren ohne Supabase.
@@ -293,8 +293,8 @@ export function createMemoryAccounts(tokens = {}) {
           ships: [{ id: sid, type: 'fregatte', typeName: 'Fregatte', name: 'Möwe', hull: 100, rig: 100, crew: 220, ...FREGATTE, status: 'im_hafen', port: 'port_royal', portName: 'Port Royal' }],
           items: [],
         };
-        add(p, 'rundkugel', 60, null, sid); add(p, 'kettenkugel', 20, null, sid);
-        add(p, 'kartaetsche', 20, null, sid); add(p, 'proviant', 10, null, sid);
+        add(p, 'rundkugel', 200, null, sid); add(p, 'kettenkugel', 60, null, sid);
+        add(p, 'kartaetsche', 60, null, sid); add(p, 'proviant', 20, null, sid);
         add(p, 'planken', 10, 'port_royal', null); add(p, 'segeltuch', 5, 'port_royal', null);
         players.set(id, p);
       }

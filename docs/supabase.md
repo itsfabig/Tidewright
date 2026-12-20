@@ -120,15 +120,18 @@ Für den Hafen (Markt, Werft, Ausrüstung) braucht die Datenbank eine zweite Mig
 6. Zur Kontrolle: Unter **Table Editor** gibt es jetzt zusätzlich die Tabelle `market`.
 7. Den Spielserver neu starten (`Strg+C`, dann `npm run server`). Steht dort **„Achtung: Der Hafen ist noch nicht eingerichtet“**, hat Schritt 4 nicht geklappt: einfach noch einmal ausführen.
 
-Die Datei darf mehrfach laufen. **Wichtig:** Falls du irgendwann die erste Migration noch einmal ausführst, danach auch diese zweite noch einmal, sonst fehlen im Profil die neuen Angaben (Mannschaft, Laderaum).
+Danach genauso die Datei `supabase/migrations/20261221010000_mehr_munition.sql` ausführen: Sie vergrößert den Munitionsraum auf 400 Kugeln und füllt dein Schiff einmalig auf 200 Rund-, 60 Ketten- und 60 Kartätschenkugeln sowie 20 Proviant auf. Neue Spieler starten mit diesem Vorrat.
+
+Die Dateien dürfen mehrfach laufen. **Wichtig:** Falls du irgendwann die erste Migration noch einmal ausführst, danach auch diese zweite noch einmal, sonst fehlen im Profil die neuen Angaben (Mannschaft, Laderaum).
 
 ### So spielt sich der Hafen
 
 - Nach dem Anmelden führt **Zum Hafen** in den Hafen von Port Royal. Von dort aus läufst du mit **Auslaufen** ins Gefecht.
 - **Markt:** Waren kaufen und verkaufen. Gekauftes liegt im Hafenlager. Wird eine Ware knapp, steigt ihr Preis, die Händler füllen ihre Bestände über einige Stunden wieder auf. Kaufen kostet 10 % über, Verkaufen bringt 10 % unter dem Marktpreis.
 - **Werft:** Je 10 % Rumpf braucht es 1 Planke, je 10 % Takelage 1 Segeltuch, dazu 1 Gold Lohn pro Prozent. Material aus deinem Lager wird zuerst verbraucht, der Rest wird gekauft.
-- **Ausrüstung:** Munition (240 Kugeln Platz) und Proviant (20) an Bord nehmen, Matrosen anheuern (1 Gold pro Kopf, höchstens 220).
+- **Ausrüstung:** Munition (400 Kugeln Platz) und Proviant (20) an Bord nehmen, Matrosen anheuern (1 Gold pro Kopf, höchstens 220).
 - **Auslaufen** geht mit mindestens 10 % Rumpf und Takelage, 66 Mann und genug Proviant. Jede Ausfahrt isst 1 Proviant pro angefangene 50 Mann.
+- **Munition:** Jede Kanone verschießt pro Breitseite eine Kugel, eine volle Breitseite also 8. Ist eine Sorte alle, laden die Kanonen automatisch die Sorte mit dem größten Vorrat nach. Im Hafen warnt das Spiel, wenn weniger als 120 Kugeln an Bord sind.
 - **Nach dem Gefecht** bleiben Schaden, Verluste an Mannschaft und verschossene Munition am gespeicherten Schiff. Ein versenktes Starterschiff wird vorerst in den Hafen geschleppt (Wracks und Versicherung kommen später). Wer mitten im Gefecht geht, behält den Schaden bis dahin, es zählt aber nicht als Niederlage.
 - **Belohnung:** 150 Gold für einen Sieg gegen einen Mitspieler, 60 gegen die KI, 10 bei einer Niederlage.
 - **Notversorgung:** Wer weniger als 50 Gold hat und nicht auslaufen kann, bekommt bei der Hafenbehörde kostenlos Rumpf und Takelage bis 25 %, Mindestbesatzung und Proviant für eine Fahrt.
@@ -155,7 +158,7 @@ Im **Table Editor** siehst du unter `market` die Bestände der Händler und unte
 | `ports`, `ship_types`, `item_types` | Stammdaten: Häfen, Schiffstypen, Warentypen |
 | `event_log` | Protokoll: neuer Spieler, Käufe, Verkäufe, Reparaturen, Ausfahrten, Siege, Niederlagen |
 
-Neue Spieler starten in **Port Royal** mit 500 Gold, der Fregatte *Möwe*, Munition und Proviant an Bord sowie Planken und Segeltuch im Hafenlager.
+Neue Spieler starten in **Port Royal** mit 500 Gold, der Fregatte *Möwe*, 320 Kugeln und 20 Proviant an Bord sowie Planken und Segeltuch im Hafenlager.
 
 ### Bewusst noch nicht gebaut
 
