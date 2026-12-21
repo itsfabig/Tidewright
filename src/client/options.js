@@ -39,11 +39,6 @@ export function createOptions(stage, { renderer, isMuted, toggleMute, note = '',
   if (keys) box.querySelector('.opt-keys').append(keys);
   stage.append(box);
 
-  const btn = document.createElement('button');
-  btn.id = 'menuBtn'; btn.type = 'button';
-  btn.innerHTML = 'Optionen <kbd>Esc</kbd>';
-  stage.append(btn);
-
   const mute = box.querySelector('[data-mute]'), full = box.querySelector('[data-full]'), hint = box.querySelector('.opt-gfx small'), camHint = box.querySelector('.opt-cam small');
   if (!renderer.setView) box.querySelector('.opt-cam').hidden = true;
   if (!renderer.setQuality) box.querySelector('.opt-gfx').hidden = true;      // 2D-Ansicht kennt keine Stufen
@@ -87,7 +82,6 @@ export function createOptions(stage, { renderer, isMuted, toggleMute, note = '',
   }
   const toggle = () => (box.hidden ? open() : close());
 
-  btn.addEventListener('click', () => { btn.blur(); open(); });
   box.addEventListener('click', e => {
     const b = e.target.closest('button');
     if (e.target === box || b?.hasAttribute('data-close')) return close();

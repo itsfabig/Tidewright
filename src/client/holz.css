@@ -24,9 +24,6 @@ body:not(.touch) header p{font-size:12.5px;line-height:1.3;text-align:right;colo
 body:not(.touch):has(#stage.docked) header{max-width:calc(50% - 430px)}
 @media(max-width:1160px){body:not(.touch):has(#port:not([hidden])) header{display:none}}
 body>main>#controls{display:none}
-#menuBtn{position:absolute;top:12px;right:12px;z-index:5;min-height:34px;padding:0 8px 0 12px;font-size:13.5px}
-#menuBtn kbd{font-size:11px;padding:1px 6px;min-width:0;border-bottom-width:2px;margin-left:4px}
-body.touch #menuBtn{display:none}
 
 /* ---- Holztafel: Grundlage aller Karten ---- */
 .card,#seaStatus,#guide,#overlay>div,.port-box,#tRudder,#tAim .track,#touchUI button{
@@ -83,7 +80,7 @@ body:not(.touch) #shipsCard::before{content:none}
 body:not(.touch) .ship:not([hidden]){position:absolute;width:186px;margin:0;padding:7px 11px 8px;border-radius:7px;pointer-events:none;color:var(--ink);text-shadow:0 1px 1px rgba(0,0,0,.7);
   background:var(--grain),linear-gradient(180deg,#6a4427,#4b2e1a 55%,#3c2413);border:1px solid #1b0e05;box-shadow:inset 0 1px 0 rgba(255,220,165,.28),inset 0 -2px 3px rgba(0,0,0,.45),0 3px 9px rgba(0,0,0,.45)}
 body:not(.touch) #pPanel{left:12px;bottom:12px}
-body:not(.touch) #ePanel{right:12px;top:54px}
+body:not(.touch) #ePanel{right:12px;top:12px}
 body:not(.touch) #stage.docked .ship{display:none}
 body:not(.touch) .ship>b{font-size:13px}
 body:not(.touch) .ship .row{grid-template-columns:22px minmax(0,1fr);gap:9px;margin-top:3px}
@@ -132,8 +129,8 @@ body:not(.touch) .ship .bar:first-child{margin-top:0}
   body:not(.touch) header{right:14px;bottom:122px;max-width:260px}
 }
 @media(max-width:700px){
-  #mapCard{left:auto;right:12px;top:54px;width:120px}#windCard{width:104px}
-  body:not(.touch) #ePanel{top:200px}
+  #mapCard{left:auto;right:12px;top:12px;width:120px}#windCard{width:104px}
+  body:not(.touch) #ePanel{top:158px}
   #helmCard{width:calc(100% - 16px);bottom:8px;padding:8px;gap:6px 8px;grid-template-columns:1fr 56px 1fr;grid-template-areas:"speed . sail" "port aim star" "slots slots slots"}
   .slots{gap:6px;justify-content:space-between}.slots>div{gap:2px;flex:3}.slots>#repChips{flex:2}.slot{width:auto;flex:1;min-width:0}.slot b{font-size:9px}
   body:not(.touch) #pPanel,body:not(.touch) header{bottom:168px}
@@ -169,7 +166,7 @@ button{border-radius:6px;border:1px solid #3a2208;background:linear-gradient(#f0
   box-shadow:inset 0 1px 0 rgba(255,250,225,.7),0 2px 4px rgba(0,0,0,.45)}
 button:hover:not(:disabled){filter:brightness(1.08)}
 button:active:not(:disabled){transform:translateY(1px)}
-#menuBtn,.acc-tabs button,.port-tabs button,.port-x,.port-qty button{background:var(--grain),linear-gradient(#6f4829,#4a2d19);color:var(--ink);border:1px solid #1b0e05;text-shadow:0 1px 1px #000;box-shadow:inset 0 1px 0 rgba(255,220,165,.25),0 1px 3px rgba(0,0,0,.4)}
+.acc-tabs button,.port-tabs button,.port-x,.port-qty button{background:var(--grain),linear-gradient(#6f4829,#4a2d19);color:var(--ink);border:1px solid #1b0e05;text-shadow:0 1px 1px #000;box-shadow:inset 0 1px 0 rgba(255,220,165,.25),0 1px 3px rgba(0,0,0,.4)}
 .acc-link{box-shadow:none;border:0;background:none;text-shadow:none}
 .acc-submit{background:linear-gradient(#f0d592,#c99a48 60%,#a97a30)}
 kbd{background:linear-gradient(#f1e3c2,#cdb88c);color:var(--dark);border-color:#5b4322;text-shadow:none}

@@ -21,7 +21,7 @@ Für den Einzelspieler werden keine Pakete installiert, `npm install` ist nicht 
 
 **2D-Ansicht:** Mit `?2d` hinter der Adresse (z. B. `http://localhost:8080/?2d`, auch im Mehrspieler) läuft der alte 2D-Renderer. Er springt auch automatisch ein, wenn der Browser kein WebGL 2 kann oder Three.js nicht lädt.
 
-**Grafikqualität:** Das Optionsfenster (`Esc` oder Knopf oben rechts, auf dem Handy ☰ in der Leiste) wechselt zwischen *Auto*, *Niedrig*, *Mittel* und *Hoch*. *Auto* schätzt, was das Gerät schafft, und senkt die Auflösung von selbst, wenn es ruckelt. Reicht das nicht, geht *Auto* eine Stufe tiefer. *Hoch* bringt volle Auflösung, feine Schatten und Spiegelungen im Wasser, *Mittel* einfachere Schatten, *Niedrig* hält ältere Handys flüssig. Die Wahl merkt sich der Browser, mit `?grafik=niedrig` in der Adresse lässt sie sich erzwingen. Die Kantenglättung ändert sich erst nach dem Neuladen.
+**Grafikqualität:** Das Optionsfenster (`Esc`, auf dem Handy ☰ in der Leiste) wechselt zwischen *Auto*, *Niedrig*, *Mittel* und *Hoch*. *Auto* schätzt, was das Gerät schafft, und senkt die Auflösung von selbst, wenn es ruckelt. Reicht das nicht, geht *Auto* eine Stufe tiefer. *Hoch* bringt volle Auflösung, feine Schatten und Spiegelungen im Wasser, *Mittel* einfachere Schatten, *Niedrig* hält ältere Handys flüssig. Die Wahl merkt sich der Browser, mit `?grafik=niedrig` in der Adresse lässt sie sich erzwingen. Die Kantenglättung ändert sich erst nach dem Neuladen.
 
 **Variante B: mit Python**
 
