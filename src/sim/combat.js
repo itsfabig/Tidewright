@@ -71,7 +71,7 @@ export function updateSalvo(state, s, dt, events) {
     }
     s.salvo.idx++;
     s.salvo.t += c.gunInterval;
-    if (s.salvo.idx >= c.guns) s.salvo = null;
+    if (s.salvo.idx >= s.guns[s.salvo.side].length) s.salvo = null;
   }
 }
 
@@ -81,9 +81,9 @@ function fireGun(state, s, side, i, events) {
   const ammo = s.loaded[side], A = CONFIG.ammo[ammo];
   const fx = Math.sin(s.heading), fy = -Math.cos(s.heading);
   const rx = Math.cos(s.heading), ry = Math.sin(s.heading);
-  const along = (0.5 - i / (c.guns - 1)) * c.length * 0.62;
-  const ox = s.x + fx * along + rx * sg * c.beam * 0.5;
-  const oy = s.y + fy * along + ry * sg * c.beam * 0.5;
+  const along = (0.5 - i / (s.guns[side].length - 1)) * c.length * s.size * 0.62;
+  const ox = s.x + fx * along + rx * sg * c.beam * s.size * 0.5;
+  const oy = s.y + fy * along + ry * sg * c.beam * s.size * 0.5;
   const oz = c.gunHeight + sideRaise(s, side);
   const yaw = s.heading + sg * Math.PI / 2 + jitter(state) * c.spread * A.spread;
   // Elevation = Visier + Krängung der Bordwand + Streuung
@@ -111,11 +111,11 @@ export function updateBalls(state, dt, events, map = null) {
     let gone = false;
     for (const s of state.ships) {
       if (!s.alive || s.id === b.owner || s.protected) continue;
-      if (Math.abs(b.x - s.x) > c.length || Math.abs(b.y - s.y) > c.length) continue;
-      if (b.z <= c.hullTop && b.z >= -c.draft && insideHull(s, b.x, b.y)) {
+      if (Math.abs(b.x - s.x) > c.length * s.size || Math.abs(b.y - s.y) > c.length * s.size) continue;
+      if (b.z <= c.hullTop * s.size && b.z >= -c.draft && insideHull(s, b.x, b.y)) {
         hitHull(state, s, b, events); gone = true; break;
       }
-      if (b.z > c.hullTop && b.z < c.rigTop && b.rigHit !== s.id && hitRigging(state, s, b, events)) {
+      if (b.z > c.hullTop * s.size && b.z < c.rigTop * s.size && b.rigHit !== s.id && hitRigging(state, s, b, events)) {
         b.rigHit = s.id;
         if (CONFIG.ammo[b.ammo].stopsAtRig) { gone = true; break; }
       }
@@ -134,7 +134,7 @@ export function updateBalls(state, dt, events, map = null) {
 function hitHull(state, s, b, events) {
   const c = CONFIG.ship, A = CONFIG.ammo[b.ammo];
   const { f, r } = toLocal(s, b.x, b.y);
-  const tb = f / (c.length / 2);
+  const tb = f / (c.length * s.size / 2);
   const zone = tb > 0.7 ? 'bow' : tb < -0.78 ? 'stern' : r > 0 ? 'starboard' : 'port';
   const armor = s.armor[zone];
 
@@ -207,8 +207,8 @@ function hitRigging(state, s, b, events) {
   for (let i = 0; i < c.masts.length; i++) {
     const m = s.masts[i];
     if (!m.up) continue;
-    const mf = -c.masts[i].pos * c.length;               // pos + = achtern, f + = Bug
-    if (Math.abs(f - mf) > 6 || Math.abs(r) > c.beam) continue;
+    const mf = -c.masts[i].pos * c.length * s.size;               // pos + = achtern, f + = Bug
+    if (Math.abs(f - mf) > 6 * s.size || Math.abs(r) > c.beam * s.size) continue;
     // Segeltuch ist dünn: nicht jede Kugel bleibt "hängen"
     if (rand(state) > 0.75) return false;
     s.lastHitBy = b.owner; s.lastHitAt = state.time;

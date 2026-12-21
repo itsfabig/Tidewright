@@ -88,6 +88,7 @@ export function createHUD() {
     set($(id + 'T'), 'innerHTML', `${label}<b>${shown}</b>`);
   }
 
+  const TIER = ['', 'I', 'II', 'III', 'IV'];
   function shipPanel(prefix, s) {
     for (const z in ZONES) $(`${prefix}z_${z}`).style.fill = zoneColor(s.armor[z].hp / s.armor[z].max);
     s.masts.forEach((m, i) => { $(`${prefix}m${i}`).style.fill = m.up ? '#f4efe2' : '#3a2a20'; });
@@ -96,6 +97,7 @@ export function createHUD() {
     bar(prefix + 'Crew', s.crew, s.crewMax, 'Mannschaft', Math.ceil(s.crew));
     bar(prefix + 'Wat', s.water, C.ship.waterMax, 'Wasser', `${Math.round(s.water)} %`);
     const st = [];
+    if (s.tier) st.push(`Stufe ${TIER[s.tier]} von IV, ${s.bounty} Gold Kopfgeld`);
     if (!s.alive) st.push(`<b>${s.cause}</b>`);
     if (s.fire > 0) st.push('<b>Feuer!</b>');
     if (s.leaks) st.push(`${s.leaks} Leck${s.leaks > 1 ? 's' : ''}`);

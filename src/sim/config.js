@@ -1,7 +1,8 @@
 // =====================================================================
 // Alle Balancing-Werte an einer Stelle. Später werden Schiffstypen und
 // Munition aus Stammdaten (ship_types, item_types) geladen, siehe
-// docs/konzept.md. Bis dahin gibt es genau einen Schiffstyp: die Fregatte.
+// docs/konzept.md. `ship` beschreibt die Fregatte, `hulls` leitet daraus die
+// anderen Rümpfe ab (Anteile an den Werten der Fregatte).
 // =====================================================================
 
 import { DEG } from './util.js';
@@ -50,6 +51,13 @@ export const CONFIG = {
       hull: { time: 12, cooldown: 60, charges: 3 },
       rig: { time: 10, cooldown: 50, charges: 3 },
     },
+  },
+  // Rümpfe: size = Maßstab, structure/armor/rig/turn = Anteil an der Fregatte, guns = Kanonen je Seite
+  hulls: {
+    schaluppe: { label: 'Schaluppe', size: 0.72, structure: 0.45, armor: 0.5, rig: 0.6, turn: 1.25, guns: 4, crew: 80 },
+    brigg: { label: 'Brigg', size: 0.86, structure: 0.72, armor: 0.8, rig: 0.8, turn: 1.1, guns: 6, crew: 140 },
+    fregatte: { label: 'Fregatte', size: 1, structure: 1, armor: 1, rig: 1, turn: 1, guns: 8, crew: 220 },
+    schwer: { label: 'Schwere Fregatte', size: 1.15, structure: 1.45, armor: 1.3, rig: 1.25, turn: 0.85, guns: 11, crew: 300 },
   },
   // Aktive Fähigkeiten: time = Wirkdauer in s, cooldown = Abklingzeit danach in s
   abilities: {

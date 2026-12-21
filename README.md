@@ -59,7 +59,8 @@ So spielt es sich:
 - **Erste Schritte:** Neue Kapitäne sehen im Hafen und auf See immer den nächsten Schritt. Mit *Ausblenden* im Hafen ist die Einführung weg.
 - **Waren und Ketten:** 24 Waren in drei Produktionsketten: Schiffbau (Holz → Planken → Rumpfteile, Hanf → Tauwerk und Segeltuch), Eisen (Erz und Holzkohle → Eisen → Kanonen, Werkzeug, Munition) und Genuss (Baumwolle → Tuch → Kleidung, Zucker → Rum, Tabak → Zigarren). Jede Insel hat Schwerpunkte, jeden Rohstoff gibt es auf mindestens zwei Inseln.
 - **Werkstatt:** Im Hafenfenster unter *Werkstatt* baust du für 250 Gold eine eigene Werkstatt im aktuellen Hafen (eine pro Kapitän). Aufträge nehmen die Zutaten aus Hafenlager und Laderaum und laufen mit Timer, fertige Ware wartet im Werkstattlager. Drei Ausbauzweige mit langen Bauzeiten: *Werkbänke* (mehr Aufträge, schneller), *Lager* (mehr Platz) und *Handwerke* (schwierigere Rezepte). Mit `ZEITRAFFER=20` laufen auch diese Timer zwanzigmal so schnell.
-- **NPCs:** Händler fahren Waren zwischen den Inseln, fliehen vor Gefahr und streichen notfalls die Flagge. Piraten kreuzen in der Kartenmitte. Besiegte Schiffe hinterlassen eine Kiste mit Beute.
+- **NPCs:** Händler fahren Waren zwischen den Inseln, fliehen vor Gefahr und streichen notfalls die Flagge. Besiegte Schiffe hinterlassen eine Kiste mit Beute.
+- **Piraten in vier Stufen:** Schaluppe (I, 50 Gold Kopfgeld), Brigg (II, 110), Fregatte (III, 220) und schwere Fregatte (IV, 500). Höhere Stufen haben mehr Kanonen, Mannschaft und Beute. Stufe und Kopfgeld stehen in der Schiffskarte, auf der Minikarte ist der Punkt größer. In der Kartenmitte kreuzen nur Stufe I und II. Stufe III und IV lauern am Kartenrand hinter den Inseln (auf der Minikarte rot) und verfolgen niemanden nach innen. Streicht ein Pirat die Flagge (Kartätschen auf die Mannschaft), bleibt mehr Beute übrig als beim Versenken.
 - **Minikarte** oben rechts, die Statuszeile zeigt den nächsten Hafen.
 
 Ohne Konto spielst du als Gast: alles funktioniert, nur wird nichts gespeichert.
@@ -234,6 +235,7 @@ test/quality.test.js    Tests der Grafikstufen und der automatischen Auflösung
 test/accounts.test.js   Tests für Anmeldung und Siege (ohne echtes Supabase)
 test/port.test.js       Tests für Markt, Laderaum, Werft, Ausrüstung und Fahrten
 test/net.test.js        Tests der Spieluhr: gleichmäßige Fahrt trotz unregelmäßiger Snapshots
+test/pirates.test.js    Tests für Rümpfe und Piratenstufen
 test/orders.test.js     Tests für Stadtaufträge, Postfahrten und Einführung
 test/workshop.test.js   Tests für Warenliste, Rezepte, Werkstatt (Regeln, Speicher-Konto, Server) und Händlerrouten
 scripts/serve.mjs       Mini-Webserver für npm start (auch vom Server genutzt)

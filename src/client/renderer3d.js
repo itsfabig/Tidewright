@@ -205,7 +205,7 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
     const w = swellAt(s.x, s.y, t, calm ? 0 : amp);
     const near = camera.position.distanceToSquared(v.root.position);
     v.root.position.set(s.x, w.h * 0.8, s.y);
-    v.root.rotation.y = -s.heading;
+    v.root.rotation.y = -s.heading; v.root.scale.setScalar(s.size); v.shadow.scale.setScalar(s.size);
     v.detail.visible = Q.shipDetail && near < 1300 * 1300;
     const along = -w.sx * sh + w.sz * ch, across = w.sx * ch + w.sz * sh;      // Steigung nach achtern und nach Steuerbord
     v.body.position.y = -sinkDepth;

@@ -282,7 +282,7 @@ export function createRenderer2D(canvas, { banner, vignette }) {
     const fade = s.alive || s.struck ? 1 : Math.max(0, 1 - s.sinkT / 6);
     if (fade <= 0) return;
     ctx.save();
-    ctx.translate(s.x, s.y); ctx.rotate(s.heading);
+    ctx.translate(s.x, s.y); ctx.rotate(s.heading); ctx.scale(s.size, s.size);
     ctx.globalAlpha = fade;
     if (!s.alive && !s.struck) { const k = 1 - Math.min(0.25, s.sinkT * 0.04); ctx.scale(k, k); ctx.rotate(s.sinkT * 0.03); }
 
