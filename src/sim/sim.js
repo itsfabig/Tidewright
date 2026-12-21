@@ -22,7 +22,7 @@ import { MAPS } from '../world/map.js';
 const mapOf = state => (state.map ? MAPS[state.map] ?? null : null);
 
 /** Version des State-Formats; erhöhen, wenn sich die Struktur ändert */
-export const STATE_VERSION = 6;
+export const STATE_VERSION = 7;
 
 /** Standardbesetzung im Einzelspieler: Spielerfregatte gegen eine KI-Fregatte */
 const DEFAULT_CREWS = [
@@ -174,7 +174,7 @@ function updateShip(state, s, dt, events) {
   s.speed += (target - s.speed) * Math.min(1, rate * dt);
 
   // Drehung: ohne Besan- oder Fockmast dreht das Schiff schlechter
-  const turnMul = (s.masts[2].up ? 1 : 0.75) * (s.masts[0].up ? 1 : 0.85) * (hard ? A.turn.turn : 1);
+  const turnMul = s.turnMul * (s.masts[2].up ? 1 : 0.75) * (s.masts[0].up ? 1 : 0.85) * (hard ? A.turn.turn : 1);
   const steer = Math.max(Math.abs(s.speed), c.minSteerSpeed);
   const targetAng = s.rudder * steer / c.minTurnRadius * turnMul;
   s.angVel += (targetAng - s.angVel) * Math.min(1, c.turnInertia * dt);
@@ -236,7 +236,7 @@ function updateShip(state, s, dt, events) {
 
 /** Inseln: Wer auf die Küste hält, wird zurückgeschoben und verliert Fahrt */
 function groundOnLand(map, s, dt) {
-  const R = CONFIG.ship.length * 0.4;
+  const R = CONFIG.ship.length * s.size * 0.4;
   for (const isl of map.islands) {
     if (Math.abs(s.x - isl.x) > 900 || Math.abs(s.y - isl.y) > 900) continue;
     for (const b of isl.blobs) {
@@ -260,20 +260,21 @@ function updateWreck(s, dt) {
 
 /** Schiffe als drei Kreise entlang des Rumpfs nähern und auseinanderschieben */
 function resolveCollisions(state) {
-  const c = CONFIG.ship, R = c.beam * 0.55;
+  const c = CONFIG.ship;
   const pts = s => [-0.3, 0, 0.3].map(k => ({
-    x: s.x + Math.sin(s.heading) * c.length * k,
-    y: s.y - Math.cos(s.heading) * c.length * k,
+    x: s.x + Math.sin(s.heading) * c.length * s.size * k,
+    y: s.y - Math.cos(s.heading) * c.length * s.size * k,
   }));
   const live = state.ships.filter(s => s.alive || s.struck);
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
     const a = live[i], b = live[j];
     if (a.protected || b.protected) continue;          // in der Schutzzone kein Gedränge
-    if (Math.hypot(a.x - b.x, a.y - b.y) > c.length + R * 2) continue;
+    const gap = c.beam * 0.55 * (a.size + b.size);      // Summe der Kreisradien
+    if (Math.hypot(a.x - b.x, a.y - b.y) > c.length * (a.size + b.size) / 2 + gap) continue;
     let best = null;
     for (const p of pts(a)) for (const q of pts(b)) {
       const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 0.001;
-      const o = 2 * R - d;
+      const o = gap - d;
       if (o > 0 && (!best || o > best.o)) best = { o, nx: dx / d, ny: dy / d };
     }
     if (best) {

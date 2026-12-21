@@ -212,7 +212,7 @@ Phase 6 ist nicht an eine feste Stelle gebunden: Der 3D-Renderer kann jederzeit 
 - [ ] Gibt es Nationen oder Fraktionen wie in Naval Action, oder nur Gilden?
 - [x] Wie groß ist die Karte, und wie lange dauert eine typische Handelsfahrt? Erste Karte: fünf Inseln, 5 bis 10 Minuten von Rand zu Rand, eine Handelsfahrt dauert 2 bis 4 Minuten.
 - [ ] Werden Gebäude gekauft, gepachtet oder erobert?
-- [x] Soll es NPC-Händler oder Piraten geben, damit die Welt bei wenigen Spielern belebt ist? Ja: acht NPC-Händler mit echter Ladung und drei Piraten in der Kartenmitte.
+- [x] Soll es NPC-Händler oder Piraten geben, damit die Welt bei wenigen Spielern belebt ist? Ja: acht NPC-Händler mit echter Ladung und fünf Piraten in vier Stufen, von der Schaluppe bis zur schweren Fregatte.
 - [ ] Welche Teile des GitHub-Repositorys und welches Supabase-Konto werden genutzt?
 
 **Risiken**

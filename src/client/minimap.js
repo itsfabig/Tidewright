@@ -62,7 +62,7 @@ export function createMinimap(card, map) {
       if (s.ghost || (!s.alive && !s.struck)) continue;
       if (s.id === 'player') continue;
       ctx.fillStyle = s.struck ? '#ddd' : COLORS[s.team] ?? '#fff';
-      ctx.beginPath(); ctx.arc(s.x * k, s.y * k, 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(s.x * k, s.y * k, s.tier ? 1.5 + s.tier * 0.6 : 2.2, 0, Math.PI * 2); ctx.fill();
     }
     const me = state.ships.find(s => s.id === 'player');
     if (me && !me.ghost) {
