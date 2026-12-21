@@ -118,6 +118,11 @@ net = connect(new URLSearchParams(location.search).get('server') || defaultUrl()
       if (msg.error) port.sailFailed(msg.error);
       else castOff(msg);
     } else if (msg.type === 'docked') docked(msg);
+    else if (msg.type === 'notice') {               // jemand hat im Auktionshaus mit uns gehandelt
+      gold = msg.gold;
+      if (port.isOpen) port.notice(msg);
+      else if (msg.text) banner('Auktionshaus', msg.text);
+    }
     else if (msg.type === 'kicked') kickedReason = msg.reason;
   },
 });

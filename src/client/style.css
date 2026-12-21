@@ -322,3 +322,9 @@ body.touch #salvo{top:50%}
 .port-row small.port-order{color:var(--ok)}
 /* Zwischen Minikarte und Schiffskarte mittig, damit die längere Zeile mit Postziel nichts verdeckt */
 @media(min-width:1001px){body:not(.touch) #seaStatus{left:calc(50% + 28px)}}
+/* Auktionshaus */
+.ah-form{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 6px}
+.ah-form label{display:flex;flex-direction:column;gap:3px;flex:1 1 110px;min-width:0;font-size:13px;color:var(--muted)}
+.ah-form label:first-child{flex:2 1 180px}
+.ah-form input,.ah-form select{width:100%;box-sizing:border-box;min-height:40px;padding:0 10px;font:inherit;font-size:16px;color:var(--ink);background:rgba(255,255,255,.1);border:1px solid var(--line);border-radius:8px}
+.ah-form option{color:#222;background:#fff}

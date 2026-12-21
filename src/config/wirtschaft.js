@@ -188,3 +188,17 @@ export const ORDERS = {
   never: ['planken', 'segeltuch'],   // braucht die Werft, darf nie gesperrt sein
   mailBase: 25, mailPerKm: 14,       // Lohn einer Postfahrt
 };
+
+/** Auktionshaus in jedem Hafen: Angebote, Gesuche und NPC-Käufer, siehe server/auction.mjs */
+export const AUCTION = {
+  hours: 48,             // so lange läuft ein Auftrag (echte Zeit), danach kommt alles zurück
+  maxOpen: 10,           // höchstens so viele offene Aufträge pro Kapitän
+  maxQty: 1000, maxPrice: 10000,
+  feePct: 2,             // Einstellgebühr in Prozent des Werts, mindestens 1 Gold
+  taxPct: 3,             // Abgabe des Verkäufers vom Erlös
+  npcEvery: 15,          // Sekunden, bis in jedem Hafen der nächste NPC-Käufer kommt
+  npcMin: 0.8,           // ein Käufer zahlt je nach Laune zwischen 80 % ...
+  npcMax: 0.97,          // ... und 97 % von dem, was der Markt für die Menge verlangen würde
+  npcQty: 6,             // meist bis zu so viele Stück, bei großem Bedarf mehr
+  npcPurse: 400,         // höchstens so viel Gold pro Einkauf (ein Stück geht immer)
+};

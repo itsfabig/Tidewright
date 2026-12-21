@@ -27,11 +27,12 @@
 // Server -> Browser:
 //   { type: 'welcome', id, map, port, accounts }
 //   { type: 'snapshot', you, focus, hold, state, events }     5-10-mal pro Sekunde, nur die Umgebung
-//   { type: 'port', profile, port, market, board, orders, mail, message?, error? }
+//   { type: 'port', profile, port, market, board, orders, mail, auction, message?, error? }
 //   { type: 'sailed', profile, mail } oder { type: 'sailed', error }
 //   { type: 'docked', port, outcome, wins, gold, mail, mailLost, cargo, profile, lost? }   (mail: Lohn der Postfahrt)
 //        lost: { ship, payout, replaced } nach einer Niederlage: Das Schiff ist weg
 //   { type: 'profile', profile, error? }   (Anmeldung)
+//   { type: 'notice', gold, text? }        Auktionshaus: Jemand hat mit dir gehandelt
 //   { type: 'kicked', reason }             dasselbe Konto hat sich woanders angemeldet
 // =====================================================================
 
@@ -45,6 +46,8 @@ import { createWorld, loadoutFromDb, conditionForDb, TICK } from './world.mjs';
 import { createObserver, adminAccess, goodsText } from './observer.mjs';
 import { sanitizeWorkshopRequest, workshopView, workshopAction } from './workshops.mjs';
 import { createOrders, mailOffers } from './orders.mjs';
+import { sanitizeAuctionRequest, auctionView, auctionAction, createBuyers } from './auction.mjs';
+import { AUCTION } from '../src/config/wirtschaft.js';
 import { SHIP_TYPES, insuranceCost, insurancePays, resaleValue, builtIn, insurable, sellable, randomShipName } from '../src/config/schiffe.js';
 import { loadEnv } from './env.mjs';
 import { createAccounts, createMemoryAccounts, supabaseConfigFromEnv } from './accounts.mjs';
@@ -81,6 +84,7 @@ export function sanitizePortRequest(msg) {
   if (a === 'ship_switch') return typeof msg.ship === 'string' && msg.ship.length <= 64 ? { action: a, args: { ship: msg.ship } } : null;
   if (a === 'ship_insure' || a === 'ship_sell') return { action: a, args: {} };
   if (typeof a === 'string' && a.startsWith('ws_')) return sanitizeWorkshopRequest(msg);
+  if (a === 'cargo' || (typeof a === 'string' && a.startsWith('ah_'))) return sanitizeAuctionRequest(msg);
   return null;
 }
 
@@ -107,6 +111,16 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     eco: () => world.economy, now: () => world.state.time,
     onEvent: (text, port) => observer.note('auftrag', text, { port }),
   });
+  // NPC-Käufer im Auktionshaus, für Gäste und Konten getrennt
+  const buyers = [guests, accounts].filter(Boolean).map(store => createBuyers({
+    store, eco: () => world.economy, log,
+    onSale: s => {
+      observer.note('handel', `${s.buyer} kauft im Auktionshaus von ${islandById(s.order.port).name}: ${goodsText({ [s.order.item]: s.qty })} für ${s.gold} Gold`, { port: s.order.port });
+      notify(store, s.owner, s.ownerGold, s.left ? null
+        : `Ausverkauft in ${islandById(s.order.port).name}: ${goodsText({ [s.order.item]: s.total })} für zusammen ${s.earned} Gold`);
+    },
+  }));
+  let nextBuyers = 0;
   const access = adminAccess(adminKey, host);
   const economySpeed = worldOpts.economySpeed ?? 1;
   const configBody = JSON.stringify({ auth: publicAuth ? { url: publicAuth.url, key: publicAuth.key } : null });
@@ -263,6 +277,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       }),
       orders: orders.view(),
       mail: { current: orders.mailOf(conn.captain), offers: mailOffers(conn.port) },
+      auction: await auctionView(conn.store, conn.captain),
       board: Object.fromEntries(MAP.islands.map(i => [i.id, { name: i.name, prices: board[i.id] }])),
       message: extra.message,
     };
@@ -352,6 +367,25 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     return res;
   }
 
+  /** Einem Kapitän melden, dass im Auktionshaus jemand mit ihm gehandelt hat (falls er gerade spielt) */
+  function notify(store, captain, gold, text) {
+    for (const c of conns.values()) if (c.store === store && c.captain === captain) send(c.ws, { type: 'notice', gold, text: text ?? undefined });
+  }
+
+  /** Auktionshaus: einstellen, kaufen, liefern, zurückziehen, und Ware umladen */
+  async function auction(conn, req) {
+    const res = await auctionAction(conn.store, conn.captain, req, conn.port);
+    if (req.action === 'cargo') return res;
+    observer.note('handel', `${who(conn)} im Auktionshaus von ${islandById(conn.port).name}: ${res.message}`, { port: conn.port });
+    const d = res.deal;
+    if (d) {
+      notify(conn.store, d.owner, d.ownerGold, d.kind === 'sell'
+        ? `${who(conn)} kauft dir in ${islandById(d.port).name} ab: ${goodsText({ [d.item]: d.qty })} für ${d.net} Gold`
+        : `${who(conn)} liefert dir nach ${islandById(d.port).name}: ${goodsText({ [d.item]: d.qty })}`);
+    }
+    return res;
+  }
+
   /** Postfahrt annehmen oder zurückgeben */
   function mailAction(conn, { action, args }) {
     if (action === 'mail_drop') {
@@ -384,6 +418,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       else if (req.action === 'trade') res = await trade(conn, req.args);
       else if (req.action.startsWith('ship_')) res = await shipAction(conn, req);
       else if (req.action === 'mail' || req.action === 'mail_drop') res = mailAction(conn, req);
+      else if (req.action === 'cargo' || req.action.startsWith('ah_')) res = await auction(conn, req);
       else if (req.action.startsWith('ws_')) {
         res = await workshopAction(conn.store, captain, req, { port: conn.port, timeScale: economySpeed });
         observer.note('werkstatt', `${who(conn)} in ${islandById(conn.port).name}: ${res.message}`, { port: conn.port });
@@ -543,7 +578,13 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     last = now;
     while (acc >= TICK) {
       acc -= TICK;
-      if (world.tick()) { orders.update(); broadcast(); }
+      if (world.tick()) {
+        orders.update(); broadcast();
+        if (world.state.time >= nextBuyers) {
+          nextBuyers = world.state.time + AUCTION.npcEvery;
+          for (const b of buyers) b.round();
+        }
+      }
     }
   }, 4);
 
@@ -556,7 +597,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     http.listen(port, host, () => {
       const actual = http.address().port;
       ok({
-        port: actual, world, guests, saveWorld, observer, orders,
+        port: actual, world, guests, saveWorld, observer, orders, buyers,
         close: () => new Promise(done => {
           clearInterval(loop);
           if (saver) clearInterval(saver);

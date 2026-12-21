@@ -42,6 +42,14 @@
 //        take/give: { store: { ware: n }, hold: { ware: n } } (Hafenlager bzw. Laderaum
 //        des Schiffs, das in `port` liegt). version: die gelesene Version (0 = neu bauen),
 //        passt sie nicht mehr, wird nichts geändert.
+//   auctionView(id)                       -> { orders, mine }   alle offenen und die eigenen Aufträge
+//   auctionPlace(id, { port, kind, item, qty, price, fee, hours, max }) -> { profile, port, message }
+//   auctionTake(id, { order, qty, tax })  -> { profile, port, message, deal }
+//        deal: { owner, kind, item, port, qty, gold, net, left, ownerGold } für die Nachricht an den anderen
+//   auctionCancel(id, { order })          -> { profile, port, message }
+//   auctionOffers() / auctionExpire()     -> offene Angebote / Anzahl abgelaufener Aufträge
+//   auctionNpc(order, { qty, price, tax }) -> { owner, net, left, total, earned, ownerGold } oder null
+//   moveCargo(id, { item, qty })          -> Hafenlager -> Laderaum (qty < 0: zurück)
 //
 // Fehler, die der Spieler sehen soll (zu wenig Gold, Schiff auf See, ...),
 // haben die Eigenschaft `player` mit einem deutschen Text.
@@ -171,6 +179,17 @@ export async function createAccounts({ url, secret }) {
       if (!Object.hasOwn(SHIP_RPC, action)) throw playerError('Unbekannte Aktion.');
       return rpc(...SHIP_RPC[action](id, args));
     },
+    auctionView: id => rpc('auction_view', { p_id: id }),
+    auctionPlace: (id, a) => rpc('auction_place', {
+      p_id: id, p_port: a.port, p_kind: a.kind, p_item: a.item, p_qty: a.qty, p_price: a.price,
+      p_fee: a.fee, p_hours: a.hours, p_max: a.max,
+    }),
+    auctionTake: (id, a) => rpc('auction_take', { p_id: id, p_order: a.order, p_qty: a.qty, p_tax: a.tax }),
+    auctionCancel: (id, a) => rpc('auction_cancel', { p_id: id, p_order: a.order }),
+    auctionOffers: () => rpc('auction_offers', {}),
+    auctionNpc: (order, a) => rpc('auction_npc', { p_order: order, p_qty: a.qty, p_price: a.price, p_tax: a.tax }),
+    auctionExpire: () => rpc('auction_expire', {}),
+    moveCargo: (id, a) => rpc('cargo_move', { p_id: id, p_item: a.item, p_qty: a.qty }),
     workshopGet: id => rpc('workshop_get', { p_id: id }),
     workshopApply: (id, { version, port, data, gold = 0, take = {}, give = {}, message = null }) =>
       rpc('workshop_apply', {
@@ -270,6 +289,34 @@ export function createMemoryAccounts(tokens = {}) {
       for (const [k, v] of saved) market.set(k, v);
       throw err;
     }
+  }
+
+  // Auktionshaus: Auftrags-ID -> Auftrag. Aufträge getrennter Gäste verschwinden mit ihnen.
+  const auctions = new Map();
+  let auctionSerial = 0;
+  const DAY = 86400000;
+  const openOrders = () => {
+    for (const [id, o] of auctions) if (!players.has(o.owner)) auctions.delete(id);
+    return [...auctions.values()].filter(o => o.status === 'offen' && o.until > Date.now());
+  };
+  const gone = () => playerError('Diesen Auftrag gibt es nicht mehr.');
+  /** Ware für das Auktionshaus: erst aus dem Hafenlager, der Rest aus dem Laderaum */
+  function takeGoods(p, s, item, qty) {
+    const fromStore = Math.min(qty, count(p, item, s.port, null));
+    if (fromStore < qty && !isCargo(item)) throw playerError('Davon ist nicht genug im Hafenlager.');
+    take(p, item, fromStore, s.port, null);
+    take(p, item, qty - fromStore, null, s.id);
+  }
+  function sold(o, qty, net) {
+    o.left -= qty;
+    if (o.kind === 'sell') o.earned += net;
+    if (!o.left) { o.status = 'fertig'; o.closed = Date.now(); }
+  }
+  /** Auftrag schließen, Hinterlegtes geht an den Besitzer zurück */
+  function closeOrder(p, o, status) {
+    if (o.kind === 'sell') add(p, o.item, o.left, o.port, null);
+    else p.gold += o.left * o.price;
+    o.status = status; o.closed = Date.now();
   }
 
   let shipSerial = 0;
@@ -532,6 +579,98 @@ export function createMemoryAccounts(tokens = {}) {
     async shipAction(id, action, args = {}) {
       if (!Object.hasOwn(shipActions, action)) throw playerError('Unbekannte Aktion.');
       return transaction(id, p => shipActions[action](p, args));
+    },
+    auctions,
+    async auctionView(id) {
+      const open = openOrders();
+      return {
+        orders: open.sort((a, b) => a.price - b.price).map(o => ({
+          id: o.id, port: o.port, kind: o.kind, item: o.item, price: o.price, left: o.left,
+          owner: players.get(o.owner).name, mine: o.owner === id,
+        })),
+        mine: [...auctions.values()].filter(o => o.owner === id && (o.status === 'offen' || o.closed > Date.now() - 2 * DAY)).reverse()
+          .map(({ id: oid, port, kind, item, price, left, total, earned, status, until }) =>
+            ({ id: oid, port, kind, item, price, left, total, earned, status, seconds: Math.max(0, Math.round((until - Date.now()) / 1000)) })),
+      };
+    },
+    async auctionPlace(id, { port, kind, item, qty, price, fee, hours, max }) {
+      return transaction(id, p => {
+        const s = inPort(p), name = ITEM_TYPES[item][0];
+        if (s.port !== port) throw playerError('Dein Schiff liegt in einem anderen Hafen.');
+        if (openOrders().filter(o => o.owner === id).length >= max) throw playerError(`Mehr als ${max} offene Aufträge gehen nicht. Zieh erst einen zurück.`);
+        pay(p, fee + (kind === 'buy' ? qty * price : 0));
+        if (kind === 'sell') takeGoods(p, s, item, qty);
+        const oid = `a-${++auctionSerial}`;
+        auctions.set(oid, { id: oid, owner: id, port, kind, item, price, total: qty, left: qty, earned: 0, status: 'offen', until: Date.now() + hours * 3600000, closed: 0 });
+        return kind === 'sell' ? `${qty} × ${name} für je ${price} Gold angeboten.` : `Gesuch aufgegeben: ${qty} × ${name} für je ${price} Gold.`;
+      });
+    },
+    async auctionTake(id, { order, qty, tax }) {
+      const o = openOrders().find(x => x.id === order);
+      if (!o) throw gone();
+      if (o.owner === id) throw playerError('Das ist dein eigener Auftrag.');
+      const owner = clone(get(o.owner)), gold = qty * o.price, net = gold - Math.round(gold * tax / 100);
+      const res = transaction(id, p => {
+        const s = inPort(p), name = ITEM_TYPES[o.item][0];
+        if (s.port !== o.port) throw playerError('Dieser Auftrag liegt in einem anderen Hafen.');
+        if (o.left < qty) throw playerError(`Davon sind nur noch ${o.left} Stück offen.`);
+        if (o.kind === 'sell') {
+          pay(p, gold);
+          owner.gold += net;
+          const aboard = isCargo(o.item) && cargoAboard(p, s) + qty <= s.cargoCapacity;
+          add(p, o.item, qty, aboard ? null : o.port, aboard ? s.id : null);
+          return `${qty} × ${name} für ${gold} Gold gekauft, die Ware ist ${aboard ? 'an Bord' : 'im Hafenlager'}.`;
+        }
+        takeGoods(p, s, o.item, qty);
+        add(owner, o.item, qty, o.port, null);
+        p.gold += net;
+        return `${qty} × ${name} geliefert, ${net} Gold erhalten.`;
+      });
+      players.set(o.owner, owner);
+      sold(o, qty, net);
+      return { ...res, deal: { owner: o.owner, kind: o.kind, item: o.item, port: o.port, qty, gold, net, left: o.left, ownerGold: owner.gold } };
+    },
+    async auctionCancel(id, { order }) {
+      const o = auctions.get(order);
+      if (!o || o.owner !== id || o.status !== 'offen') throw gone();
+      const back = o.left * o.price;
+      return transaction(id, p => {
+        inPort(p);
+        closeOrder(p, o, 'zurueckgezogen');
+        return o.kind === 'sell' ? `Angebot zurückgezogen. Die Ware liegt im Hafenlager von ${portName(o.port)}.` : `Gesuch zurückgezogen, ${back} Gold zurück.`;
+      });
+    },
+    async auctionOffers() {
+      return openOrders().filter(o => o.kind === 'sell').map(({ id, port, item, price, left }) => ({ id, port, item, price, left }));
+    },
+    async auctionNpc(order, { qty, price, tax }) {
+      const o = openOrders().find(x => x.id === order && x.kind === 'sell' && x.price === price && x.left >= qty);
+      if (!o) return null;
+      const p = get(o.owner), net = Math.max(0, qty * price - tax);
+      p.gold += net;
+      sold(o, qty, net);
+      return { owner: o.owner, net, left: o.left, total: o.total, earned: o.earned, ownerGold: p.gold };
+    },
+    async auctionExpire() {
+      openOrders();
+      let n = 0;
+      for (const [id, o] of auctions) {
+        if (o.status === 'offen' && o.until <= Date.now()) { closeOrder(get(o.owner), o, 'abgelaufen'); n++; }
+        else if (o.status !== 'offen' && o.closed < Date.now() - 7 * DAY) auctions.delete(id);
+      }
+      return n;
+    },
+    async moveCargo(id, { item, qty }) {
+      return transaction(id, p => {
+        const s = inPort(p), n = Math.abs(qty), name = ITEM_TYPES[item][0];
+        if (!isCargo(item)) throw playerError('In den Laderaum kommen nur Handelswaren.');
+        const room = s.cargoCapacity - cargoAboard(p, s);
+        if (qty > 0 && n > room) throw playerError(`Im Laderaum ist nur noch Platz für ${room} Stück.`);
+        const store = [s.port, null], hold = [null, s.id];
+        take(p, item, n, ...(qty > 0 ? store : hold));
+        add(p, item, n, ...(qty > 0 ? hold : store));
+        return `${n} × ${name} ${qty > 0 ? 'an Bord' : 'ins Hafenlager'} gebracht.`;
+      });
     },
     async workshopGet(id) {
       const w = get(id).workshop;

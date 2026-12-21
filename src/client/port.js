@@ -1,5 +1,5 @@
 // =====================================================================
-// HAFEN im Browser: Markt, Preise, Werkstatt, Werft und Ausrüstung.
+// HAFEN im Browser: Markt, Auktionshaus, Preise, Werkstatt, Werft und Ausrüstung.
 //
 // Der Browser rechnet hier nichts Verbindliches. Er zeigt an, was der
 // Server meldet, und schickt Wünsche ({ type: 'port', action, ... }).
@@ -14,6 +14,8 @@ import {
 } from '../port/rules.js';
 import { GOODS } from '../config/wirtschaft.js';
 import { SHIP_TYPES, SHIP_RULES, insuranceCost, insurancePays, resaleValue, builtIn, insurable, sellable } from '../config/schiffe.js';
+import { AUCTION } from '../config/wirtschaft.js';
+import { listingFee, salesTax, npcLimit } from '../port/auction.js';
 import * as WS from '../craft/workshop.js';
 
 const fmt = n => Number(n).toLocaleString('de-DE');
@@ -27,7 +29,7 @@ const CATEGORY = {
   nahrung: 'Nahrung', rohstoff: 'Rohstoffe', bauteil: 'Bauteile', handelsware: 'Handelswaren', munition: 'Munition', proviant: 'Proviant',
 };
 const CARGO = new Set(['nahrung', 'rohstoff', 'bauteil', 'handelsware']);
-const TABS = [['market', 'Markt'], ['jobs', 'Aufträge'], ['board', 'Preise'], ['workshop', 'Werkstatt'], ['yard', 'Werft'], ['equip', 'Ausrüstung']];
+const TABS = [['market', 'Markt'], ['auction', 'Auktionshaus'], ['jobs', 'Aufträge'], ['board', 'Preise'], ['workshop', 'Werkstatt'], ['yard', 'Werft'], ['equip', 'Ausrüstung']];
 
 /** Restzeit als Text: 45 s, 3:05 min, 2 h 10 min */
 export function fmtLeft(ms) {
@@ -47,7 +49,8 @@ export function fmtLeft(ms) {
 export function createPort(root, { send, onSail, onClose, tip = () => null }) {
   let data = null;               // { profile, port, market }
   let tab = 'market', qty = 10, busy = false, message = '', bad = false, sailing = false;
-  let batches = 5, clockOffset = 0, refreshAsked = false;
+  let ahKind = 'sell', ahItem = '', ahQty = 10, ahPrice = 0;      // Formular im Auktionshaus
+  let batches = 5, noticeText = '', clockOffset = 0, refreshAsked = false;
 
   root.id = 'port';
   root.hidden = true;
@@ -174,6 +177,125 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
             el('div', { className: 'port-name' }, el('b', {}, `Nach ${portName(m.to)}`), el('small', {}, `${fmt(m.reward)} G bei Ankunft`)),
             el('div', { className: 'port-btns' }, btn('Annehmen', () => act({ action: 'mail', to: m.to }), { cls: 'buy' }))))),
     ];
+  }
+
+  // ---------------------------------------------------------------- Auktionshaus
+  const hoursText = s => (s < 3600 ? `${Math.max(1, Math.round(s / 60))} min` : `${Math.round(s / 3600)} h`);
+  /** Verkäufliche Menge: Hafenlager, bei Handelswaren auch der Laderaum */
+  const offerable = item => count(item, 'port') + (CARGO.has(GOODS[item].category) ? count(item, 'ship') : 0);
+
+  function auctionView() {
+    const a = data.auction, here = data.port?.id;
+    const intro = el('p', { className: 'port-hint port-intro' },
+      'Hier handeln Kapitäne direkt miteinander, und du bestimmst den Preis. Auch NPC-Käufer kommen vorbei. ',
+      'Ein gutes Angebot bringt mehr als der Markt, braucht aber Zeit. Verkauft wird auch, während du auf See bist.');
+    if (!a) return [intro, el('p', { className: 'port-hint' }, 'Auktionshaus wird geladen …')];
+    if (a.unavailable) return [intro, el('p', { className: 'port-why' }, a.unavailable)];
+    return [intro, offersView(a, here), a.mine.length ? myOrdersView(a) : null, placeView(), storeView()];
+  }
+
+  /** Aufträge anderer Kapitäne in diesem Hafen */
+  function offersView(a, here) {
+    const local = a.orders.filter(o => o.port === here && !o.mine);
+    const elsewhere = {};
+    for (const o of a.orders) if (o.port !== here && !o.mine) elsewhere[o.port] = (elsewhere[o.port] ?? 0) + 1;
+    const row = o => {
+      const sell = o.kind === 'sell';
+      const max = sell ? Math.min(o.left, Math.floor(gold() / o.price)) : Math.min(o.left, offerable(o.item));
+      const m = market(o.item), unit = m && (sell ? (m.stock > 0 ? buyTotal(m, 1) : null) : sellTotal(m, 1));
+      return el('div', { className: 'port-row' },
+        el('div', { className: 'port-name' },
+          el('b', {}, sell ? `${fmt(o.left)} ${goodName(o.item)}` : `Sucht ${fmt(o.left)} ${goodName(o.item)}`),
+          el('small', {}, `${fmt(o.price)} G pro Stück · von ${o.owner}`),
+          el('small', {}, unit == null ? 'Auf dem Markt ausverkauft' : `Markt hier: ${fmt(unit)} G`)),
+        el('div', { className: 'port-btns' },
+          [...new Set([Math.min(10, max), max])].filter(n => n > 0).map(n => btn(
+            sell ? `${fmt(n)} kaufen · ${fmt(n * o.price)} G` : `${fmt(n)} liefern · ${fmt(n * o.price - salesTax(n * o.price))} G`,
+            () => act({ action: 'ah_take', order: o.id, qty: n }), { cls: n === max ? 'buy' : '' })),
+          max > 0 ? null : btn(sell ? 'zu wenig Gold' : 'nichts dabei', null, { disabled: true })));
+    };
+    const block = (kind, title, empty) => {
+      const list = local.filter(o => o.kind === kind).sort((x, y) => goodName(x.item).localeCompare(goodName(y.item), 'de') || (kind === 'sell' ? x.price - y.price : y.price - x.price));
+      return el('section', { className: 'port-group' }, el('h3', {}, title), list.length ? list.map(row) : el('p', { className: 'port-hint' }, empty));
+    };
+    return [
+      block('sell', 'Angebote', 'Gerade bietet hier niemand etwas an.'),
+      block('buy', 'Gesuche', 'Gerade sucht hier niemand etwas.'),
+      Object.keys(elsewhere).length ? el('p', { className: 'port-hint' }, 'In anderen Häfen: ',
+        Object.entries(elsewhere).map(([id, n]) => `${portName(id)} ${n}`).join(' · ')) : null,
+    ];
+  }
+
+  function myOrdersView(a) {
+    const STATE = { fertig: 'erledigt', abgelaufen: 'abgelaufen', zurueckgezogen: 'zurückgezogen' };
+    return el('section', { className: 'port-group' },
+      el('h3', {}, 'Deine Aufträge'),
+      a.mine.map(o => {
+        const open = o.status === 'offen', done = o.total - o.left, sell = o.kind === 'sell';
+        return el('div', { className: 'port-row' + (open ? '' : ' ws-locked') },
+          el('div', { className: 'port-name' },
+            el('b', {}, `${sell ? 'Angebot' : 'Gesuch'}: ${fmt(o.total)} ${goodName(o.item)} für je ${fmt(o.price)} G`),
+            el('small', {}, `${portName(o.port)} · ${fmt(done)} ${sell ? 'verkauft' : 'bekommen'}${o.earned ? `, ${fmt(o.earned)} G verdient` : ''} · ${open ? `noch ${hoursText(o.seconds)}` : STATE[o.status]}`)),
+          open ? el('div', { className: 'port-btns' }, btn('Zurückziehen', () => act({ action: 'ah_cancel', order: o.id }), { cls: 'sell' })) : null);
+      }));
+  }
+
+  /** Formular: selbst anbieten oder suchen. Tippen ändert nur die Vorschau, damit der Fokus bleibt. */
+  function placeView() {
+    const sell = ahKind === 'sell';
+    const items = Object.keys(GOODS).filter(i => !sell || offerable(i) > 0);
+    const kinds = el('div', { className: 'port-qty', role: 'group', ariaLabel: 'Art des Auftrags' },
+      [['sell', 'Anbieten'], ['buy', 'Suchen']].map(([k, label]) => el('button', {
+        type: 'button', className: ahKind === k ? 'on' : '', ariaPressed: String(ahKind === k),
+        onclick: () => { ahKind = k; ahPrice = 0; render(); },
+      }, label)));
+    const head = [el('h3', {}, 'Selbst einstellen'), kinds];
+    if (!items.length) return el('section', { className: 'port-group' }, head, el('p', { className: 'port-hint' }, 'Du hast hier nichts zu verkaufen. Ware aus Laderaum und Hafenlager kannst du anbieten.'));
+    if (!items.includes(ahItem)) { ahItem = items[0]; ahPrice = 0; }
+    const m = market(ahItem), most = offerable(ahItem);
+    const limit = Math.floor(npcLimit(m, 1));
+    if (!ahPrice) ahPrice = Math.max(1, sell ? limit : Math.ceil(sellTotal(m, 1)) + 1);
+    if (sell) ahQty = Math.min(ahQty, most);
+    const hint = el('p', { className: 'port-hint' }), go = btn('', () => act({ action: 'ah_place', kind: ahKind, item: ahItem, qty: ahQty, price: ahPrice }), { cls: 'buy' });
+    const preview = () => {
+      const ok = Number.isInteger(ahQty) && Number.isInteger(ahPrice) && ahQty >= 1 && ahPrice >= 1 && ahQty <= (sell ? Math.min(most, AUCTION.maxQty) : AUCTION.maxQty) && ahPrice <= AUCTION.maxPrice;
+      const total = ok ? ahQty * ahPrice : 0, fee = ok ? listingFee(ahQty, ahPrice) : 0, cost = fee + (sell ? 0 : total);
+      hint.textContent = !ok ? `Bitte ganze Zahlen eingeben${sell ? `, höchstens ${fmt(most)} Stück` : ''}.`
+        : sell ? `Bringt bis zu ${fmt(total - salesTax(total))} G. Der Markt zahlt für die Menge sofort ${fmt(sellTotal(m, ahQty))} G. ${ahPrice <= limit ? `NPC-Käufer zahlen zurzeit bis etwa ${fmt(limit)} G pro Stück.` : `Für NPC-Käufer ist das zu teuer, sie zahlen zurzeit bis etwa ${fmt(limit)} G.`} Gebühr jetzt: ${fmt(fee)} G.`
+          : `Du hinterlegst ${fmt(total)} G und zahlst ${fmt(fee)} G Gebühr. Die Ware kommt in dein Hafenlager hier. NPCs liefern nicht, nur andere Kapitäne.`;
+      go.textContent = !ok ? 'Einstellen' : cost > gold() ? 'zu wenig Gold' : `Einstellen (${fmt(cost)} G)`;
+      go.disabled = busy || !ok || cost > gold();
+    };
+    const number = (label, value, max, set) => el('label', {}, label, el('input', {
+      type: 'number', inputMode: 'numeric', min: '1', max: String(max), value: String(value),
+      oninput: e => { set(Number(e.target.value)); preview(); },
+    }));
+    const select = el('select', { onchange: e => { ahItem = e.target.value; ahPrice = 0; ahQty = sell ? offerable(ahItem) : 10; render(); } },
+      items.map(i => el('option', { value: i, selected: i === ahItem }, goodName(i) + (sell ? ` (${fmt(offerable(i))})` : ''))));
+    preview();
+    return el('section', { className: 'port-group' }, head,
+      el('div', { className: 'ah-form' }, el('label', {}, 'Ware', select),
+        number('Menge', ahQty, sell ? most : AUCTION.maxQty, v => { ahQty = v; }),
+        number('Preis pro Stück', ahPrice, AUCTION.maxPrice, v => { ahPrice = v; })),
+      hint, el('div', { className: 'port-btns wide' }, go),
+      el('p', { className: 'port-hint' }, `Ein Auftrag läuft ${AUCTION.hours} Stunden, danach kommt der Rest zurück. Vom Erlös gehen ${AUCTION.taxPct} % ans Auktionshaus.`));
+  }
+
+  /** Umladen zwischen Hafenlager und Laderaum */
+  function storeView() {
+    const items = Object.keys(GOODS).filter(i => CARGO.has(GOODS[i].category) && have(i) > 0), room = cargoCap() - cargoAboard();
+    if (!items.length) return null;
+    return el('section', { className: 'port-group' },
+      el('h3', {}, 'Umladen'),
+      el('p', { className: 'port-hint' }, `Laderaum: ${fmt(cargoAboard())} von ${fmt(cargoCap())} belegt.`),
+      items.map(i => {
+        const store = count(i, 'port'), hold = count(i, 'ship'), n = Math.min(store, room, 1000);
+        return el('div', { className: 'port-row' },
+          el('div', { className: 'port-name' }, el('b', {}, goodName(i)), el('small', {}, `Hafenlager ${fmt(store)} · an Bord ${fmt(hold)}`)),
+          el('div', { className: 'port-btns' },
+            store ? btn(n > 0 ? `${fmt(n)} an Bord` : 'Laderaum voll', () => act({ action: 'cargo', item: i, qty: n }), { disabled: n <= 0 }) : null,
+            hold ? btn(`${fmt(hold)} ins Lager`, () => act({ action: 'cargo', item: i, qty: -hold }), { cls: 'sell' }) : null));
+      }));
   }
 
   // ---------------------------------------------------------------- Preistafel
@@ -466,7 +588,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     const why = seaworthiness(s, count('proviant', 'ship'));
     const poor = gold() < PORT_RULES.aidGoldLimit && why.length > 0;
     const body = el('div', { className: 'port-body' },
-      tab === 'market' ? marketView() : tab === 'jobs' ? jobsView() : tab === 'board' ? boardView() : tab === 'workshop' ? workshopView()
+      tab === 'market' ? marketView() : tab === 'auction' ? auctionView() : tab === 'jobs' ? jobsView() : tab === 'board' ? boardView() : tab === 'workshop' ? workshopView()
         : tab === 'yard' ? yardView() : equipView());
     root.append(el('div', { className: 'port-box' },
       el('div', { className: 'port-head' },
@@ -514,12 +636,19 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       busy = false;
       if (msg.error) { message = msg.error; bad = true; }
       else {
-        data = { profile: msg.profile, port: msg.port, market: msg.market, board: msg.board, workshop: msg.workshop, orders: msg.orders ?? [], mail: msg.mail ?? null };
+        data = { profile: msg.profile, port: msg.port, market: msg.market, board: msg.board, workshop: msg.workshop, orders: msg.orders ?? [], mail: msg.mail ?? null, auction: msg.auction ?? null };
         if (msg.workshop?.now) clockOffset = msg.workshop.now - Date.now();
         refreshAsked = false;
-        message = msg.message || ''; bad = false;
+        message = msg.message || noticeText; bad = false; noticeText = '';
       }
       render();
+    },
+    /** Jemand hat im Auktionshaus mit uns gehandelt: neuen Stand holen, aber niemanden beim Tippen stören */
+    notice({ text }) {
+      if (text) { message = text; bad = false; }
+      if (busy || sailing || root.querySelector('input:focus,select:focus')) return;
+      noticeText = text ?? '';
+      busy = true; send({ type: 'port', action: 'view' });
     },
     /** Auslaufen abgelehnt (z. B. Platz besetzt) */
     sailFailed(text) { sailing = false; message = text; bad = true; render(); },

@@ -61,7 +61,7 @@ const ER = ECONOMY_RULES;
 const k = port => port.pop / 1000 * ER.rateScale;
 
 /** Bedarf einer Ware pro Minute in diesem Hafen (Nahrung je Sorte: die Hälfte) */
-function demandPerMin(id, port, item) {
+export function demandPerMin(id, port, item) {
   const def = ISLAND_ECONOMY[id];
   let d = FOOD.includes(item) ? DEMAND.food / 2 : DEMAND[item] ?? 0;
   if (LUXURY.includes(item)) d *= def.luxury ?? 1;
