@@ -38,7 +38,7 @@ export function predictImpact(s, side) {
   const t = (v * Math.sin(el) + Math.sqrt((v * Math.sin(el)) ** 2 + 2 * CONFIG.gravity * Math.max(0.2, h0))) / CONFIG.gravity;
   const ang = s.heading + sg * Math.PI / 2;
   const hv = v * Math.cos(el);
-  const ox = s.x + Math.cos(s.heading) * sg * c.beam / 2, oy = s.y + Math.sin(s.heading) * sg * c.beam / 2;
+  const ox = s.x + Math.cos(s.heading) * sg * c.beam * s.size / 2, oy = s.y + Math.sin(s.heading) * sg * c.beam * s.size / 2;
   return {
     x: ox + (Math.sin(ang) * hv + Math.sin(s.heading) * s.speed) * t,
     y: oy + (-Math.cos(ang) * hv - Math.cos(s.heading) * s.speed) * t,

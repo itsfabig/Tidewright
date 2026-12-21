@@ -34,7 +34,7 @@ export const WORLD_RULES = {
   removeDead: 25,          // Wracks verschwinden nach dieser Zeit
   crateLife: 150, crateRadius: 70,
   lootShare: { struck: 0.6, sunk: 0.3 },
-  bounty: { pirate: 80 },
+  bounty: { pirate: 80 },  // falls am Schiff keins steht (Piraten: npc.mjs, PIRATE_TYPES)
   killCredit: 60,          // Sekunden: so lange zählt ein Treffer als Sieg
 };
 const W = WORLD_RULES;
@@ -114,8 +114,8 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
 
   // ------------------------------------------------------------ Schiffe
 
-  function spawnShip({ id, team, kind, name, x, y, heading, crew = null, guns = null, cap = 100, loadout = null, speedMul = 1 }) {
-    const s = Sim.createShip(id, team, name, x, y, heading);
+  function spawnShip({ id, team, kind, name, x, y, heading, crew = null, guns = null, cap = 100, loadout = null, speedMul = 1, hull = 'fregatte' }) {
+    const s = Sim.createShip(id, team, name, x, y, heading, hull);
     s.kind = kind; s.speedMul = speedMul;
     s.speed = 4; s.sail = s.sailTarget = 1;
     if (crew != null) s.crew = s.crewMax = crew;
@@ -279,7 +279,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
         for (const [, c] of captains) {
           if (c.shipId !== s.lastHitBy || !c.voyage) continue;
           c.voyage.wins++;
-          const bounty = s.kind === 'pirate' ? W.bounty.pirate : 0;
+          const bounty = s.kind === 'pirate' ? s.bounty ?? W.bounty.pirate : 0;
           c.voyage.gold += bounty;
           events.push({ type: 'victory', ship: c.shipId, x: s.x, y: s.y, victim: s.name, bounty });
         }
@@ -379,7 +379,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
   const lightShip = s => ({
     id: s.id, team: s.team, kind: s.kind, name: s.name, x: Math.round(s.x), y: Math.round(s.y),
     heading: +s.heading.toFixed(3), speed: +s.speed.toFixed(2), sail: s.sail, alive: s.alive, struck: s.struck,
-    sinkT: s.sinkT, far: true,
+    sinkT: s.sinkT, hull: s.hull, size: s.size, tier: s.tier, bounty: s.bounty, far: true,
   });
 
   /** Braucht dieser Kapitän gerade den schnellen Takt (anderes Schiff in der Nähe)? */

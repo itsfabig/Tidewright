@@ -6,22 +6,25 @@
 import { CONFIG, POLAR } from './config.js';
 import { DEG, clamp, wrap, sideSign } from './util.js';
 
-export function createShip(id, team, name, x, y, heading) {
-  const c = CONFIG.ship;
+/** hull: Rumpf aus CONFIG.hulls */
+export function createShip(id, team, name, x, y, heading, hull = 'fregatte') {
+  const c = CONFIG.ship, H = CONFIG.hulls[hull];
+  const structure = Math.round(c.structure * H.structure), part = v => Math.round(v * H.rig);
   const armor = {};
-  for (const z in c.armor) armor[z] = { hp: c.armor[z].hp, max: c.armor[z].hp, thick: c.armor[z].thick };
+  for (const z in c.armor) { const hp = Math.round(c.armor[z].hp * H.armor); armor[z] = { hp, max: hp, thick: c.armor[z].thick }; }
   const ship = {
     id, team, name, x, y, heading,
+    hull, size: H.size, turnMul: H.turn,
     speed: 0, angVel: 0, heel: 0,
     rudder: 0, rudderInput: 0,
     sail: 0.5, sailTarget: 0.5,
-    structure: c.structure, structureMax: c.structure,
+    structure, structureMax: structure,
     armor,
-    masts: c.masts.map(m => ({ hp: m.hp, max: m.hp, sail: m.sail, sailMax: m.sail, up: true })),
+    masts: c.masts.map(m => ({ hp: part(m.hp), max: part(m.hp), sail: part(m.sail), sailMax: part(m.sail), up: true })),
     sails: 0, sailsMax: 0,                       // Summe aller Segel (wird abgeleitet)
-    crew: c.crew, crewMax: c.crew,
+    crew: H.crew, crewMax: H.crew,
     water: 0, leaks: 0, fire: 0,
-    guns: { port: Array(c.guns).fill(true), starboard: Array(c.guns).fill(true) }, gunsFitted: c.guns,
+    guns: { port: Array(H.guns).fill(true), starboard: Array(H.guns).fill(true) }, gunsFitted: H.guns,
     ammo: 'round', loaded: { port: 'round', starboard: 'round' },
     ammoStock: null,                             // Kugeln an Bord je Art, null = unbegrenzt (Einzelspieler, KI, Gäste)
     reload: { port: 0, starboard: 0 },
@@ -108,7 +111,7 @@ export function rigFactor(s) {
 export const crewFactor = s => clamp(0.3 + 0.7 * s.crew / s.crewMax, 0.3, 1);
 
 /** Anhebung einer Bordwand durch Krängung (positiv = Seite liegt höher) */
-export const sideRaise = (s, side) => Math.sin(s.heel) * CONFIG.ship.beam / 2 * sideSign(side);
+export const sideRaise = (s, side) => Math.sin(s.heel) * CONFIG.ship.beam * s.size / 2 * sideSign(side);
 
 /** Anteil der Maximalgeschwindigkeit für einen Winkel zum Wind (lineare Interpolation im Polardiagramm) */
 export function polar(offWind) {
@@ -143,9 +146,9 @@ export function toLocal(s, x, y) {
 /** Liegt Punkt (x,y) innerhalb des (vorne spitz zulaufenden) Rumpfs? */
 export function insideHull(s, x, y) {
   const c = CONFIG.ship, { f, r } = toLocal(s, x, y);
-  const t = f / (c.length / 2);            // +1 = Bug, -1 = Heck
+  const t = f / (c.length * s.size / 2);   // +1 = Bug, -1 = Heck
   if (t < -1 || t > 1) return false;
-  const half = (c.beam / 2) * (t > 0.3 ? (1 - t) / 0.7 : 1);
+  const half = (c.beam * s.size / 2) * (t > 0.3 ? (1 - t) / 0.7 : 1);
   return Math.abs(r) <= half;
 }
 
