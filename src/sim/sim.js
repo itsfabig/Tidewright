@@ -159,7 +159,7 @@ function updateShip(state, s, dt, events) {
   // Krängung: Wind von Steuerbord drückt das Schiff nach Backbord (heel > 0)
   const windRel = wrap(w.from - s.heading);
   const heelTarget = Math.sin(windRel) * c.heelMax * s.sail * rigFactor(s) * clamp(Math.abs(s.speed) / 10, 0.3, 1);
-  s.heel += (heelTarget - s.heel) * Math.min(1, dt * 0.8);
+  s.heel += (heelTarget - s.heel) * Math.min(1, dt * c.heelRate);
 
   // Bewegung, am Kartenrand abbremsen
   s.x += Math.sin(s.heading) * s.speed * dt;

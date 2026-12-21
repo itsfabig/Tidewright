@@ -55,6 +55,24 @@ test('Schiff nimmt bei vollen Segeln und halbem Wind Fahrt auf', () => {
   assert.ok(p.speed > 8, `Geschwindigkeit ${p.speed}`);
 });
 
+test('Schiff reagiert schnell: 85 % der Fahrt in 3 s, halbe Wende in unter 10 s', () => {
+  const state = Sim.createState(1);
+  const p = Sim.getShip(state, 'player');
+  p.heading = state.wind.from + Math.PI / 2;
+  p.sail = p.sailTarget = 1;
+  for (let i = 0; i < 20 / STEP; i++) Sim.step(state, { player: { rudder: 0, sailSet: 1 } }, STEP);
+  const top = p.speed;
+  p.speed = 0;
+  for (let i = 0; i < 3 / STEP; i++) Sim.step(state, { player: { rudder: 0, sailSet: 1 } }, STEP);
+  assert.ok(p.speed > 0.85 * top, `nach 3 s erst ${p.speed.toFixed(1)} von ${top.toFixed(1)}`);
+  let turned = 0, prev = p.heading, t = 0;
+  while (turned < Math.PI && t < 30) {
+    Sim.step(state, { player: { rudder: 1, sailSet: 1 } }, STEP);
+    turned += Sim.wrap(p.heading - prev); prev = p.heading; t += STEP;
+  }
+  assert.ok(t < 10, `Wende um 180° dauert ${t.toFixed(1)} s`);
+});
+
 test('Breitseite startet Nachladezeit und erzeugt Kugeln', () => {
   const state = Sim.createState(1);
   const events = Sim.step(state, { player: { fire: 'port' } }, STEP);
