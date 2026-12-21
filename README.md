@@ -207,6 +207,7 @@ src/
     hud.js              DOM-Anzeigen: Kompass, Schiffszustand, Steuerstand
     sound.js            Synthetische Geräusche per Web Audio
     style.css           Layout und HUD-Styles
+    holz.css            Holz- und Pergamentlook für HUD, Hafen und Menüs, liegt über style.css
 server/
   index.mjs             Mehrspieler-Server: HTTP + WebSocket, Hafen-Aktionen, Snapshots, Speichern
   world.mjs             Offene Welt: Schiffe kommen und gehen, Anlegen, Schutzzonen, Beute, Interessengebiete
