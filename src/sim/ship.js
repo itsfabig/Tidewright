@@ -21,7 +21,7 @@ export function createShip(id, team, name, x, y, heading) {
     sails: 0, sailsMax: 0,                       // Summe aller Segel (wird abgeleitet)
     crew: c.crew, crewMax: c.crew,
     water: 0, leaks: 0, fire: 0,
-    guns: { port: Array(c.guns).fill(true), starboard: Array(c.guns).fill(true) },
+    guns: { port: Array(c.guns).fill(true), starboard: Array(c.guns).fill(true) }, gunsFitted: c.guns,
     ammo: 'round', loaded: { port: 'round', starboard: 'round' },
     ammoStock: null,                             // Kugeln an Bord je Art, null = unbegrenzt (Einzelspieler, KI, Gäste)
     reload: { port: 0, starboard: 0 },
@@ -32,6 +32,8 @@ export function createShip(id, team, name, x, y, heading) {
       rig: { t: 0, cd: 0, charges: c.repair.rig.charges },
     },
     alive: true, struck: false, sinkT: 0, cause: '',
+    // Offene Welt: Schutzzone, Ladung (0..1 des Laderaums, macht langsamer), letzter Treffer und Schuss
+    protected: false, cargoLoad: 0, speedMul: 1, lastHitBy: null, lastHitAt: -1e9, lastFiredAt: -1e9,
     ai: null,                                    // Gedächtnis der KI (falls KI-gesteuert)
   };
   updateAggregates(ship);

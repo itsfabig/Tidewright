@@ -17,11 +17,17 @@
 //   portAction(id, action, args)          -> { profile, port, market, message }
 //        action: trade { item, qty } · repair { kind, pct } · load { item, qty, buy }
 //                hire { count } · aid {}
+//   trade(id, { port, item, qty, gold, place }) -> { profile, port, message }
+//        Handel zum Preis, den der Weltserver aus dem echten Hafenlager berechnet hat.
+//        qty > 0 kaufen (gold = Preis), qty < 0 verkaufen (gold = Erlös).
+//        place: 'hold' (Laderaum des Schiffs) oder 'store' (Hafenlager)
 //   startSortie(id)                       -> { ship, hull, rig, crew, crewMax, ammo, profile }
-//   finishSortie(id, ship, cond, outcome, gold, details) -> Profil oder null
-//        cond: { hull, rig, crew, ammo: { rundkugel, kettenkugel, kartaetsche } }
-//        outcome: 'sieg' | 'niederlage' | 'flucht'
+//   endVoyage(id, ship, { port, cond, hold, wins, lost, gold, details }) -> Profil oder null
+//        Fahrt vorbei: Schiff liegt jetzt in `port`, Ladung `hold` ({ ware: Menge }),
+//        Zustand cond: { hull, rig, crew, ammo: { rundkugel, kettenkugel, kartaetsche } }
+//   finishSortie(...)                     -> wie früher (Gefecht ohne Hafenwechsel)
 //   releaseShips()                        -> Anzahl Schiffe, die "auf See" hingen
+//   loadWorld() / saveWorld(data)         -> Wirtschaftszustand der Welt (nur Datenbank)
 //
 // Fehler, die der Spieler sehen soll (zu wenig Gold, Schiff auf See, ...),
 // haben die Eigenschaft `player` mit einem deutschen Text.
@@ -30,6 +36,8 @@
 import {
   PORT_RULES, buyTotal, sellTotal, provisionsNeeded, minCrew, repairMaterial, seaworthiness,
 } from '../src/port/rules.js';
+import { GOODS, isCargo } from '../src/world/economy.js';
+import { islandById } from '../src/world/map.js';
 
 /** Fehler mit Meldung für den Spieler */
 export function playerError(text) {
@@ -123,6 +131,22 @@ export async function createAccounts({ url, secret }) {
         p_ammo: cond.ammo ?? {}, p_outcome: outcome, p_gold: gold, p_details: details,
       }),
     releaseShips: () => rpc('release_ships', {}),
+    trade: (id, { port, item, qty, gold, place }) =>
+      rpc('world_trade', { p_id: id, p_port: port, p_item: item, p_qty: qty, p_gold: gold, p_place: place }),
+    endVoyage: (id, ship, { port, cond, hold, wins = 0, lost = false, gold = 0, details = {} }) =>
+      rpc('end_voyage', {
+        p_id: id, p_ship: ship, p_port: port, p_hull: cond.hull, p_rig: cond.rig, p_crew: cond.crew,
+        p_ammo: cond.ammo ?? {}, p_hold: hold ?? {}, p_wins: wins, p_lost: lost, p_gold: gold, p_details: details,
+      }),
+    async loadWorld() {
+      const { data, error } = await db.from('world_state').select('data').eq('id', 'karibik').maybeSingle();
+      if (error) throw new Error(`world_state: ${error.message}`);
+      return data?.data ?? null;
+    },
+    async saveWorld(data) {
+      const { error } = await db.from('world_state').upsert({ id: 'karibik', data, updated_at: new Date().toISOString() });
+      if (error) throw new Error(`world_state: ${error.message}`);
+    },
   };
 }
 
@@ -133,8 +157,10 @@ const ITEM_TYPES = {
   segeltuch: ['Segeltuch', 'bauteil', 10, 150], proviant: ['Proviant', 'proviant', 3, 400],
   holz: ['Holz', 'rohstoff', 6, 300], eisen: ['Eisen', 'rohstoff', 14, 150], hanf: ['Hanf', 'rohstoff', 5, 250],
   zucker: ['Zucker', 'handelsware', 15, 200], rum: ['Rum', 'handelsware', 28, 120], tabak: ['Tabak', 'handelsware', 22, 100],
+  fisch: ['Fisch', 'nahrung', 4, 200], getreide: ['Getreide', 'nahrung', 5, 200],
 };
-const FREGATTE = { crewMax: 220, ammoCapacity: 400, provisionsCapacity: 20 };
+const FREGATTE = { crewMax: 220, ammoCapacity: 400, provisionsCapacity: 20, cargoCapacity: 100 };
+const portName = id => islandById(id)?.name ?? id;
 
 /**
  * Konten im Arbeitsspeicher, für Tests und zum Ausprobieren ohne Supabase.
@@ -188,11 +214,11 @@ export function createMemoryAccounts(tokens = {}) {
     return cost;
   }
   const profile = p => clone(p);
-  const state = p => ({
-    profile: profile(p),
-    port: { id: 'port_royal', name: 'Port Royal' },
-    market: [...market.values()].map(clone),
-  });
+  const state = p => {
+    const port = ship(p)?.port ?? p.homePort;
+    return { profile: profile(p), port: { id: port, name: portName(port) }, market: [...market.values()].map(clone) };
+  };
+  const cargoAboard = (p, s) => p.items.filter(i => i.ship === s.id && isCargo(i.type)).reduce((a, i) => a + i.quantity, 0);
 
   // Alle Aktionen arbeiten auf einer Kopie und übernehmen sie nur bei Erfolg (wie eine Transaktion)
   function transaction(id, fn) {
@@ -344,6 +370,53 @@ export function createMemoryAccounts(tokens = {}) {
       if (outcome === 'sieg') p.wins++;
       if (outcome === 'niederlage') p.losses++;
       p.gold += gold;
+      return profile(p);
+    },
+    async trade(id, { port, item, qty, gold, place }) {
+      return transaction(id, p => {
+        const s = inPort(p), n = Math.abs(qty | 0), name = ITEM_TYPES[item]?.[0];
+        if (!name) throw playerError('Diese Ware gibt es nicht.');
+        if (s.port !== port) throw playerError('Dein Schiff liegt in einem anderen Hafen.');
+        if (!n || n > R.maxTrade) throw playerError('Bitte zwischen 1 und 1000 Stück handeln.');
+        if (!Number.isInteger(gold) || gold < 0) throw playerError('Ungültiger Preis.');
+        const where = place === 'hold' ? [null, s.id] : [port, null];
+        if (place === 'hold' && !isCargo(item)) throw playerError('In den Laderaum kommen nur Handelswaren.');
+        if (qty > 0) {
+          if (place === 'hold' && cargoAboard(p, s) + n > s.cargoCapacity) {
+            throw playerError(`Im Laderaum ist nur noch Platz für ${s.cargoCapacity - cargoAboard(p, s)} Stück.`);
+          }
+          if (p.gold < gold) throw playerError(`Das kostet ${gold} Gold, du hast nur ${p.gold}.`);
+          p.gold -= gold; add(p, item, n, ...where);
+          return `${n} × ${name} für ${gold} Gold gekauft.`;
+        }
+        take(p, item, n, ...where);
+        p.gold += gold;
+        return `${n} × ${name} für ${gold} Gold verkauft.`;
+      });
+    },
+    async endVoyage(id, shipId, { port, cond, hold = {}, wins = 0, lost = false, gold = 0 }) {
+      const p = players.get(id);
+      const s = p?.ships.find(x => x.id === shipId);
+      if (!s || s.status !== 'auf_see') return null;
+      for (const t of ['rundkugel', 'kettenkugel', 'kartaetsche']) {
+        const have = count(p, t, null, s.id);
+        take(p, t, have - Math.min(have, Math.max(0, cond.ammo?.[t] ?? have)), null, s.id);
+      }
+      // Laderaum: genau das, was ankommt (Beute kann dazukommen, Verlorenes ist weg)
+      p.items = p.items.filter(i => !(i.ship === s.id && isCargo(i.type)));
+      let room = s.cargoCapacity;
+      for (const [item, n] of Object.entries(hold)) {
+        const k = Math.min(Math.max(0, n | 0), room);
+        if (isCargo(item) && k > 0) { add(p, item, k, null, s.id); room -= k; }
+      }
+      s.hull = Math.min(s.hull, Math.max(0, cond.hull));
+      s.rig = Math.min(s.rig, Math.max(0, cond.rig));
+      s.crew = Math.min(s.crew, Math.max(0, cond.crew));
+      s.status = 'im_hafen';
+      if (islandById(port)) { s.port = port; s.portName = portName(port); }
+      p.wins += Math.max(0, wins | 0);
+      if (lost) p.losses++;
+      p.gold += Math.max(0, gold | 0);
       return profile(p);
     },
     async releaseShips() {

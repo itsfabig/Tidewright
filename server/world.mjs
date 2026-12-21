@@ -1,36 +1,51 @@
 // =====================================================================
-// WELT des Mehrspieler-Servers: hält den autoritativen State, nimmt
-// Eingaben der Spieler an und rückt die Simulation in festen Takten vor.
+// OFFENE WELT des Mehrspieler-Servers: eine durchgehende Seekarte mit
+// fünf Inseln, Häfen, NPC-Händlern, Piraten und einer echten Wirtschaft.
 // Kein Netzwerkcode hier, damit sich die Welt ohne Sockets testen lässt.
 //
-// Heute: ein Gefecht mit zwei Plätzen (Slots). Ein freier Platz wird von
-// der KI gesegelt, weitere Verbindungen schauen zu.
-//
-// Später (offene Welt): viele Schiffe, Schiffe kommen und gehen einzeln,
-// snapshotFor() filtert nach Interessengebiet (nur Schiffe in Sichtweite,
-// entfernte seltener). Die Schnittstelle join/leave/input/tick/snapshot
-// bleibt dabei gleich.
+//  * Spieler liegen im Hafen (kein Schiff in der Welt) oder sind auf See.
+//    launch() setzt ein Schiff an eine Ausfahrt vor dem Hafen, wer in eine
+//    Hafeneinfahrt segelt, läuft ein (onVoyageEnd).
+//  * Schutzzone um jede Einfahrt: drinnen wird nicht geschossen, nicht
+//    getroffen und nicht zusammengestoßen.
+//  * Kämpfe entstehen dort, wo sich Schiffe treffen. Wer besiegt wird,
+//    verliert seine Ladung, ein Teil schwimmt als Kiste zum Einsammeln.
+//  * Interessengebiete: snapshotFor() schickt jedem nur, was in seiner
+//    Nähe ist. Nahe Schiffe vollständig, ferne nur als Position.
+//  * Die Wirtschaft (src/world/economy.js) läuft jede Sekunde weiter.
 // =====================================================================
 
 import * as Sim from '../src/sim/index.js';
+import { MAP, DOCK_RADIUS, islandById, safeZoneAt } from '../src/world/map.js';
+import * as Eco from '../src/world/economy.js';
+import { createNpcs } from './npc.mjs';
 
 /** Simulationsschritt in Sekunden (wie im Browser) */
 export const TICK = 1 / 60;
-/** Alle wie viele Takte ein Snapshot verschickt wird (60 / 3 = 20 pro Sekunde) */
-export const SNAPSHOT_EVERY = 3;
-/** Sekunden nach Gefechtsende bis zur nächsten Runde */
-export const ROUND_RESTART = 6;
+/** Alle wie viele Takte ein Snapshot fällig ist (10 pro Sekunde, auf ruhiger See 5) */
+export const SNAPSHOT_EVERY = 6;
 
-const SLOTS = [
-  { id: 'a', team: 'a', name: 'Fregatte Möwe' },
-  { id: 'b', team: 'b', name: 'Fregatte Albatros' },
-];
+export const WORLD_RULES = {
+  near: 1600,              // bis hier: Schiffe vollständig, 10 Snapshots pro Sekunde
+  far: 4500,               // bis hier: nur Position und Kurs, darüber nichts
+  combatMemory: 20,        // so lange nach einem eigenen Schuss gilt keine Schutzzone
+  logoutGrace: 30,         // wer im Kampf geht, bleibt so lange als Schiff in der Welt
+  defeatReport: 6,         // Sekunden nach der Niederlage geht der Kapitän in den Hafen
+  removeDead: 25,          // Wracks verschwinden nach dieser Zeit
+  crateLife: 150, crateRadius: 70,
+  lootShare: { struck: 0.6, sunk: 0.3 },
+  bounty: { pirate: 80 },
+  killCredit: 60,          // Sekunden: so lange zählt ein Treffer als Sieg
+};
+const W = WORLD_RULES;
 
 const FIRE = new Set(['port', 'starboard', 'auto']);
 const REPAIR = new Set(['hull', 'rig']);
 const SAIL = new Set([0, 0.5, 1]);
 
 const num = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : null);
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const total = items => Object.values(items).reduce((a, n) => a + n, 0);
 
 /**
  * Eingabe eines Clients prüfen. Alles, was nicht exakt ins Kommandoformat
@@ -38,7 +53,7 @@ const num = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.m
  */
 export function sanitizeCommand(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const { w, h } = Sim.CONFIG.world;
+  const { w, h } = MAP;
   const cmd = { rudder: num(raw.rudder, -1, 1) ?? 0 };
   if (SAIL.has(raw.sailSet)) cmd.sailSet = raw.sailSet;
   if (FIRE.has(raw.fire)) cmd.fire = raw.fire;
@@ -61,7 +76,7 @@ export function loadoutFromDb(lo) {
   return { hull: lo.hull, rig: lo.rig, crew: lo.crew, ammo };
 }
 
-/** Zustand eines Schiffs für finish_sortie (Munition wieder mit Datenbank-Namen) */
+/** Zustand eines Schiffs für die Datenbank (Munition wieder mit Datenbank-Namen) */
 export function conditionForDb(ship) {
   const c = Sim.shipCondition(ship);
   const ammo = {};
@@ -72,174 +87,358 @@ export function conditionForDb(ship) {
 const emptyInput = () => ({ rudder: 0, aim: null, sailSet: null, fire: null, ammo: null, repair: null });
 
 /**
- * onResult(result) wird einmal pro Gefecht aufgerufen, sobald ein Sieger
- * feststeht: { winner: Team oder null, ships: [{ id, team, player, opponentHuman,
- * sortie, condition }] }. sortie ist das, was equip() bekommen hat (oder null),
- * condition der Zustand des Schiffs am Ende (für die Datenbank).
- * Der Server verbucht damit Siege, Schäden und Belohnungen.
- *
- * Ausfahrten (angemeldete Spieler): equip(playerId, loadout, sortie) setzt
- * den gespeicherten Zustand des Schiffs ein (Schaden, Mannschaft, Munition).
- * Die Ausfahrt endet mit dem Gefecht oder mit endSortie() (z. B. beim Gehen).
+ * Optionen:
+ *   random        Zufallsquelle (Tests)
+ *   economy       gespeicherter Wirtschaftszustand oder null (frisch)
+ *   economySpeed  Zeitraffer für die Wirtschaft (1 = Echtzeit)
+ *   npcs          { traders, pirates } oder false (keine NPCs, für Tests)
+ *   onVoyageEnd({ playerId, voyage, ship, port, outcome, cargo })
+ *       Eine Fahrt ist vorbei: 'angelegt' (in einen Hafen gesegelt),
+ *       'niederlage' (besiegt, in den Heimathafen geschleppt) oder
+ *       'flucht' (Spieler ist gegangen). cargo: Ladung, die ankommt.
+ *       voyage enthält, was launch() bekommen hat, plus wins und gold.
  */
-export function createWorld({ random = Math.random, onResult = null } = {}) {
-  let state;
-  let tickCount = 0;
-  let reported = false;                  // Ergebnis dieser Runde schon gemeldet?
-  const labels = new Map();              // Spieler-ID -> Anzeigename (angemeldete Kapitäne)
-  let events = [];                       // Ereignisse seit dem letzten Snapshot
-  const slots = SLOTS.map(s => ({ ...s, player: null, input: emptyInput(), loadout: null, sortie: null }));
-  const spectators = [];                 // Verbindungen ohne Schiff, in Beitrittsreihenfolge
+export function createWorld({ random = Math.random, economy = null, economySpeed = 1, npcs = {}, onVoyageEnd = null } = {}) {
+  const map = MAP;
+  const state = Sim.createState((random() * 2 ** 31) | 0);
+  Object.assign(state, { ships: [], map: map.id, openWorld: true, crates: [], nextCrateId: 1 });
+  const eco = Eco.restoreEconomy(economy, map);
+  const captains = new Map();          // Spieler-ID -> { label, shipId, input, voyage, pending }
+  const holds = new Map();             // Schiffs-ID -> { items, cap } (Laderaum, nur auf dem Server)
+  const dangerZones = [];
+  let tickCount = 0, events = [], serial = 0;
 
-  function newRound() {
-    // Laufende Ausfahrten nehmen ihren Schaden mit in die neue Runde
-    if (state && !state.result) {
-      for (const slot of slots) if (slot.sortie) slot.loadout = Sim.shipCondition(Sim.getShip(state, slot.id));
-    }
-    state = Sim.createState((random() * 2 ** 31) | 0, { ships: SLOTS });
-    for (const slot of slots) {
-      slot.input = emptyInput();
-      if (slot.sortie) Sim.applyLoadout(Sim.getShip(state, slot.id), slot.loadout);
-    }
-    events = [];
-    reported = false;
-    refreshNames();
+  // ------------------------------------------------------------ Schiffe
+
+  function spawnShip({ id, team, kind, name, x, y, heading, crew = null, guns = null, cap = 100, loadout = null, speedMul = 1 }) {
+    const s = Sim.createShip(id, team, name, x, y, heading);
+    s.kind = kind; s.speedMul = speedMul;
+    s.speed = 4; s.sail = s.sailTarget = 1;
+    if (crew != null) s.crew = s.crewMax = crew;
+    if (guns != null) { for (const side of ['port', 'starboard']) s.guns[side] = s.guns[side].map((_, i) => i < guns); s.gunsFitted = guns; }
+    if (loadout) Sim.applyLoadout(s, loadout);
+    state.ships.push(s);
+    holds.set(id, { items: {}, cap });
+    return s;
   }
 
-  /** Von der KI gesegelte Schiffe tragen ein (KI) im Namen, angemeldete den Kapitän */
-  function refreshNames() {
-    for (const slot of slots) {
-      const ship = Sim.getShip(state, slot.id);
-      if (!ship) continue;
-      const label = slot.player != null ? labels.get(slot.player) : null;
-      ship.name = label ? `${slot.name} (${label})` : slot.name + (slot.player ? '' : ' (KI)');
-    }
+  function removeShip(id) {
+    state.ships = state.ships.filter(s => s.id !== id);
+    holds.delete(id);
   }
 
-  /** Anzeigename eines Spielers setzen (null = Gast) */
+  function addCrate(x, y, items) {
+    const clean = Object.fromEntries(Object.entries(items).filter(([, n]) => n > 0));
+    if (!total(clean)) return null;
+    const c = { id: state.nextCrateId++, x, y, items: clean, until: state.time + W.crateLife };
+    state.crates.push(c);
+    return c;
+  }
+
+  const npcCtl = npcs === false ? null : createNpcs({
+    state, map, eco, random, spawnShip, removeShip, addCrate, dangerZones,
+    hold: id => holds.get(id),
+  }, npcs);
+
+  // ------------------------------------------------------------ Spieler
+
+  /** Neuer Spieler (noch ohne Schiff, liegt im Hafen) */
+  function join(playerId, label = null) {
+    captains.set(playerId, { label, shipId: null, input: emptyInput(), voyage: null, pending: [], focus: null });
+  }
+
   function setLabel(playerId, label) {
-    if (label) labels.set(playerId, String(label).slice(0, 24)); else labels.delete(playerId);
-    refreshNames();
+    const c = captains.get(playerId);
+    if (c) c.label = label ? String(label).slice(0, 24) : null;
   }
 
-  const humans = () => slots.filter(s => s.player).length;
-
-  /** Neuer Spieler: bekommt einen freien Platz oder schaut zu. Rückgabe: Schiffs-ID oder null */
-  function join(playerId) {
-    const slot = slots.find(s => !s.player);
-    if (!slot) { spectators.push(playerId); return null; }
-    slot.player = playerId;
-    slot.input = emptyInput();
-    // Sobald zwei Menschen da sind, beginnt ein frisches Gefecht
-    if (humans() === 2) newRound(); else refreshNames();
-    return slot.id;
+  /** Freieste Ausfahrt eines Hafens (möglichst weit weg von anderen Schiffen) */
+  function freeSpawn(isl) {
+    let best = isl.spawns[0], bs = -1;
+    for (const sp of isl.spawns) {
+      const near = Math.min(Infinity, ...state.ships.map(s => dist(s, sp)));
+      const score = near + random() * 50;
+      if (score > bs) { bs = score; best = sp; }
+    }
+    return best;
   }
 
   /**
-   * Ausfahrt beginnen: gespeicherten Zustand ins Schiff des Spielers übernehmen.
-   * Segelt auf der anderen Seite die KI, beginnt ein frisches Gefecht. Sonst
-   * wird das eigene Schiff an Ort und Stelle angepasst (nie besser als vorher).
-   * Rückgabe: true, wenn der Spieler ein Schiff hat.
+   * Auslaufen: Schiff vor dem Hafen portId erscheinen lassen.
+   * voyage: { loadout, cargo: { ware: Menge }, cargoCap, shipName, ... } (wird bei onVoyageEnd zurückgegeben)
+   * Rückgabe: Schiffs-ID oder null.
    */
-  function equip(playerId, loadout, sortie = true) {
-    const slot = slots.find(s => s.player === playerId);
-    if (!slot) return false;
-    const other = slots.find(s => s !== slot);
-    if (!other.player || state.result) { slot.sortie = null; newRound(); }
-    slot.loadout = loadout; slot.sortie = sortie;
-    Sim.applyLoadout(Sim.getShip(state, slot.id), loadout);
-    return true;
+  function launch(playerId, portId, voyage = {}) {
+    const c = captains.get(playerId), isl = islandById(portId);
+    if (!c || c.shipId || !isl) return null;
+    const sp = freeSpawn(isl);
+    const name = voyage.shipName || 'Fregatte';
+    const s = spawnShip({ id: `p${playerId}-${++serial}`, team: `p${playerId}`, kind: 'player',
+      name: c.label ? `${name} (${c.label})` : name, x: sp.x, y: sp.y, heading: sp.heading,
+      cap: voyage.cargoCap ?? 100, loadout: voyage.loadout ?? null });
+    holds.get(s.id).items = { ...(voyage.cargo ?? {}) };
+    c.shipId = s.id; c.input = emptyInput();
+    c.voyage = { ...voyage, origin: portId, wins: 0, gold: 0 };
+    updateLoad(s);
+    return s.id;
   }
 
-  /** Ausfahrt vorzeitig beenden (Spieler geht). Rückgabe: { sortie, ship } oder null */
-  function endSortie(playerId) {
-    const slot = slots.find(s => s.player === playerId);
-    if (!slot?.sortie) return null;
-    const out = { sortie: slot.sortie, ship: Sim.getShip(state, slot.id) };
-    slot.sortie = slot.loadout = null;
-    return out;
+  /** Fahrt beenden und Schiff aus der Welt nehmen */
+  function finishVoyage(playerId, c, s, port, outcome) {
+    const cargo = outcome === 'niederlage' ? {} : { ...(holds.get(s.id)?.items ?? {}) };
+    const voyage = c.voyage;
+    c.shipId = null; c.voyage = null; c.input = emptyInput();
+    if (outcome !== 'niederlage') removeShip(s.id);
+    onVoyageEnd?.({ playerId, voyage, ship: s, port, outcome, cargo });
   }
 
-  /** Spieler weg: die KI übernimmt sein Schiff, ein Zuschauer rückt nach */
+  /**
+   * Spieler geht oder meldet sich ab. Mitten im Kampf bleibt sein Schiff
+   * noch eine Weile in der Welt, sonst wäre Ausloggen eine Fluchtmöglichkeit.
+   */
   function leave(playerId) {
-    labels.delete(playerId);
-    const i = spectators.indexOf(playerId);
-    if (i >= 0) { spectators.splice(i, 1); return; }
-    const slot = slots.find(s => s.player === playerId);
-    if (!slot) return;
-    slot.sortie = slot.loadout = null;
-    slot.player = spectators.shift() ?? null;
-    slot.input = emptyInput();
-    refreshNames();
+    const c = captains.get(playerId);
+    if (!c) return;
+    const s = c.shipId && Sim.getShip(state, c.shipId);
+    if (s?.alive) {
+      const fighting = state.time - s.lastHitAt < W.combatMemory || state.time - s.lastFiredAt < W.combatMemory;
+      if (fighting) {
+        s.abandon = { at: state.time, playerId, voyage: c.voyage };
+        s.name = s.name.replace(/ \(.*\)$/, '') + ' (verlassen)';
+      } else finishVoyage(playerId, c, s, c.voyage.origin, 'flucht');
+    }
+    captains.delete(playerId);
   }
 
   /** Eingabe merken: Ruder und Visier gelten bis zur nächsten, Einmal-Aktionen bis zum nächsten Takt */
   function input(playerId, raw) {
-    const slot = slots.find(s => s.player === playerId);
+    const c = captains.get(playerId);
     const cmd = sanitizeCommand(raw);
-    if (!slot || !cmd) return;
-    const inp = slot.input;
+    if (!c?.shipId || !cmd) return;
+    const inp = c.input;
     inp.rudder = cmd.rudder;
     if (cmd.aim) inp.aim = cmd.aim;
     for (const k of ['sailSet', 'fire', 'ammo', 'repair']) if (cmd[k] != null) inp[k] = cmd[k];
   }
 
-  /** Ein Simulationstakt */
-  function tick() {
-    if (state.result && state.time - state.resultTime > ROUND_RESTART) newRound();
-    const commands = {};
-    for (const slot of slots) {
-      if (slot.player) {
-        const inp = slot.input;
-        commands[slot.id] = { ...inp };
-        inp.sailSet = inp.fire = inp.ammo = inp.repair = null;
-      } else {
-        const other = slots.find(s => s !== slot);
-        commands[slot.id] = Sim.think(state, slot.id, other.id, TICK);
+  // ------------------------------------------------------------ Takt
+
+  function updateLoad(s) {
+    const h = holds.get(s.id);
+    s.cargoLoad = h && h.cap ? Math.min(1, total(h.items) / h.cap) : 0;
+  }
+
+  /** Kisten einsammeln: wer drüber segelt, nimmt, was in den Laderaum passt */
+  function collectCrates() {
+    const keep = [];
+    for (const c of state.crates) {
+      if (c.until < state.time) continue;
+      for (const s of state.ships) {
+        if (!s.alive || dist(s, c) > W.crateRadius) continue;
+        const h = holds.get(s.id);
+        if (!h) continue;
+        let room = h.cap - total(h.items);
+        const got = {};
+        for (const [item, n] of Object.entries(c.items)) {
+          const k = Math.min(n, room);
+          if (k <= 0) continue;
+          h.items[item] = (h.items[item] || 0) + k; c.items[item] -= k; room -= k; got[item] = k;
+          if (!c.items[item]) delete c.items[item];
+        }
+        if (total(got)) { events.push({ type: 'loot', ship: s.id, x: c.x, y: c.y, items: got }); updateLoad(s); }
+        if (!total(c.items)) break;
+      }
+      if (total(c.items)) keep.push(c);
+    }
+    state.crates = keep;
+  }
+
+  /** Besiegte Schiffe: Beute, Sieg für den Schützen, Kopfgeld, Rückmeldung */
+  function handleDefeats(list) {
+    for (const e of list) {
+      if (e.type !== 'struck' && e.type !== 'sunk') continue;
+      const s = Sim.getShip(state, e.ship);
+      if (!s || s.defeatedAt != null) continue;
+      s.defeatedAt = state.time;
+      // Ladung: ein Teil schwimmt als Kiste, der Rest ist verloren
+      const h = holds.get(s.id);
+      if (h) {
+        const share = W.lootShare[e.type];
+        const drop = {};
+        for (const [item, n] of Object.entries(h.items)) drop[item] = Math.floor(n * share);
+        addCrate(s.x, s.y, drop);
+        h.items = {};
+        updateLoad(s);
+      }
+      // Sieg zählt für den letzten Treffer
+      if (s.lastHitBy && state.time - s.lastHitAt < W.killCredit) {
+        for (const [, c] of captains) {
+          if (c.shipId !== s.lastHitBy || !c.voyage) continue;
+          c.voyage.wins++;
+          const bounty = s.kind === 'pirate' ? W.bounty.pirate : 0;
+          c.voyage.gold += bounty;
+          events.push({ type: 'victory', ship: c.shipId, x: s.x, y: s.y, victim: s.name, bounty });
+        }
+      }
+      if (s.kind === 'trader' || s.kind === 'pirate') npcCtl?.defeated(s.id);
+    }
+  }
+
+  /** Schutzzonen, Einlaufen, verlassene und gesunkene Schiffe */
+  function housekeeping() {
+    for (const s of [...state.ships]) {
+      if (s.alive) {
+        const zone = safeZoneAt(map, s.x, s.y);
+        s.protected = !!zone && s.kind !== 'pirate' && (s.kind === 'trader' || state.time - s.lastFiredAt > W.combatMemory);
+      } else s.protected = false;
+
+      // Verlassene Schiffe (Spieler im Kampf gegangen): nach der Frist zurück in den Hafen
+      if (s.abandon && s.alive && state.time - s.abandon.at > W.logoutGrace) {
+        const voyage = s.abandon.voyage, cargo = { ...(holds.get(s.id)?.items ?? {}) };
+        removeShip(s.id);
+        onVoyageEnd?.({ playerId: s.abandon.playerId, voyage, ship: s, port: voyage.origin, outcome: 'flucht', cargo });
+        continue;
+      }
+      if (s.abandon && !s.alive && !s.abandon.reported && s.defeatedAt != null) {
+        s.abandon.reported = true;
+        onVoyageEnd?.({ playerId: s.abandon.playerId, voyage: s.abandon.voyage, ship: s, port: s.abandon.voyage.origin, outcome: 'niederlage', cargo: {} });
+      }
+      if (!s.alive && s.defeatedAt != null && state.time - s.defeatedAt > W.removeDead) removeShip(s.id);
+    }
+    for (const [playerId, c] of captains) {
+      if (!c.shipId) continue;
+      const s = Sim.getShip(state, c.shipId);
+      if (!s) { c.shipId = null; continue; }
+      if (s.alive) {
+        // In eine Hafeneinfahrt gesegelt: einlaufen
+        for (const isl of map.islands) {
+          if (dist(s, isl.port) < DOCK_RADIUS) { finishVoyage(playerId, c, s, isl.id, 'angelegt'); break; }
+        }
+      } else if (s.defeatedAt != null && state.time - s.defeatedAt > W.defeatReport) {
+        finishVoyage(playerId, c, s, c.voyage.origin, 'niederlage');
       }
     }
-    events.push(...Sim.step(state, commands, TICK));
-    tickCount++;
-    if (state.result && !reported) {
-      reported = true;
-      const result = {
-        winner: state.winner ?? null,
-        ships: slots.map(s => ({
-          id: s.id, team: s.team, player: s.player,
-          opponentHuman: slots.some(o => o !== s && o.player != null),
-          sortie: s.sortie,
-          ship: Sim.getShip(state, s.id),
-        })),
-      };
-      // Die Ausfahrt endet mit dem Gefecht, die nächste Runde beginnt mit einem Übungsschiff
-      for (const s of slots) s.sortie = s.loadout = null;
-      onResult?.(result);
+    for (let i = dangerZones.length - 1; i >= 0; i--) if (dangerZones[i].until < state.time) dangerZones.splice(i, 1);
+  }
+
+  /** Ein Simulationstakt. Rückgabe: true, wenn ein Snapshot fällig ist */
+  function tick() {
+    const extra = [];
+    const commands = npcCtl ? npcCtl.think(TICK, extra) : {};
+    for (const [, c] of captains) {
+      if (!c.shipId) continue;
+      const inp = c.input;
+      commands[c.shipId] = { ...inp };
+      inp.sailSet = inp.fire = inp.ammo = inp.repair = null;
     }
-    return tickCount % SNAPSHOT_EVERY === 0;
+    const stepEvents = Sim.step(state, commands, TICK);
+    const all = extra.concat(stepEvents);
+    handleDefeats(all);
+    events.push(...all);
+    tickCount++;
+    if (tickCount % 10 === 0) collectCrates();
+    if (tickCount % 6 === 0) housekeeping();
+    if (tickCount % 60 === 0) Eco.stepEconomy(eco, economySpeed / 60);
+    if (tickCount % SNAPSHOT_EVERY === 0) { distributeEvents(); return true; }
+    return false;
+  }
+
+  // ------------------------------------------------------------ Interessengebiete
+
+  /** Mittelpunkt der Sicht: eigenes Schiff oder der Hafen, in dem man liegt */
+  function focusOf(c) {
+    const s = c.shipId && Sim.getShip(state, c.shipId);
+    if (s) return { x: s.x, y: s.y };
+    if (c.focus) return c.focus;
+    return islandById('port_royal').port;
+  }
+
+  /** Ereignisse seit dem letzten Snapshot an die Kapitäne verteilen, die sie sehen */
+  function distributeEvents() {
+    if (!events.length) return;
+    const pos = new Map(state.ships.map(s => [s.id, s]));
+    for (const [, c] of captains) {
+      const f = focusOf(c), r = W.near + 400;
+      for (const e of events) {
+        const mine = c.shipId && (e.ship === c.shipId || e.by === c.shipId);
+        const p = e.x != null ? e : pos.get(e.ship);
+        if (mine || (p && Math.abs(p.x - f.x) < r && Math.abs(p.y - f.y) < r && dist(p, f) < r)) c.pending.push(e);
+      }
+      if (c.pending.length > 400) c.pending.splice(0, c.pending.length - 400);
+    }
+    events = [];
+  }
+
+  /** Schiff für den Snapshot: ohne KI-Gedächtnis und interne Felder */
+  const fullShip = s => ({ ...s, ai: null, abandon: undefined });
+  const lightShip = s => ({
+    id: s.id, team: s.team, kind: s.kind, name: s.name, x: Math.round(s.x), y: Math.round(s.y),
+    heading: +s.heading.toFixed(3), speed: +s.speed.toFixed(2), sail: s.sail, alive: s.alive, struck: s.struck,
+    sinkT: s.sinkT, far: true,
+  });
+
+  /** Braucht dieser Kapitän gerade den schnellen Takt (anderes Schiff in der Nähe)? */
+  function busy(playerId) {
+    const c = captains.get(playerId);
+    if (!c) return false;
+    const f = focusOf(c);
+    return state.ships.some(s => s.id !== c.shipId && dist(s, f) < W.near);
   }
 
   /**
-   * Gemeinsamer Teil des Snapshots (für alle gleich, daher nur einmal
-   * serialisiert). Leert den Ereignispuffer.
+   * Snapshot für einen Spieler (Interessengebiet). Leert seine Ereignisse.
+   * { you, focus, hold, state: { time, wind, ..., ships, balls, crates }, events }
    */
-  function snapshot() {
+  function snapshotFor(playerId) {
+    const c = captains.get(playerId);
+    if (!c) return null;
+    const f = focusOf(c);
+    const ships = [];
+    for (const s of state.ships) {
+      const d = dist(s, f);
+      if (s.id === c.shipId || d < W.near) ships.push(fullShip(s));
+      else if (d < W.far) ships.push(lightShip(s));
+    }
+    const near = o => Math.abs(o.x - f.x) < W.near && Math.abs(o.y - f.y) < W.near;
     const snap = {
       tick: tickCount,
-      state,
-      events,
-      slots: slots.map(s => ({ id: s.id, name: s.name, human: !!s.player, sortie: !!s.sortie })),
+      you: c.shipId,
+      focus: { x: Math.round(f.x), y: Math.round(f.y) },
+      hold: c.shipId ? holds.get(c.shipId) : null,
+      state: {
+        version: state.version, time: state.time, rng: state.rng, wind: state.wind,
+        map: state.map, openWorld: true, nextBallId: state.nextBallId,
+        result: null, winner: null, resultTime: 0,
+        ships, balls: state.balls.filter(near),
+        crates: state.crates.filter(o => dist(o, f) < W.far).map(o => ({ id: o.id, x: Math.round(o.x), y: Math.round(o.y), n: total(o.items) })),
+      },
+      events: c.pending,
     };
-    events = [];
+    c.pending = [];
     return snap;
   }
 
-  const sortieOf = playerId => slots.find(s => s.player === playerId)?.sortie ?? null;
-  const shipOf = playerId => slots.find(s => s.player === playerId)?.id ?? null;
+  /** Spieler liegt in diesem Hafen (für den Bildausschnitt hinter dem Hafenfenster) */
+  function setFocusPort(playerId, portId) {
+    const c = captains.get(playerId), isl = islandById(portId);
+    if (c && isl) c.focus = { x: isl.port.x, y: isl.port.y };
+  }
 
-  newRound();
   return {
-    join, leave, input, tick, snapshot, shipOf, setLabel, equip, endSortie, sortieOf,
+    join, leave, input, tick, launch, setLabel, snapshotFor, busy, setFocusPort,
+    holdOf: playerId => { const c = captains.get(playerId); return c?.shipId ? holds.get(c.shipId) : null; },
+    shipOf: playerId => captains.get(playerId)?.shipId ?? null,
+    atSea: playerId => !!captains.get(playerId)?.shipId,
+    /** Fahrt sofort beenden (z. B. Gast meldet sich an): Schiff verschwindet ohne Folgen */
+    dropShip(playerId) {
+      const c = captains.get(playerId);
+      if (c?.shipId) removeShip(c.shipId);
+      if (c) { c.shipId = null; c.voyage = null; }
+    },
+    npcs: npcCtl,
+    holds, dangerZones,
     get state() { return state; },
-    get players() { return humans() + spectators.length; },
+    get economy() { return eco; },
+    get players() { return captains.size; },
   };
 }

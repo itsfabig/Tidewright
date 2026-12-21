@@ -21,9 +21,10 @@ const el = (tag, props = {}, ...kids) => {
 };
 const AMMO = ['rundkugel', 'kettenkugel', 'kartaetsche'];
 const CATEGORY = {
-  munition: 'Munition', bauteil: 'Bauteile', proviant: 'Proviant', rohstoff: 'Rohstoffe', handelsware: 'Handelswaren',
+  nahrung: 'Nahrung', rohstoff: 'Rohstoffe', bauteil: 'Bauteile', handelsware: 'Handelswaren', munition: 'Munition', proviant: 'Proviant',
 };
-const TABS = [['market', 'Markt'], ['yard', 'Werft'], ['equip', 'Ausrüstung']];
+const CARGO = new Set(['nahrung', 'rohstoff', 'bauteil', 'handelsware']);
+const TABS = [['market', 'Markt'], ['board', 'Preise'], ['yard', 'Werft'], ['equip', 'Ausrüstung']];
 
 /**
  * root: leeres Element im Spielfeld, wird zum Hafen-Fenster.
@@ -45,6 +46,8 @@ export function createPort(root, { send, onSail, onClose }) {
   const market = item => data?.market.find(m => m.item === item);
   const gold = () => data?.profile.gold ?? 0;
   const ammoAboard = () => AMMO.reduce((a, t) => a + count(t, 'ship'), 0);
+  const cargoAboard = () => (data?.profile.items ?? []).filter(i => i.ship && CARGO.has(i.category)).reduce((a, i) => a + i.quantity, 0);
+  const cargoCap = () => ship()?.cargoCapacity ?? 100;
 
   /** Aktion an den Server schicken, bis zur Antwort sind alle Knöpfe gesperrt */
   function act(msg) {
@@ -69,34 +72,65 @@ export function createPort(root, { send, onSail, onClose }) {
   function marketView() {
     const groups = {};
     for (const m of data.market) (groups[m.category] ||= []).push(m);
+    const room = cargoCap() - cargoAboard();
     const qtyPick = el('div', { className: 'port-qty', role: 'group', ariaLabel: 'Menge' },
       el('span', {}, 'Menge'),
       [1, 10, 50, 100].map(n => el('button', {
         type: 'button', className: qty === n ? 'on' : '', ariaPressed: String(qty === n),
         onclick: () => { qty = n; render(); },
       }, String(n))));
-    const rows = Object.entries(groups).map(([cat, items]) => el('section', { className: 'port-group' },
-      el('h3', {}, CATEGORY[cat] || cat),
-      items.map(m => {
-        const store = count(m.item, 'port');
+    const rows = Object.keys(CATEGORY).filter(c => groups[c]).map(cat => el('section', { className: 'port-group' },
+      el('h3', {}, CATEGORY[cat]),
+      groups[cat].map(m => {
+        const cargo = CARGO.has(m.category);
+        const hold = cargo ? count(m.item, 'ship') : 0, store = count(m.item, 'port');
         const buy = m.stock >= qty ? buyTotal(m, qty) : null;
         const sell = sellTotal(m, qty);
-        const unit = buyTotal(m, 1);
-        const trend = m.stock < m.target * 0.8 ? 'knapp' : m.stock > m.target * 1.25 ? 'reichlich' : '';
+        const unit = m.stock > 0 ? buyTotal(m, 1) : null;
+        const trend = m.stock < m.target * 0.5 ? 'knapp' : m.stock > m.target * 1.5 ? 'reichlich' : '';
+        const from = hold >= qty ? 'hold' : store >= qty ? 'store' : null;
+        const noRoom = cargo && room < qty;
         return el('div', { className: 'port-row' },
           el('div', { className: 'port-name' },
-            el('b', {}, m.name),
-            el('small', {}, `${fmt(unit)} G · Händler ${fmt(m.stock)}`, trend ? el('em', { className: trend }, ` · ${trend}`) : null),
-            el('small', {}, `Dein Lager: ${fmt(store)}`)),
+            el('b', {}, m.name, m.produced ? el('em', { className: 'made', title: 'Wird auf dieser Insel hergestellt' }, ' · von hier') : null),
+            el('small', {}, `${unit == null ? 'ausverkauft' : fmt(unit) + ' G'} · Lager der Insel ${fmt(m.stock)}`, trend ? el('em', { className: trend }, ` · ${trend}`) : null),
+            el('small', {}, cargo ? `An Bord ${fmt(hold)}${store ? ` · dein Hafenlager ${fmt(store)}` : ''}` : `Dein Hafenlager ${fmt(store)} (an Bord laden unter Ausrüstung)`)),
           el('div', { className: 'port-btns' },
-            btn(buy == null ? 'ausverkauft' : `Kaufen ${fmt(buy)} G`, () => act({ action: 'trade', item: m.item, qty }),
-              { disabled: buy == null || buy > gold(), cls: 'buy' }),
-            btn(`Verkaufen ${fmt(sell)} G`, () => act({ action: 'trade', item: m.item, qty: -qty }),
-              { disabled: store < qty, cls: 'sell' })));
+            btn(buy == null ? 'zu wenig da' : noRoom ? 'Laderaum voll' : `Kaufen ${fmt(buy)} G`,
+              () => act({ action: 'trade', item: m.item, qty, place: cargo ? 'hold' : 'store' }),
+              { disabled: buy == null || buy > gold() || noRoom, cls: 'buy' }),
+            btn(`Verkaufen ${fmt(sell)} G`, () => act({ action: 'trade', item: m.item, qty: -qty, place: from }),
+              { disabled: !from, cls: 'sell' })));
       })));
+    const p = data.port;
     return [
-      el('p', { className: 'port-hint port-intro' }, 'Gekaufte Ware liegt in deinem Hafenlager. Ist eine Ware knapp, steigt ihr Preis. Die Händler füllen ihre Bestände mit der Zeit wieder auf.'),
+      el('p', { className: 'port-hint port-intro' },
+        `${p.character ?? ''}. ${fmt(p.pop ?? 0)} Einwohner, Nahrung ${p.food ?? 100} %, Luxus ${p.luxury ?? 100} %. `,
+        'Jede Ware liegt hier wirklich im Lager. Wenig Bestand heißt hoher Preis, und Nachschub kommt nur per Schiff.'),
+      el('p', { className: 'port-hint' }, `Laderaum: ${cargoAboard()} von ${cargoCap()} belegt. Volle Laderäume machen das Schiff etwas langsamer.`),
       qtyPick, rows,
+    ];
+  }
+
+  // ---------------------------------------------------------------- Preistafel
+  function boardView() {
+    const ports = Object.entries(data.board ?? {});
+    const items = data.market.filter(m => CARGO.has(m.category));
+    const here = data.port?.id;
+    return [
+      el('p', { className: 'port-hint port-intro' }, 'Kaufpreise in allen Häfen (Stand jetzt). Grün ist der günstigste Hafen zum Einkaufen, gelb der beste zum Verkaufen. Bis du ankommst, können sich die Preise ändern.'),
+      el('div', { className: 'port-board' },
+        el('table', {},
+          el('thead', {}, el('tr', {}, el('th', {}, 'Ware'), ports.map(([id, b]) => el('th', { className: id === here ? 'here' : '' }, b.name)))),
+          el('tbody', {}, items.map(m => {
+            const prices = ports.map(([, b]) => b.prices[m.item]);
+            const buys = prices.map(p => p?.buy ?? Infinity), sells = prices.map(p => p?.sell ?? 0);
+            const lo = Math.min(...buys), hi = Math.max(...sells);
+            return el('tr', {}, el('th', {}, m.name), prices.map((p, i) => el('td', {
+              className: (buys[i] === lo ? 'cheap ' : '') + (sells[i] === hi ? 'dear ' : '') + (ports[i][0] === here ? 'here' : ''),
+              title: p ? `Kaufen ${fmt(p.buy ?? 0)} G, verkaufen ${fmt(p.sell)} G, Lager ${fmt(p.stock)}` : '',
+            }, p?.buy == null ? '–' : fmt(Math.round(p.buy)))));
+          })))),
     ];
   }
 
@@ -195,14 +229,14 @@ export function createPort(root, { send, onSail, onClose }) {
     const why = seaworthiness(s, count('proviant', 'ship'));
     const poor = gold() < PORT_RULES.aidGoldLimit && why.length > 0;
     const body = el('div', { className: 'port-body' },
-      tab === 'market' ? marketView() : tab === 'yard' ? yardView() : equipView());
+      tab === 'market' ? marketView() : tab === 'board' ? boardView() : tab === 'yard' ? yardView() : equipView());
     root.append(el('div', { className: 'port-box' },
       el('div', { className: 'port-head' },
         el('h2', {}, data.port?.name ?? 'Hafen'),
         el('span', { className: 'port-gold' }, `${fmt(gold())} Gold`),
         el('button', { type: 'button', className: 'port-x', ariaLabel: 'Hafen schließen', onclick: close }, '×')),
       el('div', { className: 'port-ship' },
-        `${s.typeName} ${s.name} · Rumpf ${s.hull} % · Takelage ${s.rig} % · ${s.crew} Mann`),
+        `${s.typeName} ${s.name} · Rumpf ${s.hull} % · Takelage ${s.rig} % · ${s.crew} Mann · Laderaum ${cargoAboard()}/${cargoCap()}`),
       el('div', { className: 'port-tabs', role: 'tablist' },
         TABS.map(([id, label]) => el('button', {
           type: 'button', role: 'tab', ariaSelected: String(tab === id), className: tab === id ? 'on' : '',
@@ -227,9 +261,10 @@ export function createPort(root, { send, onSail, onClose }) {
     send({ type: 'port', action: 'view' });
   }
 
-  function close() {
+  /** Hafenfenster schließen. silent: ohne Rückmeldung (z. B. beim Auslaufen) */
+  function close(silent = false) {
     root.hidden = true;
-    onClose?.();
+    if (silent !== true) onClose?.();
   }
 
   return {
@@ -240,7 +275,7 @@ export function createPort(root, { send, onSail, onClose }) {
       busy = false;
       if (msg.error) { message = msg.error; bad = true; }
       else {
-        data = { profile: msg.profile, port: msg.port, market: msg.market };
+        data = { profile: msg.profile, port: msg.port, market: msg.market, board: msg.board };
         message = msg.message || ''; bad = false;
       }
       render();

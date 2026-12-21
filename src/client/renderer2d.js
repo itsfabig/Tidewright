@@ -12,6 +12,7 @@
 // =====================================================================
 
 import * as Sim from '../sim/index.js';
+import { SAFE_RADIUS, DOCK_RADIUS } from '../world/map.js';
 
 const C = Sim.CONFIG;
 
@@ -60,10 +61,11 @@ export function createRenderer2D(canvas, { banner, vignette }) {
     const wt = windVec(state);
     for (const e of events) {
       if (e.type === 'broadside') {
-        salvos[e.ship + ':' + e.salvo] = { ship: e.ship, hits: 0, rig: 0, t: state.time };
+        salvos[e.ship + ':' + e.salvo] = { ship: e.ship, hits: 0, rig: 0, onMe: 0, t: state.time };
         if (e.ship === 'player') shake(0.25);
       } else if (e.type === 'hit') {
         const sv = salvos[e.by + ':' + e.salvo];
+        if (sv && e.ship === 'player') sv.onMe++;
         if (sv) sv.hits++;
         fx.push({ k: 'text', x: e.x, y: e.y - 6, vx: rnd(-6, 6), vy: -26, age: 0, life: 1.2,
           text: '-' + Math.round(e.dmg), color: e.ship === 'player' ? '#ff6b5f' : '#fff3c4' });
@@ -165,8 +167,35 @@ export function createRenderer2D(canvas, { banner, vignette }) {
     }
   }
 
+  let map = null;
+  /** Seekarte der offenen Welt setzen (Inseln, Häfen, Kartenrand) */
+  const setMap = m => { map = m; };
+
+  /** Inseln als Kreise: Flachwasser, Strand, Land, dazu Schutzzone und Einfahrt */
+  function drawIslands(state) {
+    if (!map) return;
+    for (const [fill, k] of [['rgba(79,179,176,.35)', 1.32], ['#d9c48f', 1.04]]) {
+      ctx.fillStyle = fill;
+      for (const isl of map.islands) for (const b of isl.blobs) { ctx.beginPath(); ctx.arc(b.x, b.y, b.r * k, 0, Math.PI * 2); ctx.fill(); }
+    }
+    for (const isl of map.islands) {
+      ctx.fillStyle = isl.color;
+      for (const b of isl.blobs) { ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 0.94, 0, Math.PI * 2); ctx.fill(); }
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 4; ctx.setLineDash([24, 18]);
+      ctx.beginPath(); ctx.arc(isl.port.x, isl.port.y, SAFE_RADIUS, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(240,199,94,.6)'; ctx.setLineDash([]);
+      ctx.beginPath(); ctx.arc(isl.port.x, isl.port.y, DOCK_RADIUS, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#fff3c4'; ctx.font = '700 46px Cinzel, Georgia, serif'; ctx.textAlign = 'center';
+      ctx.fillText(isl.name, isl.x, isl.y);
+      ctx.restore();
+    }
+    ctx.fillStyle = '#8a5a2b';
+    for (const c of state.crates ?? []) ctx.fillRect(c.x - 4, c.y - 4, 8, 8);
+  }
+
   function drawEdge() {
-    const { w, h, margin: m } = C.world;
+    const { w, h, margin: m } = map ?? C.world;
     ctx.save();
     ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.setLineDash([18, 14]); ctx.lineWidth = 3;
     ctx.strokeRect(m, m, w - 2 * m, h - 2 * m);
@@ -247,8 +276,9 @@ export function createRenderer2D(canvas, { banner, vignette }) {
   }
 
   function drawShip(state, s) {
+    if (s.ghost) return;                       // Kamera-Platzhalter im Hafen
     const L = C.ship.length, B = C.ship.beam;
-    const enemy = s.team === 'enemy';
+    const enemy = s.team !== 'player';
     const fade = s.alive || s.struck ? 1 : Math.max(0, 1 - s.sinkT / 6);
     if (fade <= 0) return;
     ctx.save();
@@ -408,7 +438,7 @@ export function createRenderer2D(canvas, { banner, vignette }) {
       delete salvos[key];
       if (sv.ship === 'player' && sv.hits >= 5) showBanner('Volltreffer!', `${sv.hits} Kugeln durchgeschlagen`);
       else if (sv.ship === 'player' && sv.rig >= 5) showBanner('Takelage zerfetzt!', `${sv.rig} Treffer in den Segeln`);
-      else if (sv.ship === 'enemy' && sv.hits >= 5) showBanner('Schwer getroffen!', `${sv.hits} Treffer in deinem Rumpf`, true);
+      else if (sv.ship !== 'player' && sv.onMe >= 5) showBanner('Schwer getroffen!', `${sv.hits} Treffer in deinem Rumpf`, true);
     }
   }
 
@@ -436,7 +466,7 @@ export function createRenderer2D(canvas, { banner, vignette }) {
     checkSalvos(state);
     trauma = Math.max(0, trauma - frameDt * 1.4);
     updateWakes(state);
-    const player = Sim.getShip(state, 'player'), enemy = Sim.getShip(state, 'enemy');
+    const player = Sim.getShip(state, 'player'), enemy = Sim.getShip(state, state.enemyId ?? 'enemy');
     const zoom = Sim.clamp(Math.min(W, H) / 620, 0.55, 1.6) * userZoom;
     const look = player.alive ? 3 : 0;                                // Kamera schaut etwas voraus
     const cam = { x: player.x + Math.sin(player.heading) * player.speed * look, y: player.y - Math.cos(player.heading) * player.speed * look };
@@ -451,9 +481,9 @@ export function createRenderer2D(canvas, { banner, vignette }) {
     ctx.translate(W / 2 + shx, H / 2 + shy); ctx.scale(zoom, zoom); ctx.translate(-cam.x, -cam.y);
     drawWater(state, view);
     drawEdge();
+    drawIslands(state);
     drawWakes(state);
-    drawArcs(state, player, enemy);
-    drawAim(state, player);
+    if (!player.ghost) { drawArcs(state, player, enemy); drawAim(state, player); }
     for (const s of state.ships) if (!s.alive) drawShip(state, s);
     for (const s of state.ships) if (s.alive) drawShip(state, s);
     drawBalls(state);
@@ -462,5 +492,5 @@ export function createRenderer2D(canvas, { banner, vignette }) {
     drawPointer(enemy, cam, zoom);
   }
 
-  return { resize, onEvents, render, screenToWorld, camera: camera2d };
+  return { resize, onEvents, render, screenToWorld, setMap, camera: camera2d };
 }

@@ -2,7 +2,7 @@
 
 Ein Browserspiel, das taktische Top-Down-Segelgefechte mit Handel und Gilden-Wirtschaft verbindet. Das vollständige Konzept steht in [docs/konzept.md](docs/konzept.md).
 
-**Aktueller Stand: Phase 1.** Ein spielbarer Prototyp in schräger 3D-Draufsicht (Three.js): Deine Fregatte gegen ein KI-Schiff, mit Wind, Segeln, trägem Ruder, Breitseiten, Munitionsarten, Reparaturen und Schadensmodell.
+**Aktueller Stand: Phase 3/4.** Im Einzelspieler segelt deine Fregatte gegen ein KI-Schiff (Wind, Segel, träges Ruder, Breitseiten, Munitionsarten, Schadensmodell). Im Mehrspieler gibt es eine **offene Welt** mit fünf Inseln, einer Inselwirtschaft mit echten Lagern, NPC-Händlern und Piraten. Darstellung in schräger 3D-Draufsicht (Three.js).
 
 ## Spiel starten
 
@@ -33,9 +33,9 @@ Danach ebenfalls http://localhost:8080 öffnen.
 
 Mit der Erweiterung *Live Server* auf `index.html` rechtsklicken und *Open with Live Server* wählen.
 
-## Mehrspieler starten
+## Mehrspieler starten: offene Welt
 
-Zwei Browser segeln gegeneinander. Die Simulation läuft auf einem kleinen Node.js-Server, die Browser schicken nur ihre Eingaben und zeigen an, was der Server meldet.
+Alle Spieler segeln in derselben Welt: fünf Inseln mit Häfen, Handel und Kämpfen auf offener See. Die Simulation läuft auf einem kleinen Node.js-Server, die Browser schicken nur ihre Eingaben und zeigen an, was der Server meldet.
 
 1. Einmalig die Abhängigkeiten installieren (`ws` für WebSockets, `@supabase/supabase-js` für den optionalen Login):
    ```
@@ -45,9 +45,36 @@ Zwei Browser segeln gegeneinander. Die Simulation läuft auf einem kleinen Node.
    ```
    npm run server
    ```
-3. **http://localhost:8080/online.html** in zwei Browserfenstern öffnen (zum Beispiel einmal normal und einmal im privaten Fenster) und jeweils auf *Lossegeln* klicken.
+3. **http://localhost:8080/online.html** öffnen und auf *Zum Hafen* klicken. Du liegst in Port Royal: Waren kaufen, dann *Auslaufen*.
 
-Ist nur ein Spieler da, segelt die KI das zweite Schiff. Sobald der zweite Spieler beitritt, beginnt ein frisches Gefecht. Weitere Fenster schauen zu und rücken nach, wenn jemand geht. Nach jedem Gefecht startet nach ein paar Sekunden automatisch die nächste Runde. Pause und Neustart gibt es online nicht.
+So spielt es sich:
+
+- **Anlegen:** In die Hafeneinfahrt einer Insel segeln (der kleine Ring vor dem Hafen). Das Hafenfenster öffnet sich von selbst.
+- **Schutzzone:** Im großen Ring um jeden Hafen kann niemand schießen. Draußen wird gekämpft, wo man sich trifft.
+- **Handel:** Jede Insel stellt etwas her und braucht anderes. Die Preise ergeben sich aus den echten Lagern, und Ware kommt nur an, wenn ein Schiff sie bringt. Die Preistafel im Hafen zeigt alle Häfen.
+- **NPCs:** Händler fahren Waren zwischen den Inseln, fliehen vor Gefahr und streichen notfalls die Flagge. Piraten kreuzen in der Kartenmitte. Besiegte Schiffe hinterlassen eine Kiste mit Beute.
+- **Minikarte** oben rechts, die Statuszeile zeigt den nächsten Hafen.
+
+Ohne Konto spielst du als Gast: alles funktioniert, nur wird nichts gespeichert.
+
+**Zeitraffer zum Testen der Wirtschaft:** `ZEITRAFFER=5 npm run server` lässt die Inseln fünfmal so schnell produzieren und verbrauchen (PowerShell: `$env:ZEITRAFFER="5"; npm run server`).
+
+### KI-Kapitäne über das Netzwerk
+
+Um die Welt mit mehr Leben zu testen, verbinden sich KI-Kapitäne wie echte Spieler mit dem Server (gleiche Nachrichten, gleiche Regeln). Bei laufendem Server in einem **zweiten** Terminal:
+
+```
+npm run bots -- 5
+```
+
+Das startet 5 KI-Kapitäne. Händler kaufen nach der Preistafel ein und segeln zum besten Hafen, Kaperfahrer jagen Piraten und (wenn sie keine finden) Händler. Optionen:
+
+```
+npm run bots -- 6 --kaper 2                         6 Bots, davon 2 Kaperfahrer
+npm run bots -- 3 --server ws://192.168.178.20:8080/ws   gegen einen anderen Rechner
+```
+
+Jeder Bot schreibt ins Terminal, was er tut (kaufen, auslaufen, fliehen, anlegen, Gold). Beenden mit `Strg+C`.
 
 **Mit jemandem im selben WLAN spielen:**
 
@@ -63,7 +90,7 @@ Anderer Port: `PORT=3000 npm run server`.
 
 Mit einer kostenlosen Supabase-Datenbank können sich Spieler im Mehrspieler registrieren und anmelden. Kapitän, Schiff, Inventar, Gold und Siege bleiben dann gespeichert. Die Schritt-für-Schritt-Anleitung steht in **[docs/supabase.md](docs/supabase.md)**.
 
-Mit Konto gibt es außerdem den **Hafen Port Royal**: Waren kaufen und verkaufen (Preise nach Angebot und Nachfrage), das Schiff in der Werft reparieren, Munition, Proviant und Mannschaft auffüllen. Schäden, Mannschaftsverluste und verschossene Munition aus dem Gefecht bleiben am gespeicherten Schiff. Gäste segeln wie bisher ohne Hafen.
+Mit Konto bleiben Hafen, Ladung, Schäden, Mannschaftsverluste und verschossene Munition am gespeicherten Schiff, und die Inselwirtschaft wird in der Datenbank gesichert. Gäste spielen dasselbe, nur ohne Speichern.
 
 Kurz: Supabase-Projekt anlegen, `supabase/migrations/*.sql` der Reihe nach im SQL Editor ausführen, `.env.example` nach `.env` kopieren und die Schlüssel eintragen, `npm install`, `npm run server`. Ohne `.env` läuft der Server im Gastmodus wie bisher. Die `.env` kommt nie ins Repository.
 
@@ -117,12 +144,18 @@ src/
     sim.js              createState() und step(): ein Simulationstakt
     ai.js               KI-Gegner, liefert Kommandos wie ein Spieler
   port/
-    rules.js            Hafen-Regeln (Preise, Reparatur, Seetüchtigkeit), gleiche Zahlen wie in der Datenbank
+    rules.js            Hafen-Regeln (Preisformel, Reparatur, Seetüchtigkeit), gleiche Zahlen wie in der Datenbank
+  world/                Offene Welt, ohne DOM (Server, Browser und Bots nutzen sie)
+    map.js              Karte: fünf Inseln, Häfen, Ausfahrten, Schutzzonen, Land
+    economy.js          Inselwirtschaft: Waren, Lager, Produktion, Verbrauch, Bevölkerung, Preise
+    nav.js              Navigation: Kurs um Land und gegen den Wind (Kreuzen), Flucht
   client/               Alles, was nur im Browser läuft
     main.js             Spielschleife Einzelspieler: Eingabe, Simulation, Darstellung
     online.js           Spielschleife Mehrspieler: Eingabe an Server, Snapshots anzeigen
     account.js          Anmelden/Registrieren über Supabase, Profil und Inventar im Startfenster
-    port.js             Hafen-Fenster: Markt, Werft, Ausrüstung, Auslaufen (nur mit Konto)
+    port.js             Hafen-Fenster: Markt, Preistafel, Werft, Ausrüstung, Auslaufen
+    minimap.js          Minikarte mit Inseln, Schiffen und Schutzzonen
+    islands3d.js        3D-Inseln mit Bäumen, Häusern, Steg, Leuchtturm und Ringen
     net.js              WebSocket-Verbindung und Umrechnung in die eigene Sicht
     input.js            Tastatur und Maus -> Kommandos
     touch.js            Touch-Bedienelemente und Gesten (nur auf Touch-Geräten)
@@ -133,8 +166,9 @@ src/
     sound.js            Synthetische Geräusche per Web Audio
     style.css           Layout und HUD-Styles
 server/
-  index.mjs             Mehrspieler-Server: HTTP + WebSocket, fester Takt, Snapshots
-  world.mjs             Autoritative Welt: Plätze, Eingaben prüfen, KI, Runden
+  index.mjs             Mehrspieler-Server: HTTP + WebSocket, Hafen-Aktionen, Snapshots, Speichern
+  world.mjs             Offene Welt: Schiffe kommen und gehen, Anlegen, Schutzzonen, Beute, Interessengebiete
+  npc.mjs               NPC-Händler (Routen nach Gewinn, Flucht, Flagge streichen) und Piraten
   accounts.mjs          Anmeldung prüfen, Spielerdaten in Supabase lesen und schreiben
   env.mjs               Liest die .env (Supabase-Schlüssel)
 supabase/migrations/    Datenbank-Schema als SQL, der Reihe nach einspielen
@@ -142,10 +176,12 @@ docs/supabase.md        Anleitung: Supabase einrichten
 .env.example            Vorlage für die .env
 docs/konzept.md         Spielkonzept, Architektur, Datenmodell, Phasenplan
 test/sim.test.js        Tests der Spiellogik in Node.js
-test/server.test.js     Tests von Welt und Server (inkl. zwei echter WebSocket-Clients)
-test/accounts.test.js   Tests für Anmeldung und Belohnungen (ohne echtes Supabase)
-test/port.test.js       Tests für Markt, Werft, Ausrüstung und Ausfahrten
+test/server.test.js     Tests der offenen Welt: Anlegen, Schutzzonen, Beute, Interessengebiete, NPCs, WebSocket
+test/economy.test.js    Tests der Inselwirtschaft: Verbrauch, Blockade, Bevölkerung, Grenzen
+test/accounts.test.js   Tests für Anmeldung und Siege (ohne echtes Supabase)
+test/port.test.js       Tests für Markt, Laderaum, Werft, Ausrüstung und Fahrten
 scripts/serve.mjs       Mini-Webserver für npm start (auch vom Server genutzt)
+scripts/bots.mjs        KI-Kapitäne, die sich wie Spieler verbinden (npm run bots)
 ```
 
 ## Architektur: Logik und Darstellung getrennt
@@ -171,17 +207,13 @@ Der Mehrspieler-Server importiert `src/sim/` direkt in Node.js.
 
 ## Mehrspieler: so funktioniert es
 
-- **Der Server entscheidet.** `server/world.mjs` rechnet die Simulation mit 60 Takten pro Sekunde. Browser schicken nur Kommandos (`{ type: 'input', cmd }`), der Server prüft sie streng (`sanitizeCommand`) und wendet sie an. Treffer, Schaden und Sieg kann ein Browser nicht fälschen.
-- **Snapshots.** 20-mal pro Sekunde schickt der Server jedem Browser den kompletten State plus die Ereignisse seit dem letzten Snapshot (`{ type: 'snapshot', you, state, events, slots }`). Grafik- und Soundeffekte entstehen nur aus diesen Ereignissen.
-- **Flüssige Darstellung.** Zwischen zwei Snapshots rechnet der Browser die Bewegung mit derselben Simulation selbst weiter (ohne Schüsse). Der nächste Snapshot ersetzt das Ergebnis. Weil die Schiffe träge sind, fallen die Korrekturen nicht auf.
-- **Eigene Sicht.** Renderer, HUD und Sound zeigen immer das Schiff `player` als eigenes. `toView()` in `net.js` benennt die Schiffe im Snapshot entsprechend um, daher brauchen diese Module keine Mehrspieler-Sonderfälle.
+- **Der Server entscheidet.** `server/world.mjs` rechnet die Simulation mit 60 Takten pro Sekunde. Browser schicken nur Kommandos (`{ type: 'input', cmd }`), der Server prüft sie streng (`sanitizeCommand`) und wendet sie an. Treffer, Schaden, Beute und Preise kann ein Browser nicht fälschen.
+- **Interessengebiete.** Jeder Browser bekommt nur seine Umgebung: Schiffe bis 1600 Einheiten vollständig, bis 4500 nur als Position (für die Minikarte), alles weiter weg gar nicht. Ist niemand in der Nähe, kommen Snapshots 5-mal statt 10-mal pro Sekunde.
+- **Flüssige Darstellung.** Zwischen zwei Snapshots rechnet der Browser die Bewegung mit derselben Simulation selbst weiter (ohne Schüsse). Der nächste Snapshot ersetzt das Ergebnis.
+- **Eigene Sicht.** Renderer, HUD und Sound zeigen immer das Schiff `player` als eigenes. `toWorldView()` in `net.js` benennt die Schiffe im Snapshot entsprechend um.
+- **Wirtschaft.** Lager und Bevölkerung der Inseln liegen im Speicher des Servers (`src/world/economy.js`), werden jede Minute fortgeschrieben und in der Datenbank (`world_state`) gesichert. Kauf und Verkauf rechnet der Server zum Preis aus dem Lager, die Datenbank bucht Gold und Ware in einer Transaktion.
 
-**Bewusst noch nicht gebaut** (kommt mit der offenen Welt aus dem Konzept):
-
-- Interessengebiete: Heute bekommt jeder Browser alles. Der Ansatzpunkt ist `broadcast()` in `server/index.mjs`, dort wird später pro Spieler nach Entfernung gefiltert und entfernte Schiffe seltener geschickt.
-- Mehr als zwei Schiffe, freies Kommen und Gehen statt fester Plätze, Zonen über mehrere Server.
-- Kleinere Snapshots (nur Änderungen statt des ganzen States) und Eingabe-Abgleich für spürbar weniger Verzögerung bei hohem Ping. Im Heimnetz ist das nicht nötig.
-- Speichern der Positionen auf See (kommt mit der offenen Welt). Login und Spielerdaten gibt es schon, siehe [docs/supabase.md](docs/supabase.md).
+**Bewusst noch nicht gebaut:** mehrere Server je Kartenzone, Speichern der Position auf See, Wracks und Versicherung, Gilden und Werkstätten.
 
 ## Tests
 

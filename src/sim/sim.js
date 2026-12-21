@@ -16,9 +16,13 @@ import { DEG, clamp, wrap, wrapPos, rand, jitter } from './util.js';
 import { createShip, updateAggregates, rigFactor, crewFactor, polar, checkDefeat } from './ship.js';
 import { elevationFor, ammoSpeed } from './ballistics.js';
 import { switchAmmo, tryFire, updateSalvo, updateBalls } from './combat.js';
+import { MAPS } from '../world/map.js';
+
+/** Karte der offenen Welt (state.map) oder null im Gefecht */
+const mapOf = state => (state.map ? MAPS[state.map] ?? null : null);
 
 /** Version des State-Formats; erhöhen, wenn sich die Struktur ändert */
-export const STATE_VERSION = 4;
+export const STATE_VERSION = 5;
 
 /** Standardbesetzung im Einzelspieler: Spielerfregatte gegen eine KI-Fregatte */
 const DEFAULT_CREWS = [
@@ -72,9 +76,9 @@ export function step(state, commands, dt) {
     applyCommand(state, ship, commands[ship.id], events);
     updateShip(state, ship, dt, events);
   }
-  updateBalls(state, dt, events);
+  updateBalls(state, dt, events, mapOf(state));
   resolveCollisions(state);
-  checkResult(state, events);
+  if (!state.openWorld) checkResult(state, events);
   return events;
 }
 
@@ -138,7 +142,8 @@ function updateShip(state, s, dt, events) {
 
   // Zielgeschwindigkeit: Wind x Kurs x Segelfläche x Takelage x Wasser im Rumpf
   const waterDrag = 1 - 0.4 * s.water / c.waterMax;
-  const maxV = c.maxSpeed * w.strength * rigFactor(s) * waterDrag;
+  const cargoDrag = 1 - 0.15 * (s.cargoLoad || 0);        // voller Laderaum macht träge
+  const maxV = c.maxSpeed * (s.speedMul || 1) * w.strength * rigFactor(s) * waterDrag * cargoDrag;
   let target = maxV * polar(s.heading - w.from) * s.sail;
   target *= 1 - c.rudderDrag * Math.abs(s.rudder);
   const rate = Math.abs(target) > Math.abs(s.speed) ? c.accel : c.decel;
@@ -159,11 +164,13 @@ function updateShip(state, s, dt, events) {
   // Bewegung, am Kartenrand abbremsen
   s.x += Math.sin(s.heading) * s.speed * dt;
   s.y -= Math.cos(s.heading) * s.speed * dt;
-  const { w: W, h: H, margin: m } = CONFIG.world;
+  const map = mapOf(state);
+  const { w: W, h: H, margin: m } = map ?? CONFIG.world;
   if (s.x < m || s.x > W - m || s.y < m || s.y > H - m) {
     s.x = clamp(s.x, m, W - m); s.y = clamp(s.y, m, H - m);
     s.speed *= 0.9;
   }
+  if (map) groundOnLand(map, s, dt);
 
   // Visier: Elevation je Seite für die gewünschte Weite (ohne Krängung!)
   for (const side of ['port', 'starboard']) {
@@ -201,6 +208,21 @@ function updateShip(state, s, dt, events) {
   checkDefeat(s, events);
 }
 
+/** Inseln: Wer auf die Küste hält, wird zurückgeschoben und verliert Fahrt */
+function groundOnLand(map, s, dt) {
+  const R = CONFIG.ship.length * 0.4;
+  for (const isl of map.islands) {
+    if (Math.abs(s.x - isl.x) > 900 || Math.abs(s.y - isl.y) > 900) continue;
+    for (const b of isl.blobs) {
+      const dx = s.x - b.x, dy = s.y - b.y, d = Math.hypot(dx, dy) || 0.001;
+      const o = b.r + R - d;
+      if (o <= 0) continue;
+      s.x += dx / d * o; s.y += dy / d * o;
+      s.speed *= Math.max(0, 1 - 2 * dt);
+    }
+  }
+}
+
 /** Besiegte Schiffe treiben aus und sinken (sinkT zählt für die Darstellung hoch) */
 function updateWreck(s, dt) {
   s.sinkT += dt;
@@ -220,6 +242,7 @@ function resolveCollisions(state) {
   const live = state.ships.filter(s => s.alive || s.struck);
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
     const a = live[i], b = live[j];
+    if (a.protected || b.protected) continue;          // in der Schutzzone kein Gedränge
     if (Math.hypot(a.x - b.x, a.y - b.y) > c.length + R * 2) continue;
     let best = null;
     for (const p of pts(a)) for (const q of pts(b)) {

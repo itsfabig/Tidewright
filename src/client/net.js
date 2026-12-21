@@ -75,3 +75,58 @@ export function toView(state, myId) {
     return events;
   };
 }
+
+/**
+ * Snapshot der offenen Welt in die eigene Sicht bringen.
+ *  * Ferne Schiffe kommen nur als Position (far: true). Sie werden zu
+ *    vollständigen Schiffen ergänzt (aus dem letzten Stand oder frisch),
+ *    damit Renderer und Vorhersage überall dieselben Felder finden.
+ *  * Das eigene Schiff heißt 'player', sein Team 'player'. Andere Spieler
+ *    bekommen das Team 'enemy', Händler und Piraten behalten ihres.
+ *  * Liegt man im Hafen, steht ein unsichtbares Kamera-Schiff (ghost) vor
+ *    der Einfahrt, damit Renderer und HUD weiter ein 'player' finden.
+ *  * state.enemyId: das nächste andere Schiff (für HUD und Zielpfeil).
+ * cache: Map vom letzten Aufruf (Schiffs-ID -> Schiff), wird aktualisiert.
+ * Rückgabe: Funktion, die Ereignisse desselben Snapshots umbenennt.
+ */
+export function toWorldView(msg, cache, createShip) {
+  const state = msg.state, myId = msg.you;
+  const next = new Map();
+  state.ships = state.ships.map(s => {
+    let full = s;
+    if (s.far) {
+      const old = cache.get(s.id);
+      full = old && old.masts ? old : createShip(s.id, s.team, s.name, s.x, s.y, s.heading);
+      Object.assign(full, s);
+    }
+    next.set(s.id, full);
+    return full;
+  });
+  cache.clear();
+  for (const [k, v] of next) cache.set(k, v);
+
+  const teamOf = s => (s.id === myId ? 'player' : s.kind === 'trader' || s.kind === 'pirate' ? s.team : 'enemy');
+  const ids = { [myId]: 'player' };
+  for (const s of state.ships) { s.team = teamOf(s); if (s.id === myId) s.id = 'player'; }
+  if (!myId) {
+    const ghost = createShip('player', 'player', '', msg.focus.x, msg.focus.y, 0);
+    ghost.ghost = true; ghost.sail = ghost.sailTarget = 0;
+    state.ships.push(ghost);
+  }
+  for (const b of state.balls) if (b.owner === myId) b.owner = 'player';
+  const me = state.ships.find(s => s.id === 'player');
+  let best = null, bd = 1300;
+  if (myId) for (const s of state.ships) {
+    if (s === me || !s.alive || s.far) continue;
+    const d = Math.hypot(s.x - me.x, s.y - me.y);
+    if (d < bd) { bd = d; best = s; }
+  }
+  state.enemyId = best?.id ?? null;
+  return events => {
+    for (const e of events) {
+      if (e.ship != null && ids[e.ship]) e.ship = ids[e.ship];
+      if (e.by != null && ids[e.by]) e.by = ids[e.by];
+    }
+    return events;
+  };
+}

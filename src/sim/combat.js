@@ -8,6 +8,7 @@ import { CONFIG } from './config.js';
 import { rand, between, jitter, wrap, bearing, sideSign } from './util.js';
 import { toLocal, insideHull, sideRaise, updateAggregates, checkDefeat } from './ship.js';
 import { ammoSpeed } from './ballistics.js';
+import { isLand } from '../world/map.js';
 
 /** Welche Seite zeigt zum nächsten lebenden Gegner? (für "Leertaste = auto") */
 export function sideFacingEnemy(state, s) {
@@ -34,6 +35,7 @@ export function switchAmmo(s, ammo, events) {
 export function tryFire(state, s, side, events) {
   if (side === 'auto') side = sideFacingEnemy(state, s);
   if (side !== 'port' && side !== 'starboard') return false;
+  if (s.protected) return false;                          // in der Schutzzone wird nicht geschossen
   if (s.reload[side] > 0 || s.salvo) return false;
   if (!s.guns[side].some(Boolean)) return false;
   if (s.ammoStock && !(s.ammoStock[s.loaded[side]] > 0)) {
@@ -45,6 +47,7 @@ export function tryFire(state, s, side, events) {
     return false;
   }
   s.reload[side] = CONFIG.ship.reload;
+  s.lastFiredAt = state.time;
   s.salvoCount++;
   s.salvo = { side, idx: 0, t: 0, n: s.salvoCount };
   events.push({ type: 'broadside', ship: s.id, side, salvo: s.salvoCount, x: s.x, y: s.y,
@@ -95,7 +98,7 @@ function fireGun(state, s, side, i, events) {
 }
 
 /** Kugeln bewegen (mit Schwerkraft) und Kollisionen mit Rumpf und Takelage prüfen */
-export function updateBalls(state, dt, events) {
+export function updateBalls(state, dt, events, map = null) {
   const g = CONFIG.gravity, c = CONFIG.ship;
   const keep = [];
   for (const b of state.balls) {
@@ -104,7 +107,7 @@ export function updateBalls(state, dt, events) {
     b.age += dt;
     let gone = false;
     for (const s of state.ships) {
-      if (!s.alive || s.id === b.owner) continue;
+      if (!s.alive || s.id === b.owner || s.protected) continue;
       if (Math.abs(b.x - s.x) > c.length || Math.abs(b.y - s.y) > c.length) continue;
       if (b.z <= c.hullTop && b.z >= -c.draft && insideHull(s, b.x, b.y)) {
         hitHull(state, s, b, events); gone = true; break;
@@ -115,6 +118,8 @@ export function updateBalls(state, dt, events) {
       }
     }
     if (gone) continue;
+    // Insel getroffen: Kugel schlägt am Ufer ein
+    if (map && b.z < 6 && isLand(map, b.x, b.y)) { events.push({ type: 'landHit', x: b.x, y: b.y }); continue; }
     if (b.z < 0 && !b.wet) { b.wet = true; events.push({ type: 'splash', x: b.x, y: b.y }); }
     if (b.z < -c.draft || b.age > 8) continue;
     keep.push(b);
@@ -146,6 +151,7 @@ function hitHull(state, s, b, events) {
   const pen = A.pen * (1 - c.penFalloff * Math.min(1, traveled / c.maxRange));
   const effThick = armor.thick / Math.max(0.08, cos);
 
+  s.lastHitBy = b.owner; s.lastHitAt = state.time;
   const base = { ship: s.id, by: b.owner, salvo: b.salvo, x: b.x, y: b.y, z: b.z, zone, ammo: b.ammo };
   if (!rake && (cos <= 0.08 || pen < effThick * (0.9 + 0.2 * rand(state)))) {
     armor.hp = Math.max(0, armor.hp - A.dmg * 0.15);
@@ -201,6 +207,7 @@ function hitRigging(state, s, b, events) {
     if (Math.abs(f - mf) > 6 || Math.abs(r) > c.beam) continue;
     // Segeltuch ist dünn: nicht jede Kugel bleibt "hängen"
     if (rand(state) > 0.75) return false;
+    s.lastHitBy = b.owner; s.lastHitAt = state.time;
     const sailDmg = A.rig * (0.8 + 0.4 * rand(state));
     m.sail = Math.max(0, m.sail - sailDmg);
     const mastDmg = Math.abs(r) < 2.5 ? A.mast * 3 : A.mast * (0.5 + rand(state));
