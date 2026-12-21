@@ -41,6 +41,7 @@ const W = WORLD_RULES;
 
 const FIRE = new Set(['port', 'starboard', 'auto']);
 const REPAIR = new Set(['hull', 'rig']);
+const ABILITY = new Set(Object.keys(Sim.CONFIG.abilities));
 const SAIL = new Set([0, 0.5, 1]);
 
 const num = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : null);
@@ -58,6 +59,7 @@ export function sanitizeCommand(raw) {
   if (SAIL.has(raw.sailSet)) cmd.sailSet = raw.sailSet;
   if (FIRE.has(raw.fire)) cmd.fire = raw.fire;
   if (REPAIR.has(raw.repair)) cmd.repair = raw.repair;
+  if (ABILITY.has(raw.ability)) cmd.ability = raw.ability;
   if (typeof raw.ammo === 'string' && Object.hasOwn(Sim.CONFIG.ammo, raw.ammo)) cmd.ammo = raw.ammo;
   if (raw.aim && typeof raw.aim === 'object') {
     const x = num(raw.aim.x, -w, 2 * w), y = num(raw.aim.y, -h, 2 * h);
@@ -84,7 +86,7 @@ export function conditionForDb(ship) {
   return { hull: c.hull, rig: c.rig, crew: c.crew, ammo };
 }
 
-const emptyInput = () => ({ rudder: 0, aim: null, sailSet: null, fire: null, ammo: null, repair: null });
+const emptyInput = () => ({ rudder: 0, aim: null, sailSet: null, fire: null, ammo: null, repair: null, ability: null });
 
 /**
  * Optionen:
@@ -220,7 +222,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     const inp = c.input;
     inp.rudder = cmd.rudder;
     if (cmd.aim) inp.aim = cmd.aim;
-    for (const k of ['sailSet', 'fire', 'ammo', 'repair']) if (cmd[k] != null) inp[k] = cmd[k];
+    for (const k of ['sailSet', 'fire', 'ammo', 'repair', 'ability']) if (cmd[k] != null) inp[k] = cmd[k];
   }
 
   // ------------------------------------------------------------ Takt
@@ -331,7 +333,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
       if (!c.shipId) continue;
       const inp = c.input;
       commands[c.shipId] = { ...inp };
-      inp.sailSet = inp.fire = inp.ammo = inp.repair = null;
+      inp.sailSet = inp.fire = inp.ammo = inp.repair = inp.ability = null;
     }
     const stepEvents = Sim.step(state, commands, TICK);
     const all = extra.concat(stepEvents);

@@ -43,7 +43,14 @@ const HTML = `
     </div>
   </div>
   <div id="tLeft">
-    <button type="button" class="tFire" data-fire="port"><b>Backbord</b><small></small></button>
+    <div id="tPortRow">
+      <button type="button" class="tFire" data-fire="port"><b>Backbord</b><small></small></button>
+      <div id="tAbility" aria-label="Fähigkeiten">
+        <button type="button" data-ability="sprint" aria-label="Vollzeug, kurzer Sprint">Sprint<small></small></button>
+        <button type="button" data-ability="turn" aria-label="Hartruder, enge Kurve">Wende<small></small></button>
+        <button type="button" data-ability="double" aria-label="Doppelladung für die nächste Breitseite">Doppel<small></small></button>
+      </div>
+    </div>
     <div id="tRudder" aria-label="Ruder"><i></i><b></b><span><em>◀</em><em>Ruder</em><em>▶</em></span></div>
   </div>
   <div id="tRight">
@@ -81,6 +88,7 @@ export function createTouch({ input, renderer, stage, canvas, canPause = false }
     ui = {
       root,
       ammo: [...root.querySelectorAll('[data-ammo]')],
+      ability: [...root.querySelectorAll('[data-ability]')],
       repair: [...root.querySelectorAll('[data-repair]')],
       fire: { port: q('[data-fire="port"]'), starboard: q('[data-fire="starboard"]') },
       rudder: q('#tRudder'), rudderShip: q('#tRudder i'), rudderThumb: q('#tRudder b'),
@@ -115,6 +123,7 @@ export function createTouch({ input, renderer, stage, canvas, canPause = false }
       if (d.sail) input.press.sail(Number(d.sail));
       if (d.ammo) input.press.ammo(d.ammo);
       if (d.repair) input.press.repair(d.repair);
+      if (d.ability) input.press.ability(d.ability);
       if (d.act === 'pause') input.press.handler('pause');
       if (d.act === 'mute') input.press.handler('mute');
       if (d.act === 'camera') renderer.camera?.reset();
@@ -260,6 +269,12 @@ export function createTouch({ input, renderer, stage, canvas, canPause = false }
       b.classList.toggle('busy', r.t > 0);
       b.classList.toggle('on', r.t === 0 && r.cd === 0 && r.charges > 0);
       set(b.lastElementChild, 'textContent', r.t > 0 ? `${Math.ceil(r.t)} s` : r.cd > 0 ? `${Math.ceil(r.cd)} s` : `×${r.charges}`);
+    });
+    ui.ability.forEach(b => {
+      const a = p.abilities[b.dataset.ability];
+      b.classList.toggle('busy', a.t > 0);
+      b.classList.toggle('on', a.t === 0 && a.cd === 0);
+      set(b.lastElementChild, 'textContent', a.t > 0 ? `${Math.ceil(a.t)} s` : a.cd > 0 ? `${Math.ceil(a.cd)} s` : 'bereit');
     });
     set(ui.sailTxt, 'textContent', `${Math.round(p.sailTarget * 100)} %`);
     ui.rudderShip.style.left = (50 + p.rudder * 40) + '%';

@@ -49,8 +49,11 @@ export function tryFire(state, s, side, events) {
   s.reload[side] = CONFIG.ship.reload;
   s.lastFiredAt = state.time;
   s.salvoCount++;
-  s.salvo = { side, idx: 0, t: 0, n: s.salvoCount };
-  events.push({ type: 'broadside', ship: s.id, side, salvo: s.salvoCount, x: s.x, y: s.y,
+  // Doppelladung: gilt für genau diese Breitseite, danach läuft die Abklingzeit
+  const dbl = s.abilities.double, double = dbl.t > 0;
+  if (double) { dbl.t = 0; dbl.cd = CONFIG.abilities.double.cooldown; }
+  s.salvo = { side, idx: 0, t: 0, n: s.salvoCount, double };
+  events.push({ type: 'broadside', ship: s.id, side, salvo: s.salvoCount, double, x: s.x, y: s.y,
     guns: s.guns[side].filter(Boolean).length });
   return true;
 }
@@ -89,7 +92,7 @@ function fireGun(state, s, side, i, events) {
   const hv = v * Math.cos(el);
   const dx = Math.sin(yaw), dy = -Math.cos(yaw);
   state.balls.push({
-    id: state.nextBallId++, owner: s.id, ammo, salvo: s.salvo ? s.salvo.n : 0,
+    id: state.nextBallId++, owner: s.id, ammo, salvo: s.salvo ? s.salvo.n : 0, double: !!s.salvo?.double,
     x: ox, y: oy, z: oz, sx: ox, sy: oy,
     vx: dx * hv + fx * s.speed, vy: dy * hv + fy * s.speed, vz: v * Math.sin(el),
     age: 0, wet: false, rigHit: null,
@@ -148,7 +151,8 @@ function hitHull(state, s, b, events) {
 
   // Durchschlag nimmt mit der Entfernung ab
   const traveled = Math.hypot(b.x - b.sx, b.y - b.sy);
-  const pen = A.pen * (1 - c.penFalloff * Math.min(1, traveled / c.maxRange));
+  const D = b.double ? CONFIG.abilities.double : { dmg: 1, pen: 1 };
+  const pen = A.pen * D.pen * (1 - c.penFalloff * Math.min(1, traveled / c.maxRange));
   const effThick = armor.thick / Math.max(0.08, cos);
 
   s.lastHitBy = b.owner; s.lastHitAt = state.time;
@@ -160,7 +164,7 @@ function hitHull(state, s, b, events) {
   }
 
   // Durchschlagen: Panzer schluckt, Überschuss geht in die Struktur
-  const mult = rake ? (zone === 'stern' ? 2.2 : 1.6) : 1;
+  const mult = (rake ? (zone === 'stern' ? 1.6 : 1.3) : 1) * D.dmg;
   const dmg = A.dmg * mult;
   const absorbed = Math.min(armor.hp, dmg);
   armor.hp -= absorbed;

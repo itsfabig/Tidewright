@@ -50,6 +50,7 @@ export const NPC_RULES = {
   chaseTime: 180,              // Sekunden: so lange jagt ein Pirat, ohne auf 450 heranzukommen
   traderRespawn: 90, pirateRespawn: 120,
   avgSpeed: 9,                 // grobe Reisegeschwindigkeit für die Routenplanung
+  traderSkill: 0.4, pirateSkill: 0.5,   // Geschick im Gefecht (0..1), siehe sim/ai.js
   pirateSpeed: 1.25,           // Piraten sind schneller als Händler und Spieler
 };
 const R = NPC_RULES;
@@ -260,7 +261,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
     const safeWay = Math.abs(Sim.wrap(toRefuge - toThreat)) > 70 * Math.PI / 180 || dist(s, refuge) < d;
     let cmd;
     if (t.fights && d < 230) {
-      cmd = Sim.think(ctx.state, s.id, threat.id, dt) || {};        // in die Enge getrieben: kämpfen
+      cmd = Sim.think(ctx.state, s.id, threat.id, dt, { skill: R.traderSkill }) || {};        // in die Enge getrieben: kämpfen
     } else {
       if ((npc.mem.fleeT = (npc.mem.fleeT || 0) - dt) <= 0) {
         npc.mem.fleeT = 0.25;
@@ -269,7 +270,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
       cmd = { rudder: helm(s, npc.mem.flee), sailSet: 1 };
       // Abwehrfeuer, wenn der Gegner gerade querab liegt
       if (d < 380) {
-        const fight = Sim.think(ctx.state, s.id, threat.id, dt);
+        const fight = Sim.think(ctx.state, s.id, threat.id, dt, { skill: R.traderSkill });
         if (fight?.fire) { cmd.fire = fight.fire; cmd.aimRange = fight.aimRange; }
         if (!t.fights && s.ammo !== 'chain') cmd.ammo = 'chain';
       }
@@ -347,7 +348,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
         const aim = { x: target.x + Math.sin(target.heading) * target.speed * lead, y: target.y - Math.cos(target.heading) * target.speed * lead };
         cmd = sailTo(map, s, aim, ctx.state.wind, npc.mem);
       } else {
-        cmd = Sim.think(ctx.state, s.id, target.id, dt) || { rudder: 0 };
+        cmd = Sim.think(ctx.state, s.id, target.id, dt, { skill: R.pirateSkill }) || { rudder: 0 };
         // Liegt das Ziel gerade querab, sofort die Breitseite (Piraten zögern nicht)
         const rel = Sim.wrap(bearingTo(s, target) - s.heading);
         for (const side of ['port', 'starboard']) {

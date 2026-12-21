@@ -46,6 +46,23 @@ canvas{display:block;width:100%;height:100%;cursor:crosshair}
 .guns{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .reload .bar i{background:var(--sky)}
 .reload.ready .bar i{background:var(--ok)}
+/* Fähigkeiten: Taste, Name, Rest- oder Abklingzeit. Der Balken füllt sich, bis sie bereit ist. */
+.val.good{color:var(--ok)}
+.abilities{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ability{position:relative;display:flex;align-items:center;gap:6px;height:30px;padding:0 8px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.06);overflow:hidden;font-size:13px;white-space:nowrap}
+.ability i{position:absolute;inset:0 auto 0 0;background:rgba(143,211,255,.22)}
+.ability kbd,.ability b,.ability span{position:relative}
+.ability kbd{min-width:22px;padding:0 5px;border-bottom-width:2px;font-size:12px}
+.ability span{margin-left:auto;color:var(--muted);font-size:12px}
+.ability.ready{border-color:var(--ok)}.ability.ready i{background:rgba(126,224,161,.18)}.ability.ready span{color:var(--ok)}
+.ability.active{border-color:#f0c75e}.ability.active i{background:rgba(240,199,94,.4)}.ability.active span{color:var(--ink)}
+/* Ergebnis der eigenen Breitseite (feedback.js) */
+#salvo{position:absolute;left:50%;top:52px;transform:translateX(-50%);text-align:center;pointer-events:none;opacity:0;transition:opacity .35s;text-shadow:0 1px 4px #000,0 0 12px rgba(0,0,0,.6);max-width:calc(100% - 24px)}
+#salvo.show{opacity:1;transition:none}
+#salvo b{display:block;font-size:22px;line-height:1.2;color:#fff3c4}
+#salvo small{display:block;font-size:14px;font-weight:600}
+#salvo.great b{color:#f0c75e;font-size:26px}
+#salvo.miss b{color:var(--muted);font-size:18px}
 .chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px}
 .chips span{padding:1px 7px;border-radius:9px;border:1px solid var(--line);font-size:12px;font-weight:700;color:var(--muted)}
 .chips span.on{background:var(--sail);color:#062a33;border-color:var(--sail)}
@@ -204,6 +221,11 @@ body.touch #touchUI{display:block;position:absolute;inset:0;pointer-events:none;
 .tFire.ready{background:radial-gradient(circle at center,rgba(10,70,48,.94) 58%,transparent 59%),conic-gradient(var(--ok) 1turn,var(--ok) 0) !important;border-color:var(--ok) !important}
 .tFire.ready small{color:var(--ok) !important}
 
+body.touch #salvo{top:50%}
+#tPortRow{display:flex;gap:8px;align-items:center}
+#tAbility{display:flex;gap:4px}
+#tAbility button{width:50px;height:50px;padding:0;font-size:12px;line-height:1.2}
+#tAbility small{display:block}
 #tRudder{position:relative;width:min(230px,42vw);height:62px;border-radius:31px;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(3px)}
 #tRudder::before{content:"";position:absolute;left:50%;top:10px;bottom:10px;width:1px;background:var(--line)}
 #tRudder span{position:absolute;inset:0;display:flex;justify-content:space-between;align-items:center;padding:0 14px;font-size:13px;font-weight:700;color:var(--muted);pointer-events:none}
@@ -238,12 +260,14 @@ body.touch #touchUI{display:block;position:absolute;inset:0;pointer-events:none;
 }
 /* Hochkant: Knöpfe über die Bedienung statt nach oben */
 @media (orientation:portrait){
-  #tTop{top:auto;bottom:calc(var(--pad-b) + 190px);max-width:calc(100% - 20px)}
-  #tInfo{bottom:calc(var(--pad-b) + 300px);max-width:calc(100% - 20px)}
+  #tTop{top:auto;bottom:calc(var(--pad-b) + 215px);max-width:calc(100% - 20px)}
+  #tInfo{bottom:calc(var(--pad-b) + 350px);max-width:calc(100% - 20px)}
   #tHint{display:block;animation:tFade 7s forwards;position:absolute;left:50%;top:calc(50% - 40px);transform:translateX(-50%);font-size:12px;color:var(--muted);background:var(--panel);padding:2px 10px;border-radius:10px;white-space:nowrap}
   #tRudder{width:min(170px,42vw)}
   .tFire{width:80px;height:80px}
   #tRight{gap:6px}
+  body.touch #salvo{top:48%}
+  #tAbility{flex-direction:column}#tAbility button{width:58px;height:40px}
 }
 @keyframes tFade{0%,75%{opacity:1}100%{opacity:0;visibility:hidden}}
 
