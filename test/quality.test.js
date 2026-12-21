@@ -3,12 +3,14 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LEVELS, guessLevel, createFrameGovernor } from '../src/client/quality.js';
+import { LEVELS, guessLevel, lowerLevel, createFrameGovernor } from '../src/client/quality.js';
 
 test('Stufen werden von niedrig nach hoch teurer', () => {
   const [lo, mid, hi] = [LEVELS.niedrig, LEVELS.mittel, LEVELS.hoch];
   assert.ok(lo.maxDpr < mid.maxDpr && mid.maxDpr < hi.maxDpr);
-  assert.ok(lo.waves < mid.waves && mid.waves < hi.waves);
+  assert.ok(lo.waterGrid < mid.waterGrid && mid.waterGrid < hi.waterGrid);
+  assert.ok(lo.trees < mid.trees && mid.trees < hi.trees);
+  assert.ok(lo.terrain > mid.terrain && mid.terrain > hi.terrain, 'Maschen werden feiner');
   assert.equal(lo.shadows, false);
   assert.equal(hi.shadows, true);
 });
@@ -30,4 +32,14 @@ test('Automatik: Ruckeln senkt die Auflösung, langes flüssiges Laufen hebt sie
   for (let i = 0; i < 60 * 40; i++) g.sample(1 / 60);
   assert.equal(g.dpr, 1.5, 'nie über das Maximum');
   assert.equal(g.sample(3), null, 'Tab im Hintergrund zählt nicht');
+});
+
+test('Automatik: reicht die kleinste Auflösung nicht, meldet sie sich erschöpft', () => {
+  const g = createFrameGovernor({ min: 1, max: 1.25, start: 1.25 });
+  for (let i = 0; i < 20 * 5; i++) g.sample(1 / 20);
+  assert.equal(g.exhausted, false, 'erst Auflösung senken und abwarten');
+  for (let i = 0; i < 20 * 8; i++) g.sample(1 / 20);
+  assert.equal(g.exhausted, true);
+  assert.equal(lowerLevel('hoch'), 'mittel');
+  assert.equal(lowerLevel('niedrig'), null);
 });

@@ -4,8 +4,12 @@
 //
 //   niedrig  für ältere Handys: wenig Pixel, einfache Wellen, keine Details
 //   mittel   für aktuelle Handys und Laptops
-//   hoch     für PCs mit Grafikkarte: volle Auflösung, Schatten, alle Details
-//   auto     wählt nach Gerät und passt die Auflösung an die Bildrate an
+//   hoch     für PCs mit Grafikkarte: volle Auflösung, Schatten, Spiegelung, alle Details
+//   auto     wählt nach Gerät und passt die Auflösung an die Bildrate an.
+//            Reicht das nicht, geht es von selbst eine Stufe tiefer.
+//
+// terrain = Maschenweite des Geländes, waterGrid = Feinheit der Wellen,
+// leaves/fronds = Blattbüschel je Baum und Wedel je Palme
 //
 // Gemerkt wird die Wahl im Browser (localStorage). Mit ?grafik=niedrig
 // (oder mittel, hoch) in der Adresse lässt sie sich auch erzwingen.
@@ -14,18 +18,18 @@
 export const LEVELS = {
   niedrig: {
     label: 'Niedrig', maxDpr: 1, minDpr: 0.6, antialias: false, shadows: false,
-    waves: 4, shore: false, sky: false, particles: 0.5, shipDetail: false,
-    trees: 0.4, houses: 0.6, extras: false, wakeEvery: 0.15,
+    shadowSize: 0, reflect: false, waterGrid: 40, terrain: 18, sky: false, particles: 0.5, shipDetail: false,
+    trees: 0.35, leaves: 8, fronds: 6, treeShadows: false, houses: 0.8, extras: false, wakeEvery: 0.2,
   },
   mittel: {
-    label: 'Mittel', maxDpr: 1.5, minDpr: 0.75, antialias: true, shadows: false,
-    waves: 6, shore: true, sky: true, particles: 0.8, shipDetail: true,
-    trees: 0.75, houses: 1, extras: true, wakeEvery: 0.1,
+    label: 'Mittel', maxDpr: 1.5, minDpr: 0.75, antialias: true, shadows: true,
+    shadowSize: 1024, reflect: false, waterGrid: 90, terrain: 11, sky: true, particles: 0.8, shipDetail: true,
+    trees: 0.65, leaves: 12, fronds: 7, treeShadows: false, houses: 1, extras: true, wakeEvery: 0.12,
   },
   hoch: {
     label: 'Hoch', maxDpr: 2, minDpr: 1, antialias: true, shadows: true,
-    waves: 8, shore: true, sky: true, particles: 1, shipDetail: true,
-    trees: 1, houses: 1, extras: true, wakeEvery: 0.1,
+    shadowSize: 2048, reflect: true, waterGrid: 150, terrain: 8, sky: true, particles: 1, shipDetail: true,
+    trees: 1, leaves: 18, fronds: 9, treeShadows: true, houses: 1, extras: true, wakeEvery: 0.1,
   },
 };
 export const ORDER = ['auto', 'niedrig', 'mittel', 'hoch'];
@@ -56,9 +60,12 @@ export function saveChoice(choice) {
   try { localStorage.setItem(KEY, choice); } catch { /* egal */ }
 }
 
-/** Einstellungen zu einer Wahl ('auto' wird zur geschätzten Stufe) */
-export function settingsFor(choice) {
-  const level = choice === 'auto' ? guessLevel() : choice;
+/** Nächstniedrigere Stufe oder null */
+export const lowerLevel = level => ({ hoch: 'mittel', mittel: 'niedrig' })[level] ?? null;
+
+/** Einstellungen zu einer Wahl ('auto' wird zur geschätzten Stufe, autoLevel legt sie fest) */
+export function settingsFor(choice, autoLevel = null) {
+  const level = choice === 'auto' ? autoLevel ?? guessLevel() : choice;
   return { choice, level, auto: choice === 'auto', ...LEVELS[level] };
 }
 
@@ -67,9 +74,11 @@ export function settingsFor(choice) {
  * in Schritten weniger gerechnet, läuft es lange flüssig, wieder mehr.
  */
 export function createFrameGovernor({ min, max, start }) {
-  let dpr = start, sum = 0, n = 0, goodFor = 0;
+  let dpr = start, sum = 0, n = 0, goodFor = 0, badFor = 0;
   return {
     get dpr() { return dpr; },
+    /** Seit 6 Sekunden unter 32 Bildern trotz kleinster Auflösung */
+    get exhausted() { return badFor >= 6; },
     /** dt: Sekunden seit dem letzten Bild. Rückgabe: neue Auflösung oder null */
     sample(dt) {
       if (!(dt > 0) || dt > 0.5) return null;            // Tab im Hintergrund o. Ä.
@@ -77,6 +86,7 @@ export function createFrameGovernor({ min, max, start }) {
       if (sum < 2) return null;
       const fps = n / sum;
       sum = 0; n = 0;
+      badFor = fps < 32 && dpr <= min ? badFor + 2 : 0;
       if (fps < 40 && dpr > min) { goodFor = 0; dpr = Math.max(min, +(dpr - 0.25).toFixed(2)); return dpr; }
       if (fps > 57) {
         goodFor += 2;
@@ -106,5 +116,6 @@ export function setupQualityButton(btn, renderer) {
     show();
     btn.blur();
   });
+  renderer.onQuality = show;                 // Automatik hat die Stufe gesenkt
   show();
 }
