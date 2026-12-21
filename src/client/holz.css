@@ -21,7 +21,7 @@ main{max-width:1640px}
 #stage{height:max(480px,calc(100vh - 78px));border-radius:8px;box-shadow:0 0 0 2px #150b04,0 0 0 7px #6a4426,0 0 0 9px #150b04,0 14px 34px rgba(0,0,0,.55)}
 
 /* ---- Holztafel: Grundlage aller Karten ---- */
-.card,#seaStatus,#overlay>div,.port-box,#tRudder,#tAim .track,#touchUI button{
+.card,#seaStatus,#guide,#overlay>div,.port-box,#tRudder,#tAim .track,#touchUI button{
   background:var(--grain),linear-gradient(180deg,#6a4427,#4b2e1a 55%,#3c2413);background-color:#4b2f1b;
   border:1px solid #1b0e05;backdrop-filter:none;
   box-shadow:inset 0 1px 0 rgba(255,220,165,.28),inset 0 -2px 3px rgba(0,0,0,.45),0 3px 9px rgba(0,0,0,.45)}
@@ -47,6 +47,8 @@ main{max-width:1640px}
 #mapCard .lbl{font-size:9.5px;margin-top:6px;white-space:nowrap;letter-spacing:-.01em}
 #seaStatus{border-radius:5px;color:var(--ink);padding:5px 16px;text-shadow:0 1px 1px #000}
 #seaStatus.safe{color:var(--ok)}
+#guide{border-radius:5px;border-color:var(--brass);color:var(--ink);text-shadow:0 1px 1px #000}
+#guide b,.port-tip b{color:#f3cd74}
 
 /* ---- Anzeigebalken: eingelassene Rillen ---- */
 .bar,.port-meter{background:#1f1208;box-shadow:inset 0 1px 3px #000,0 1px 0 rgba(255,220,165,.16);border-radius:3px}
@@ -144,6 +146,7 @@ kbd{background:linear-gradient(#f1e3c2,#cdb88c);color:var(--dark);border-color:#
 .port-btns button.buy{background:linear-gradient(#f0d592,#c99a48 60%,#a97a30)}
 .port-btns button.sell,.port-foot button.sell{background:linear-gradient(#e7d6ae,#cdb684);color:#3a2410;border:1px solid #8b6a3c}
 .port-foot button.sell{border-color:#1b0e05}
+.port-tip{border-color:var(--brass);border-radius:5px;background:rgba(20,10,3,.45);color:var(--ink)}
 .port-foot{border-top:0}
 .port-foot .port-sail{border-radius:7px;padding:0 34px;font-size:17px}
 .port-msg{background:rgba(20,10,3,.5);border:1px solid #1b0e05;border-radius:4px}
@@ -175,5 +178,10 @@ body.touch #seaStatus{top:auto;bottom:calc(58px + env(safe-area-inset-bottom));f
 @media(orientation:landscape){
   body.touch #mapCard{top:calc(8px + env(safe-area-inset-top));left:calc(104px + env(safe-area-inset-left))}
   #tTop{left:calc(204px + env(safe-area-inset-left));right:calc(160px + env(safe-area-inset-right));transform:none;width:auto;max-width:none}
+  body.touch #seaStatus{white-space:normal;text-align:center;width:max-content}
+  body.touch #guide{left:calc(50% + 16px);top:auto;bottom:calc(106px + env(safe-area-inset-bottom));max-width:calc(100% - 500px);padding:4px 10px;line-height:1.25}
 }
-@media(orientation:portrait){body.touch #seaStatus{bottom:calc(415px + env(safe-area-inset-bottom));max-width:calc(100% - 20px)}}
+@media(orientation:portrait){
+  body.touch #seaStatus{bottom:calc(402px + env(safe-area-inset-bottom));max-width:calc(100% - 20px)}
+  body.touch #guide{top:auto;bottom:calc(315px + env(safe-area-inset-bottom));padding:4px 10px;line-height:1.25}
+}
