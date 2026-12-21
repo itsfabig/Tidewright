@@ -43,6 +43,38 @@ export function connect(url, { onMessage, onStatus }) {
 export const defaultUrl = () => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
 
 /**
+ * Gleichmäßige Spieluhr zwischen den Snapshots. Snapshots treffen nie ganz
+ * pünktlich ein. Würde die Anzeige bei jedem Snapshot auf dessen Zeit springen,
+ * liefen Schiff und Meer mal schneller, mal langsamer. Darum läuft die Uhr mit
+ * der echten Zeit und gleicht Abweichungen nur sanft aus.
+ *   sync(snapTime, now)  Snapshot mit Serverzeit snapTime ist da (now: echte Sekunden)
+ *   time(now)            Serverzeit, die jetzt gezeigt werden soll
+ */
+export function createClock({ lead = 0.05, gain = 0.08, snap = 0.5 } = {}) {
+  let offset = null;
+  return {
+    sync(snapTime, now) {
+      const err = snapTime + lead - now - (offset ?? Infinity);      // lead: Reserve, damit Snapshots selten voraus sind
+      if (offset == null || Math.abs(err) > snap) offset = snapTime + lead - now;
+      else offset += err * gain;
+    },
+    time: now => now + (offset ?? 0),
+  };
+}
+
+/** State mit den letzten Rudern bis zur gewünschten Zeit weiterrechnen, höchstens `max` Sekunden */
+export function predict(state, until, step, { dt = 1 / 60, max = 0.4 } = {}) {
+  let left = Math.min(until - state.time, max);
+  while (left > 1e-4) {
+    const commands = {};
+    for (const s of state.ships) if (!s.ghost) commands[s.id] = { rudder: s.rudderInput };
+    const h = Math.min(dt, left);                    // letzter Schritt kürzer, sonst ruckelt es zwischen zwei Bildern
+    step(state, commands, h);
+    left -= h;
+  }
+}
+
+/**
  * Server-State in die eigene Sicht umbenennen (verändert `state` direkt).
  * myId: eigene Schiffs-ID oder null (Zuschauer: erstes Schiff wird gezeigt).
  * Rückgabe: Funktion, die Ereignisse desselben Snapshots umbenennt.
