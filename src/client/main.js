@@ -14,6 +14,7 @@ import { setupQualityButton } from './quality.js';
 import { createHUD } from './hud.js';
 import { createFeedback } from './feedback.js';
 import { createTouch } from './touch.js';
+import { createOptions } from './options.js';
 
 const STEP = 1 / 60;                 // feste Simulationsschrittweite in Sekunden
 const ENEMY_SKILL = 0.5;            // Geschick des Gegners (0 = Anfänger, 1 = Meister)
@@ -58,16 +59,25 @@ ov.btn.addEventListener('click', () => { Sound.init(); resume(); });
 addEventListener('pointerdown', () => Sound.init());   // Browser erlauben Ton erst nach einer Nutzeraktion
 addEventListener('keydown', () => Sound.init());
 const muteBtn = $('muteBtn');
+let muted = false;
 const toggleMute = () => {
   Sound.init();
-  const m = Sound.toggle();
+  const m = muted = Sound.toggle();
   muteBtn.textContent = m ? 'Ton aus' : 'Ton an';
   muteBtn.setAttribute('aria-pressed', String(m));
+  Options.refresh();
 };
+let resumeAfter = false;                               // lief das Gefecht, als die Optionen aufgingen?
+const Options = createOptions($('stage'), {
+  renderer, isMuted: () => muted, toggleMute, note: 'Das Gefecht wartet so lange.',
+  onOpen: () => { resumeAfter = running; running = false; },
+  onClose: () => { if (resumeAfter) resume(); },
+});
 muteBtn.addEventListener('click', toggleMute);
 Input.on('mute', toggleMute);
-Input.on('pause', () => (running ? pause() : resume()));
-Input.on('restart', () => { newGame(); resume(); });
+Input.on('menu', Options.toggle);
+Input.on('pause', () => { if (!Options.isOpen) running ? pause() : resume(); });
+Input.on('restart', () => { if (!Options.isOpen) { newGame(); resume(); } });
 
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;

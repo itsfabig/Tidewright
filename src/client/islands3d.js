@@ -13,7 +13,7 @@ import { SAFE_RADIUS, DOCK_RADIUS } from '../world/map.js';
 import { seeded, hash, smooth, noise, paint } from './gfx/common.js';
 import { groundMaterial, plantMaterial, treeGeometry, palmGeometry, shared } from './gfx/nature.js';
 import { buildTown } from './gfx/town.js';
-import { swellAt } from './gfx/water.js';
+import { swellAt } from './gfx/sea.js';
 
 let glowTex = null;
 /** Weicher Lichtschein (für das Leuchtfeuer) */
@@ -153,14 +153,13 @@ export function createIslands3D(scene, map, q, { shapes, yard, spawn }) {
 
   return {
     /** Alles, was sich bewegt: Kisten, Tonnen, Möwen, Mühlen, Rauch, vertäute Schiffe */
-    update(state, camera, { dt, wind, amp }) {
-      const t = state.time;
+    update(state, camera, { time: t, dt, wind, amp }) {
       shared.uTime.value = t; shared.uWind.value.set(wind.x, wind.y);
       const pulse = 0.6 + 0.4 * Math.sin(t * 2.2);
       for (const g of lamps) { g.material.opacity = pulse; g.scale.setScalar(16 + 12 * pulse); }
       for (const s of spins) s.rotation.z = -t * 0.55;
       const float = (m, i, x, y, ph, s, tilt = 0.12) => {
-        const w = swellAt(x, y, wind, t, amp); dummy.position.set(x, w.h + 0.2, y); dummy.scale.setScalar(s);
+        const w = swellAt(x, y, t, amp); dummy.position.set(x, w.h + 0.2, y); dummy.scale.setScalar(s);
         dummy.rotation.set(w.sz * 1.2 + Math.sin(t * 1.3 + ph) * tilt, ph, -w.sx * 1.2 + Math.cos(t * 1.1 + ph) * tilt); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix);
       };
       buoyMesh.count = buoys.length; buoys.forEach((b, i) => float(buoyMesh, i, b.x, b.y, b.ph, 0.75));
@@ -172,7 +171,7 @@ export function createIslands3D(scene, map, q, { shapes, yard, spawn }) {
         dummy.rotation.set(0, -a + (b.w > 0 ? Math.PI : 0), 0.25 * Math.sign(b.w)); dummy.scale.set(0.85, glide ? 0.8 : 0.3 + 1.3 * Math.sin(t * 9 + b.ph), 0.85); dummy.updateMatrix(); birdMesh.setMatrixAt(i, dummy.matrix);
       });
       birdMesh.instanceMatrix.needsUpdate = true;
-      for (const m of moored) { const w = swellAt(m.x, m.y, wind, t, amp * 0.5); m.s.root.position.y = w.h; m.s.body.rotation.z = Math.sin(t * 0.8 + m.ph) * 0.02; m.s.u.uTimeS.value = t; }
+      for (const m of moored) { const w = swellAt(m.x, m.y, t, amp * 0.5); m.s.root.position.y = w.h; m.s.body.rotation.z = Math.sin(t * 0.8 + m.ph) * 0.02; m.s.u.uTimeS.value = t; }
       for (const f of flags) {
         f.rotation.y = Math.atan2(-wind.y, wind.x); const p = f.geometry.attributes.position, b = f.userData.base;
         for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(b[i * 3] * 0.8 - t * 7) * 0.09 * b[i * 3]);

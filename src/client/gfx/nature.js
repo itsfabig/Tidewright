@@ -24,7 +24,7 @@ export function groundMaterial(grass) {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec4 vG; varying vec3 vW; varying vec3 vWN;
-        uniform sampler2D uNoise; uniform vec3 uGrass; uniform float uTime; uniform vec2 uWind;
+        uniform sampler2D uNoise; uniform vec3 uGrass; uniform float uTime;
         ${CLOUD_GLSL}`)
       .replace('#include <color_fragment>', `
         vec2 p = vW.xz;
@@ -60,7 +60,7 @@ export function groundMaterial(grass) {
         col = mix(col, mix(pave, mix(grassA, dry, 0.35) * 0.85, green * 0.85), town * 0.94);
         // Unter Wasser: Farbe wie das flache Wasser
         col = mix(col, vec3(0.40, 0.52, 0.36), smoothstep(0.0, -10.0, vG.x));
-        diffuseColor.rgb = col * cloudShade(p, uWind, uTime);`)
+        diffuseColor.rgb = col * cloudShade(p, uTime);`)
       .replace('#include <normal_fragment_maps>', `
         vec2 bump = (texture2D(uNoise, vW.xz / 60.0 + 0.004).rg - texture2D(uNoise, vW.xz / 60.0 - 0.004).rg) + (texture2D(uNoise, vW.xz / 21.0 + 0.006).gg - texture2D(uNoise, vW.xz / 21.0 - 0.006).gr) * 0.4;
         normal = normalize(normal + (viewMatrix * vec4(bump.x, 0.0, bump.y, 0.0)).xyz * 0.9 * (1.0 - vG.y));`);
@@ -173,8 +173,8 @@ export function plantMaterial(sway) {
         vec3 ip = instanceMatrix[3].xyz; vPos = ip.xz;
         ${sway ? 'transformed.xz += uWind * max(0.0, position.y - 3.0) * 0.022 * (1.0 + sin(uTime * 1.7 + ip.x * 0.05 + ip.z * 0.03) + 0.4 * sin(uTime * 4.1 + position.x + ip.z));' : ''}`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform sampler2D uNoise; uniform float uTime; uniform vec2 uWind; varying vec2 vPos;\n${CLOUD_GLSL}`)
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= cloudShade(vPos, uWind, uTime);')
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uNoise; uniform float uTime; varying vec2 vPos;\n${CLOUD_GLSL}`)
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= cloudShade(vPos, uTime);')
       // Blätter sind von beiden Seiten gleich hell
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
   };
