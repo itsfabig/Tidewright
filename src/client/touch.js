@@ -39,6 +39,7 @@ const HTML = `
       <button type="button" data-act="mute" aria-label="Ton an oder aus">♪</button>
       <button type="button" data-act="fullscreen" aria-label="Vollbild">⛶</button>
       <button type="button" data-act="camera" aria-label="Kamera zurücksetzen">⟲</button>
+      <button type="button" data-act="gfx" aria-label="Grafikqualität wechseln">Gfx</button>
     </div>
   </div>
   <div id="tLeft">
@@ -88,6 +89,7 @@ export function createTouch({ input, renderer, stage, canvas, canPause = false }
     };
     if (!canPause) q('[data-act="pause"]').remove();
     if (!document.fullscreenEnabled) q('[data-act="fullscreen"]').remove();
+    gfxLabel(q('[data-act="gfx"]'));
 
     // Text im Start-Overlay passend zur Bedienung
     const ovText = document.getElementById('ovText');
@@ -117,12 +119,21 @@ export function createTouch({ input, renderer, stage, canvas, canPause = false }
       if (d.act === 'mute') input.press.handler('mute');
       if (d.act === 'camera') renderer.camera?.reset();
       if (d.act === 'fullscreen') toggleFullscreen();
+      if (d.act === 'gfx') { document.getElementById('gfxBtn')?.click(); gfxLabel(b); }
       b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit');   // kurzes Aufblinken
       navigator.vibrate?.(d.fire ? 25 : 8);
     });
     // Kein Klick-Ereignis hinterher (sonst würden Fokus-Ringe und doppelte Aktionen stören)
     root.addEventListener('click', e => e.preventDefault());
     root.addEventListener('contextmenu', e => e.preventDefault());
+  }
+
+  /** Grafik-Knopf zeigt die Stufe als Buchstaben: A(uto), N(iedrig), M(ittel), H(och) */
+  function gfxLabel(b) {
+    const q = renderer.quality;
+    if (!q) { b.hidden = true; return; }
+    b.textContent = `${q.auto ? 'A·' : ''}${q.label[0]}`;
+    b.title = q.auto ? `Grafik: Auto (${q.label})` : `Grafik: ${q.label}`;
   }
 
   async function toggleFullscreen() {

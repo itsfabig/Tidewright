@@ -21,6 +21,8 @@ Für den Einzelspieler werden keine Pakete installiert, `npm install` ist nicht 
 
 **2D-Ansicht:** Mit `?2d` hinter der Adresse (z. B. `http://localhost:8080/?2d`, auch im Mehrspieler) läuft der alte 2D-Renderer. Er springt auch automatisch ein, wenn der Browser kein WebGL 2 kann oder Three.js nicht lädt.
 
+**Grafikqualität:** Der Knopf *Grafik* oben rechts (auf dem Handy *Gfx* in der Leiste) wechselt zwischen *Auto*, *Niedrig*, *Mittel* und *Hoch*. *Auto* schätzt, was das Gerät schafft, und senkt die Auflösung von selbst, wenn es ruckelt. *Hoch* bringt Schatten und volle Auflösung, *Niedrig* hält ältere Handys flüssig. Die Wahl merkt sich der Browser, mit `?grafik=niedrig` in der Adresse lässt sie sich erzwingen. Die Kantenglättung ändert sich erst nach dem Neuladen.
+
 **Variante B: mit Python**
 
 ```
@@ -161,6 +163,7 @@ src/
     touch.js            Touch-Bedienelemente und Gesten (nur auf Touch-Geräten)
     renderer.js         Wählt 3D oder 2D (?2d, Rückfall ohne WebGL 2)
     renderer3d.js       Three.js-Darstellung: schräge Draufsicht, zoom-, neig- und drehbare Kamera
+    quality.js          Grafik-Qualitätsstufen und automatische Auflösung
     renderer2d.js       Canvas-2D-Darstellung (Rückfall und ?2d)
     hud.js              DOM-Anzeigen: Kompass, Schiffszustand, Steuerstand
     sound.js            Synthetische Geräusche per Web Audio
@@ -178,6 +181,7 @@ docs/konzept.md         Spielkonzept, Architektur, Datenmodell, Phasenplan
 test/sim.test.js        Tests der Spiellogik in Node.js
 test/server.test.js     Tests der offenen Welt: Anlegen, Schutzzonen, Beute, Interessengebiete, NPCs, WebSocket
 test/economy.test.js    Tests der Inselwirtschaft: Verbrauch, Blockade, Bevölkerung, Grenzen
+test/quality.test.js    Tests der Grafikstufen und der automatischen Auflösung
 test/accounts.test.js   Tests für Anmeldung und Siege (ohne echtes Supabase)
 test/port.test.js       Tests für Markt, Laderaum, Werft, Ausrüstung und Fahrten
 scripts/serve.mjs       Mini-Webserver für npm start (auch vom Server genutzt)
