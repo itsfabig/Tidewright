@@ -96,12 +96,14 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
 
   // ------------------------------------------------------------ Händler im Hafen
 
-  /** Ganze Ladung im Hafen verkaufen (die Ware kommt im Lager an) */
+  /** Ganze Ladung im Hafen verkaufen (die Ware kommt im Lager an). Rückgabe: { items, gold } */
   function sellAll(npc, portId) {
-    const h = ctx.hold(npc.shipId);
-    if (!h) return;
-    for (const [item, n] of Object.entries(h.items)) if (n > 0) Eco.sell(ctx.eco, portId, item, n);
+    const h = ctx.hold(npc.shipId), items = {};
+    let gold = 0;
+    if (!h) return { items, gold };
+    for (const [item, n] of Object.entries(h.items)) if (n > 0) { gold += Eco.sell(ctx.eco, portId, item, n); items[item] = n; }
     h.items = {};
+    return { items, gold: Math.round(gold) };
   }
 
   /** Ware, die andere Händler gerade zu einem Hafen bringen (damit nicht alle dieselbe Route fahren) */
@@ -110,6 +112,9 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
     for (const o of list) if (o.role === 'trader' && o.shipId && o.dest === portId) n += ctx.hold(o.shipId)?.items[item] ?? 0;
     return n;
   }
+
+  /** Anteile der größtmöglichen Menge, die planRoute durchprobiert */
+  const QTY_STEPS = [0.1, 0.2, 0.35, 0.5, 0.75, 1];
 
   /** Beste Route ab portId: Ziel und Einkaufsliste */
   function planRoute(npc, portId) {
@@ -121,19 +126,27 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
       const travel = dist(here, isl.port) / R.avgSpeed + 30;
       // Kürzlich überfallene Routen meiden
       const danger = ctx.dangerZones.some(z => z.until > ctx.state.time && segDist(z, here, isl.port) < R.dangerRadius);
-      // Waren nach Gewinn pro Stück sortieren und den Laderaum füllen
+      // Für jede Ware die Menge mit dem meisten Gewinn suchen. Große Mengen
+      // drücken beim Kauf und Verkauf den Preis, oft lohnt sich nur ein Teil.
       const offers = [];
       for (const item in Eco.GOODS) {
         const m = Eco.marketRow(eco, portId, item);
         const spare = Math.floor(m.stock - m.target * 0.5);       // die Insel behält ihren halben Normalbestand
         if (spare < 5) continue;
-        const qty = Math.min(spare, cap);
         const there = Eco.marketRow(eco, isl.id, item);
         there.stock += incoming(isl.id, item);
-        const buy = Eco.quoteBuy(eco, portId, item, qty), sell = sellTotal(there, qty);
-        if (buy != null && sell - buy > qty * 0.5) offers.push({ item, qty, profit: sell - buy, per: (sell - buy) / qty });
+        const most = Math.min(spare, cap);
+        let bestOffer = null;
+        for (const f of QTY_STEPS) {
+          const qty = Math.max(5, Math.round(most * f));
+          if (qty > most) continue;
+          const buy = Eco.quoteBuy(eco, portId, item, qty), sell = sellTotal(there, qty);
+          if (buy == null || sell - buy <= qty * 0.5) continue;
+          if (!bestOffer || sell - buy > bestOffer.profit) bestOffer = { item, qty, profit: sell - buy, per: (sell - buy) / qty };
+        }
+        if (bestOffer) offers.push(bestOffer);
       }
-      offers.sort((a, b) => b.per - a.per);
+      offers.sort((a, b) => b.profit - a.profit);
       let room = cap, profit = 0;
       const cargo = [];
       for (const o of offers) {
@@ -150,7 +163,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
     return best;
   }
 
-  function launchTrader(npc) {
+  function launchTrader(npc, events) {
     const isl = islandById(npc.port), t = TRADER_TYPES[npc.type];
     const route = planRoute(npc, npc.port);
     const sp = pick(isl.spawns);
@@ -158,10 +171,14 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
       x: sp.x, y: sp.y, heading: sp.heading, crew: t.crew, guns: t.guns, cap: t.cap, speedMul: t.speed });
     npc.shipId = s.id;
     const h = ctx.hold(s.id);
+    const items = {};
+    let gold = 0;
     for (const c of route.cargo) {
-      Eco.buy(ctx.eco, npc.port, c.item, c.qty);
+      gold += Eco.buy(ctx.eco, npc.port, c.item, c.qty);
       h.items[c.item] = (h.items[c.item] || 0) + c.qty;
+      items[c.item] = (items[c.item] || 0) + c.qty;
     }
+    events?.push({ type: 'npcBought', ship: s.id, port: npc.port, dest: route.dest, items, gold: Math.round(gold), x: s.x, y: s.y });
     npc.dest = route.dest; npc.state = 'sailing'; npc.mem = {}; npc.threat = null;
     npc.lastJettison = -1e9; npc.lastHitSeen = s.lastHitAt;
   }
@@ -392,7 +409,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
     for (const npc of list) {
       if (npc.state === 'docked' || npc.state === 'dead') {
         if ((npc.timer -= dt) > 0) continue;
-        if (npc.role === 'trader') launchTrader(npc); else spawnPirate(npc);
+        if (npc.role === 'trader') launchTrader(npc, events); else spawnPirate(npc);
         continue;
       }
       const s = ship(npc);
@@ -402,8 +419,8 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
         // Auf der Flucht reicht jeder Hafen
         const harbour = npc.state === 'fleeing' ? nearestPort(map, s.x, s.y).island : islandById(npc.dest);
         if (dist(s, harbour.port) < DOCK_RADIUS) {
-          sellAll(npc, harbour.id);
-          events.push({ type: 'npcDocked', ship: s.id, port: harbour.id, x: s.x, y: s.y });
+          const sold = sellAll(npc, harbour.id);
+          events.push({ type: 'npcDocked', ship: s.id, port: harbour.id, x: s.x, y: s.y, items: sold.items, gold: sold.gold });
           ctx.removeShip(s.id);
           npc.shipId = null; npc.port = harbour.id; npc.state = 'docked';
           npc.timer = R.dockTime[0] + random() * (R.dockTime[1] - R.dockTime[0]);
@@ -433,6 +450,6 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
   return {
     list, think, defeated,
     /** Kurzer Überblick für Tests und Logs */
-    describe: () => list.map(n => ({ name: n.name, role: n.role, state: n.state, port: n.port, dest: n.dest, ship: n.shipId })),
+    describe: () => list.map(n => ({ name: n.name, role: n.role, type: n.type ?? null, state: n.state, port: n.port, dest: n.dest, ship: n.shipId, threat: n.threat ?? null, target: n.target ?? null })),
   };
 }

@@ -8,6 +8,10 @@
 //   screenToWorld(px, py)        Bildschirm- in Weltkoordinaten (für das Visier)
 //   camera.zoomBy/orbit/reset    Kamera per Touch-Geste steuern (touch.js)
 //   setQuality(choice)           Grafikstufe wechseln (quality.js), quality = aktuelle Stufe
+//   setSelected(id)              Beobachter-Modus: dieses Schiff hervorheben
+//
+// Option observer: true (beobachter.html): Kamera zoomt bis über die ganze
+// Karte, rechte Maustaste dreht, alle Schiffe bekommen Namen und Markierung.
 //
 // Koordinaten: Die Simulation rechnet in der Ebene (x nach Osten,
 // y nach Süden) plus Höhe z. In Three.js zeigt y nach oben, deshalb gilt
@@ -33,18 +37,21 @@ const DEG = Math.PI / 180;
 const rnd = (a, b) => a + Math.random() * (b - a);     // nur für Optik
 const smooth = (a, b, x) => { const t = Sim.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
-const CAM = {
+const CAM_GAME = {
   tilt: 58 * DEG, minTilt: 14 * DEG, maxTilt: 88 * DEG,
   dist: 560, minDist: 110, maxDist: 2400,
   closeTilt: 22 * DEG,          // so flach schaut die Kamera bei maximalem Zoom
   fov: 38,
 };
+// Beobachter: von ganz nah am Schiff bis die ganze Karte (6,4 km) ins Bild passt
+const CAM_OBSERVER = { ...CAM_GAME, dist: 2600, minDist: 90, maxDist: 11000 };
 
 const COLORS = {
   player: { hull: '#5b3b22', stripe: '#2f6f9a', sail: '#f6f1e4' },
   enemy: { hull: '#4a2a1f', stripe: '#b8322a', sail: '#e6dccb' },
   haendler: { hull: '#6b4a2a', stripe: '#c9a13b', sail: '#efe6cf' },     // NPC-Händler
   piraten: { hull: '#2a211c', stripe: '#1a1a1a', sail: '#bdb3a0' },      // KI-Piraten
+  bot: { hull: '#3f3148', stripe: '#8a63c9', sail: '#ece6f2' },          // KI-Kapitäne (nur im Beobachter-Modus)
   deck: '#b48a58', wood: '#2a1a0e', sky: '#a9d3dc',
 };
 
@@ -161,6 +168,7 @@ function flagTex(kind) {
   g.fillStyle = kind === 'enemy' ? '#d7342b' : kind === 'piraten' ? '#111111' : '#ffffff'; g.fillRect(0, 0, 64, 40);
   if (kind === 'player') { g.fillStyle = '#2f6f9a'; g.fillRect(0, 15, 64, 10); g.fillRect(24, 0, 10, 40); }
   if (kind === 'haendler') { g.fillStyle = '#c9a13b'; for (let i = 0; i < 4; i++) g.fillRect(0, i * 10, 64, 5); }
+  if (kind === 'bot') { g.fillStyle = '#8a63c9'; g.fillRect(0, 0, 64, 20); }
   if (kind === 'piraten') {
     g.fillStyle = '#f2efe6';
     g.beginPath(); g.arc(32, 16, 8, 0, Math.PI * 2); g.fill();
@@ -201,7 +209,9 @@ function spar(a, b, r0, r1, mat) {
   return m;
 }
 
-export function createRenderer3D(canvas, { banner, vignette }) {
+export function createRenderer3D(canvas, { banner, vignette, observer = false }) {
+  const CAM = observer ? CAM_OBSERVER : CAM_GAME;
+  let selected = null;
   // Qualitätsstufe: Kantenglättung lässt sich nur beim Start festlegen, alles andere jederzeit
   let Q = settingsFor(savedChoice());
   const gl = new THREE.WebGLRenderer({ canvas, antialias: Q.antialias, powerPreference: 'high-performance' });
@@ -299,7 +309,7 @@ export function createRenderer3D(canvas, { banner, vignette }) {
   const L = C.ship.length, B = C.ship.beam, TOP = C.ship.hullTop;
   const MAST_H = [0.88, 1, 0.8].map(f => f * C.ship.rigTop);
   const MAST_W = [1.75, 2.05, 1.5];
-  const flagTextures = Object.fromEntries(['player', 'enemy', 'haendler', 'piraten', 'struck'].map(k => [k, flagTex(k)]));
+  const flagTextures = Object.fromEntries(['player', 'enemy', 'haendler', 'piraten', 'bot', 'struck'].map(k => [k, flagTex(k)]));
   const shadowMat = new THREE.MeshBasicMaterial({ color: '#00141c', transparent: true, opacity: 0.28, depthWrite: false });
   const ships = {};
 
@@ -702,6 +712,7 @@ export function createRenderer3D(canvas, { banner, vignette }) {
 
   // ---- Banner, Salven, Ereignisse (wie im 2D-Renderer) ----------------
   function showBanner(text, sub, bad) {
+    if (observer || !banner) return;           // Beobachter: keine Kampf-Hinweise für fremde Schiffe
     banner.innerHTML = '';
     banner.append(text);
     if (sub) { const sm = document.createElement('small'); sm.textContent = sub; banner.append(sm); }
@@ -813,7 +824,7 @@ export function createRenderer3D(canvas, { banner, vignette }) {
   // Kamera ziehen: mittlere Maustaste oder Umschalt + Linksklick. Läuft in der
   // Capture-Phase am Fenster, damit der Klick nicht zusätzlich eine Breitseite auslöst.
   addEventListener('pointerdown', e => {
-    if (e.target !== canvas || !(e.button === 1 || (e.button === 0 && e.shiftKey))) return;
+    if (e.target !== canvas || !(e.button === 1 || (e.button === 0 && e.shiftKey) || (observer && e.button === 2))) return;
     e.stopPropagation(); e.preventDefault();
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
     canvas.setPointerCapture?.(e.pointerId);
@@ -829,6 +840,7 @@ export function createRenderer3D(canvas, { banner, vignette }) {
   addEventListener('pointerup', endDrag);
   addEventListener('pointercancel', endDrag);
   canvas.addEventListener('auxclick', e => e.preventDefault());
+  if (observer) canvas.addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('keydown', e => { if (e.code === 'KeyC' && !e.repeat) resetCam(); });
 
   // Für die Touch-Steuerung (touch.js): Pinch-Zoom und Drehen mit zwei Fingern
@@ -840,6 +852,10 @@ export function createRenderer3D(canvas, { banner, vignette }) {
       cam.yaw = goal.yaw; cam.tilt = goal.tilt;
     },
     reset: resetCam,
+    get yaw() { return cam.yaw; },
+    get dist() { return cam.dist; },
+    /** Beobachter: Zoom direkt setzen (z. B. ganze Karte zeigen) */
+    setDist(d) { goal.dist = Sim.clamp(d, CAM.minDist, CAM.maxDist); },
   };
 
   const target = new THREE.Vector3();
@@ -864,6 +880,7 @@ export function createRenderer3D(canvas, { banner, vignette }) {
     camera.updateProjectionMatrix();
     scene.fog.near = cam.dist * 2.2; scene.fog.far = cam.dist * 8 + 2000;
     water.position.set(target.x, 0, target.z);
+    if (observer) { const ws = Math.max(40000, cam.dist * 14); water.scale.set(ws, ws, 1); }
     skyDome.position.copy(camera.position);
     skyDome.scale.setScalar(camera.far * 0.9);
     // Schattenkamera folgt dem Blickpunkt, Größe passend zum Zoom
@@ -898,7 +915,7 @@ export function createRenderer3D(canvas, { banner, vignette }) {
   }
 
   // ---- 2D-Overlay: Schadenszahlen und Gegner-Pfeil ----------------------
-  const TEAM_COLOR = { haendler: '#f0c75e', piraten: '#ff8a7a', enemy: '#ff5a4e', player: '#8fd3ff' };
+  const TEAM_COLOR = { haendler: '#f0c75e', piraten: '#ff8a7a', enemy: '#ff5a4e', player: '#8fd3ff', bot: '#c9a7ff' };
   function drawOverlay(player, enemy, state) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
@@ -917,6 +934,7 @@ export function createRenderer3D(canvas, { banner, vignette }) {
         if (s.id === 'player' || s.ghost || (!s.alive && !s.struck)) continue;
         const p = toScreen(s.x, 48, s.y);
         if (p.behind || p.x < 0 || p.x > W || p.y < 0 || p.y > H) continue;
+        if (observer) drawMarker(s, p);
         const label = s.struck ? `${s.name} · ergeben` : s.name;
         ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(6,42,51,.85)'; ctx.strokeText(label, p.x, p.y);
         ctx.fillStyle = TEAM_COLOR[s.team] ?? '#fff'; ctx.fillText(label, p.x, p.y);
@@ -945,6 +963,27 @@ export function createRenderer3D(canvas, { banner, vignette }) {
     ctx.restore();
     ctx.fillStyle = '#ff5a4e'; ctx.font = '700 13px Barlow, sans-serif';
     ctx.fillText(Math.round(Math.hypot(enemy.x - player.x, enemy.y - player.y)) + ' m', px - Math.cos(ang) * 26, py - Math.sin(ang) * 26 + 4);
+  }
+
+  /** Beobachter: Punkt über jedem Schiff (aus der Ferne sonst kaum zu sehen), Rahmen um das gewählte */
+  function drawMarker(s, p) {
+    const col = TEAM_COLOR[s.team] ?? '#fff';
+    const g = toScreen(s.x, 0, s.y);
+    if (cam.dist > 1200) {
+      ctx.beginPath(); ctx.arc(g.x, g.y, 5, 0, Math.PI * 2);
+      ctx.fillStyle = col; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(6,42,51,.9)'; ctx.stroke();
+      // Kurs als kurzer Strich
+      const h = toScreen(s.x + Math.sin(s.heading) * 140, 0, s.y - Math.cos(s.heading) * 140);
+      ctx.beginPath(); ctx.moveTo(g.x, g.y); ctx.lineTo(g.x + (h.x - g.x) * 0.5, g.y + (h.y - g.y) * 0.5);
+      ctx.strokeStyle = col; ctx.stroke();
+    }
+    if (s.id === selected) {
+      const r = Math.max(14, Math.abs(p.y - g.y) * 0.9);
+      ctx.beginPath(); ctx.arc(g.x, g.y, r, 0, Math.PI * 2);
+      ctx.lineWidth = 2; ctx.strokeStyle = '#fff3c4'; ctx.setLineDash([6, 5]); ctx.stroke(); ctx.setLineDash([]);
+    }
+    p.y -= cam.dist > 1200 ? 4 : 0;
   }
 
   // ---- Schnittstelle -----------------------------------------------------
@@ -1002,5 +1041,8 @@ export function createRenderer3D(canvas, { banner, vignette }) {
     drawOverlay(player, enemy, state);
   }
 
-  return { resize, onEvents, render, screenToWorld, setMap, setQuality, get quality() { return Q; }, camera: camera3d };
+  return {
+    resize, onEvents, render, screenToWorld, setMap, setQuality, get quality() { return Q; }, camera: camera3d,
+    setSelected(id) { selected = id; },
+  };
 }

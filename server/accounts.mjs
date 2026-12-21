@@ -28,6 +28,14 @@
 //   finishSortie(...)                     -> wie früher (Gefecht ohne Hafenwechsel)
 //   releaseShips()                        -> Anzahl Schiffe, die "auf See" hingen
 //   loadWorld() / saveWorld(data)         -> Wirtschaftszustand der Welt (nur Datenbank)
+//   workshopGet(id)                       -> { data, version } oder null (eigene Werkstatt)
+//   workshopApply(id, { version, port, data, gold, take, give, message })
+//        -> { profile, port, workshop: { data, version }, message }
+//        Werkstatt speichern und dabei in einer Transaktion Gold abziehen und Ware
+//        bewegen. Was erlaubt ist, entscheidet der Server (src/craft/workshop.js).
+//        take/give: { store: { ware: n }, hold: { ware: n } } (Hafenlager bzw. Laderaum
+//        des Schiffs, das in `port` liegt). version: die gelesene Version (0 = neu bauen),
+//        passt sie nicht mehr, wird nichts geändert.
 //
 // Fehler, die der Spieler sehen soll (zu wenig Gold, Schiff auf See, ...),
 // haben die Eigenschaft `player` mit einem deutschen Text.
@@ -138,6 +146,12 @@ export async function createAccounts({ url, secret }) {
         p_id: id, p_ship: ship, p_port: port, p_hull: cond.hull, p_rig: cond.rig, p_crew: cond.crew,
         p_ammo: cond.ammo ?? {}, p_hold: hold ?? {}, p_wins: wins, p_lost: lost, p_gold: gold, p_details: details,
       }),
+    workshopGet: id => rpc('workshop_get', { p_id: id }),
+    workshopApply: (id, { version, port, data, gold = 0, take = {}, give = {}, message = null }) =>
+      rpc('workshop_apply', {
+        p_id: id, p_version: version, p_port: port, p_data: data, p_gold: gold,
+        p_take: take, p_give: give, p_message: message,
+      }),
     async loadWorld() {
       const { data, error } = await db.from('world_state').select('data').eq('id', 'karibik').maybeSingle();
       if (error) throw new Error(`world_state: ${error.message}`);
@@ -150,15 +164,9 @@ export async function createAccounts({ url, secret }) {
   };
 }
 
-/** Stammdaten wie in den Migrationen (für die Test-Variante) */
-const ITEM_TYPES = {
-  rundkugel: ['Rundkugel', 'munition', 1, 2000], kettenkugel: ['Kettenkugel', 'munition', 2, 800],
-  kartaetsche: ['Kartätsche', 'munition', 1, 800], planken: ['Planken', 'bauteil', 12, 200],
-  segeltuch: ['Segeltuch', 'bauteil', 10, 150], proviant: ['Proviant', 'proviant', 3, 400],
-  holz: ['Holz', 'rohstoff', 6, 300], eisen: ['Eisen', 'rohstoff', 14, 150], hanf: ['Hanf', 'rohstoff', 5, 250],
-  zucker: ['Zucker', 'handelsware', 15, 200], rum: ['Rum', 'handelsware', 28, 120], tabak: ['Tabak', 'handelsware', 22, 100],
-  fisch: ['Fisch', 'nahrung', 4, 200], getreide: ['Getreide', 'nahrung', 5, 200],
-};
+/** Stammdaten wie in den Migrationen (für die Test-Variante): Name, Kategorie, Grundpreis, alter Normalbestand */
+const OLD_TARGET = { holz: 300, hanf: 250, rundkugel: 2000, kettenkugel: 800, kartaetsche: 800, segeltuch: 150, proviant: 400, eisen: 150, rum: 120, tabak: 100 };
+const ITEM_TYPES = Object.fromEntries(Object.entries(GOODS).map(([id, g]) => [id, [g.name, g.category, g.base, OLD_TARGET[id] ?? 200]]));
 const FREGATTE = { crewMax: 220, ammoCapacity: 400, provisionsCapacity: 20, cargoCapacity: 100 };
 const portName = id => islandById(id)?.name ?? id;
 
@@ -418,6 +426,36 @@ export function createMemoryAccounts(tokens = {}) {
       if (lost) p.losses++;
       p.gold += Math.max(0, gold | 0);
       return profile(p);
+    },
+    async workshopGet(id) {
+      const w = get(id).workshop;
+      return w ? clone(w) : null;
+    },
+    async workshopApply(id, { version, port, data, gold = 0, take: out = {}, give: back = {}, message = null }) {
+      let ws;
+      const res = transaction(id, p => {
+        const s = inPort(p);
+        if (s.port !== port) throw playerError('Dein Schiff liegt in einem anderen Hafen als die Werkstatt.');
+        const cur = p.workshop?.version ?? 0;
+        if (version !== cur) {
+          throw playerError(!cur ? 'Du hast noch keine Werkstatt.' : version === 0 ? 'Du hast schon eine Werkstatt.' : 'Die Werkstatt hat sich gerade geändert. Bitte noch einmal.');
+        }
+        if (p.workshop && p.workshop.data.port !== port) throw playerError('Deine Werkstatt liegt in einem anderen Hafen.');
+        if (!Number.isInteger(gold) || gold < 0) throw playerError('Ungültiger Preis.');
+        if (p.gold < gold) throw playerError(`Das kostet ${gold} Gold, du hast nur ${p.gold}.`);
+        p.gold -= gold;
+        for (const [item, n] of Object.entries(out.store ?? {})) take(p, item, n, port, null);
+        for (const [item, n] of Object.entries(out.hold ?? {})) take(p, item, n, null, s.id);
+        for (const [item, n] of Object.entries(back.store ?? {})) add(p, item, n, port, null);
+        for (const [item, n] of Object.entries(back.hold ?? {})) {
+          if (!isCargo(item)) throw playerError('In den Laderaum kommen nur Handelswaren.');
+          if (cargoAboard(p, s) + n > s.cargoCapacity) throw playerError(`Im Laderaum ist nur noch Platz für ${s.cargoCapacity - cargoAboard(p, s)} Stück.`);
+          add(p, item, n, null, s.id);
+        }
+        p.workshop = ws = { data: clone(data), version: cur + 1 };
+        return message;
+      });
+      return { ...res, workshop: clone(ws) };
     },
     async releaseShips() {
       let n = 0;

@@ -54,6 +54,8 @@ So spielt es sich:
 - **Anlegen:** In die Hafeneinfahrt einer Insel segeln (der kleine Ring vor dem Hafen). Das Hafenfenster öffnet sich von selbst.
 - **Schutzzone:** Im großen Ring um jeden Hafen kann niemand schießen. Draußen wird gekämpft, wo man sich trifft.
 - **Handel:** Jede Insel stellt etwas her und braucht anderes. Die Preise ergeben sich aus den echten Lagern, und Ware kommt nur an, wenn ein Schiff sie bringt. Die Preistafel im Hafen zeigt alle Häfen.
+- **Waren und Ketten:** 24 Waren in drei Produktionsketten: Schiffbau (Holz → Planken → Rumpfteile, Hanf → Tauwerk und Segeltuch), Eisen (Erz und Holzkohle → Eisen → Kanonen, Werkzeug, Munition) und Genuss (Baumwolle → Tuch → Kleidung, Zucker → Rum, Tabak → Zigarren). Jede Insel hat Schwerpunkte, jeden Rohstoff gibt es auf mindestens zwei Inseln.
+- **Werkstatt:** Im Hafenfenster unter *Werkstatt* baust du für 250 Gold eine eigene Werkstatt im aktuellen Hafen (eine pro Kapitän). Aufträge nehmen die Zutaten aus Hafenlager und Laderaum und laufen mit Timer, fertige Ware wartet im Werkstattlager. Drei Ausbauzweige mit langen Bauzeiten: *Werkbänke* (mehr Aufträge, schneller), *Lager* (mehr Platz) und *Handwerke* (schwierigere Rezepte). Mit `ZEITRAFFER=20` laufen auch diese Timer zwanzigmal so schnell.
 - **NPCs:** Händler fahren Waren zwischen den Inseln, fliehen vor Gefahr und streichen notfalls die Flagge. Piraten kreuzen in der Kartenmitte. Besiegte Schiffe hinterlassen eine Kiste mit Beute.
 - **Minikarte** oben rechts, die Statuszeile zeigt den nächsten Hafen.
 
@@ -77,6 +79,25 @@ npm run bots -- 3 --server ws://192.168.178.20:8080/ws   gegen einen anderen Rec
 ```
 
 Jeder Bot schreibt ins Terminal, was er tut (kaufen, auslaufen, fliehen, anlegen, Gold). Beenden mit `Strg+C`.
+
+### Beobachter-Modus (God Mode)
+
+Um zu prüfen, ob die Wirtschaft funktioniert, gibt es eine Admin-Ansicht der ganzen Welt. Bei laufendem Server **http://localhost:8080/beobachter.html** öffnen. Du hast dort kein Schiff, bist für alle unsichtbar und siehst:
+
+- **Die ganze Karte in 3D.** `W` `A` `S` `D` fliegen (mit `Umschalt` schneller), linke Maus ziehen schiebt die Karte, rechte Maus ziehen dreht, Mausrad zoomt bis über die ganze Welt. `K` zeigt die ganze Karte.
+- **Schiffe:** Klick auf ein Schiff (Karte oder Liste) zeigt Ladung, Zustand, Ziel und was es gerade tut (z. B. „flieht vor Pirat ...“), die Kamera folgt ihm. `Esc` beendet das Folgen. Farben: Spieler blau, Bots lila, Händler gold, Piraten schwarz mit rotem Namen.
+- **Städte:** Lager, Kauf- und Verkaufspreis jeder Ware, Änderung der letzten 10 Minuten und eine Verlaufskurve. Klick auf eine Ware zeigt Lager und Preis als Diagramm und den Vergleich mit allen anderen Häfen.
+- **Ereignisse:** wer wo was kauft und verkauft, wer ausläuft und einläuft, Kämpfe und Beute. Klick auf einen Eintrag fliegt die Kamera dorthin.
+
+Der Verlauf liegt nur im Arbeitsspeicher des Servers (die letzten 2 Stunden, alle 15 Sekunden ein Messpunkt) und beginnt nach einem Neustart von vorn. Am meisten sieht man zusammen mit `ZEITRAFFER=10 npm run server` und `npm run bots -- 5`.
+
+**Zugang:** Solange der Server nur auf deinem Rechner läuft (Standard), geht die Seite ohne Passwort. Sobald andere ihn erreichen können (`HOST=0.0.0.0`), ist sie gesperrt, bis du in der `.env` einen eigenen Schlüssel setzt:
+
+```
+ADMIN_SCHLUESSEL=ein-langes-geheimes-passwort
+```
+
+Dann fragt die Seite einmal nach diesem Schlüssel. Wer ihn nicht kennt, bekommt keine Daten.
 
 **Mit jemandem im selben WLAN spielen:**
 
@@ -149,13 +170,17 @@ src/
     rules.js            Hafen-Regeln (Preisformel, Reparatur, Seetüchtigkeit), gleiche Zahlen wie in der Datenbank
   world/                Offene Welt, ohne DOM (Server, Browser und Bots nutzen sie)
     map.js              Karte: fünf Inseln, Häfen, Ausfahrten, Schutzzonen, Land
-    economy.js          Inselwirtschaft: Waren, Lager, Produktion, Verbrauch, Bevölkerung, Preise
+    economy.js          Inselwirtschaft: Lager, Produktion, Verbrauch, Bevölkerung, Preise
+  config/
+    wirtschaft.js       Konfiguration: Waren, Rezepte, Inseln, Werkstatt-Ausbau (zum Nachbalancieren)
+  craft/
+    workshop.js         Werkstatt-Regeln: Aufträge, Timer, Werkstattlager, Ausbau
     nav.js              Navigation: Kurs um Land und gegen den Wind (Kreuzen), Flucht
   client/               Alles, was nur im Browser läuft
     main.js             Spielschleife Einzelspieler: Eingabe, Simulation, Darstellung
     online.js           Spielschleife Mehrspieler: Eingabe an Server, Snapshots anzeigen
     account.js          Anmelden/Registrieren über Supabase, Profil und Inventar im Startfenster
-    port.js             Hafen-Fenster: Markt, Preistafel, Werft, Ausrüstung, Auslaufen
+    port.js             Hafen-Fenster: Markt, Preistafel, Werkstatt, Werft, Ausrüstung, Auslaufen
     minimap.js          Minikarte mit Inseln, Schiffen und Schutzzonen
     islands3d.js        3D-Inseln mit Bäumen, Häusern, Steg, Leuchtturm und Ringen
     net.js              WebSocket-Verbindung und Umrechnung in die eigene Sicht
@@ -172,6 +197,7 @@ server/
   index.mjs             Mehrspieler-Server: HTTP + WebSocket, Hafen-Aktionen, Snapshots, Speichern
   world.mjs             Offene Welt: Schiffe kommen und gehen, Anlegen, Schutzzonen, Beute, Interessengebiete
   npc.mjs               NPC-Händler (Routen nach Gewinn, Flucht, Flagge streichen) und Piraten
+  workshops.mjs         Werkstatt-Aktionen aus dem Hafenfenster prüfen und speichern
   accounts.mjs          Anmeldung prüfen, Spielerdaten in Supabase lesen und schreiben
   env.mjs               Liest die .env (Supabase-Schlüssel)
 supabase/migrations/    Datenbank-Schema als SQL, der Reihe nach einspielen
@@ -184,6 +210,7 @@ test/economy.test.js    Tests der Inselwirtschaft: Verbrauch, Blockade, Bevölke
 test/quality.test.js    Tests der Grafikstufen und der automatischen Auflösung
 test/accounts.test.js   Tests für Anmeldung und Siege (ohne echtes Supabase)
 test/port.test.js       Tests für Markt, Laderaum, Werft, Ausrüstung und Fahrten
+test/workshop.test.js   Tests für Warenliste, Rezepte, Werkstatt (Regeln, Speicher-Konto, Server) und Händlerrouten
 scripts/serve.mjs       Mini-Webserver für npm start (auch vom Server genutzt)
 scripts/bots.mjs        KI-Kapitäne, die sich wie Spieler verbinden (npm run bots)
 ```
