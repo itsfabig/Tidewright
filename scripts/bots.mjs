@@ -29,7 +29,9 @@ const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : def; };
 const COUNT = Math.max(1, Math.min(50, Number(args.find(a => /^\d+$/.test(a))) || 3));
 const KAPER = Math.max(0, Math.min(COUNT, Number(opt('--kaper', 0)) || 0));
-const URL = opt('--server', `ws://localhost:${process.env.PORT || 8080}/ws`);
+// 127.0.0.1 statt localhost: Unter Windows meint localhost oft die IPv6-Adresse ::1,
+// der Server lauscht aber auf 127.0.0.1. Dann käme nie eine Verbindung zustande.
+const URL = opt('--server', `ws://127.0.0.1:${process.env.PORT || 8080}/ws`);
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -198,6 +200,7 @@ function startBot(n, role) {
 
   // ------------------------------------------------------------ Verbindung
 
+  let fails = 0;
   function connect() {
     ws = new WebSocket(URL);
     ws.on('open', () => log('verbunden'));
@@ -222,8 +225,22 @@ function startBot(n, role) {
         portCycle().catch(err => log(err.message));
       }
     });
-    ws.on('close', () => { log('Verbindung weg, neuer Versuch in 3 s'); me = null; setTimeout(connect, 3000); });
-    ws.on('error', () => {});
+    let opened = false, why = '';
+    ws.on('open', () => { opened = true; fails = 0; });
+    ws.on('error', err => { why = err.code || err.message; });
+    ws.on('close', () => {
+      me = null;
+      if (opened) log('Verbindung weg, neuer Versuch in 3 s');
+      else {
+        fails++;
+        // Nur der erste Bot erklärt, was los ist, und das nicht bei jedem Versuch
+        if (n === 1 && (fails === 1 || fails % 10 === 0)) {
+          console.log(`Keine Verbindung zu ${URL} (${why || 'abgelehnt'}).`);
+          if (why === 'ECONNREFUSED') console.log('Läuft der Server? Erst in einem Terminal "npm run server" starten, dann in einem zweiten Terminal "npm run bots -- 5".');
+        }
+      }
+      setTimeout(connect, 3000);
+    });
   }
   connect();
 }
