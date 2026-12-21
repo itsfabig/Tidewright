@@ -334,6 +334,8 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
       if (npc.state === 'hunt' && s.structure < s.structureMax * 0.3) { npc.state = 'retreat'; npc.until = now + 40; }
     }
 
+    // Das Ziel kann zwischen zwei Umschauen verschwinden (eingelaufen, Verbindung getrennt)
+    if (npc.state === 'hunt' && !Sim.getShip(ctx.state, npc.target)) { npc.state = 'patrol'; npc.target = null; }
     s.hunting = npc.state === 'hunt' ? npc.target : null;
     if (npc.state === 'hunt') {
       const target = Sim.getShip(ctx.state, npc.target);
