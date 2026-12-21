@@ -98,6 +98,8 @@ npm run simulation                                   6 Stunden, 20 Werkstätten 
 npm run simulation -- 12 --werkstaetten 50 --ausbau
 ```
 
+Rechnet die Welt ohne Browser im Schnelldurchlauf, einmal ohne und einmal mit Werkstätten, die nur der Verwalter betreibt. Danach zeigt eine Tabelle Gewinn, Preise und Einwohner im Vergleich.
+
 **Ganze Spielwelt mit KI-Spielern vorspulen:** Hier segeln die Spieler wirklich. Jeder hat ein eigenes Konto, handelt, kämpft, fährt Post, baut Werkstätten, beliefert sie und meldet sich zwischendurch ab. Segeln, Inseln und Werkstätten laufen dabei gleich schnell, je nach Rechner und Spielerzahl etwa 50- bis 200-mal so schnell wie echt.
 
 ```
@@ -110,8 +112,6 @@ npm run spieler -- 1 --tempo 20                genau 20-mal so schnell wie echt
 ```
 
 Spielstile: `haendler`, `handwerker` (baut aus, was sich bezahlt macht), `ausbauer` (baut alles aus), `pirat` und `cozy` (kurze Sitzungen, Post, eine Werkstatt mit Verwalter). Weitere Optionen: `--startwert 7` für einen anderen Verlauf, `--dauer-online` ohne Pausen, `--json datei.json` für alle Messwerte. Am Ende stehen Verdienst je Spielstil, Goldmenge, Gewinn jeder Werkstatt, Preise, Lager und ob eine Insel stillsteht.
-
-Rechnet die Welt ohne Browser im Schnelldurchlauf, einmal ohne und einmal mit Werkstätten, die nur der Verwalter betreibt. Danach zeigt eine Tabelle Gewinn, Preise und Einwohner im Vergleich.
 
 ### Beobachter-Modus (God Mode)
 
