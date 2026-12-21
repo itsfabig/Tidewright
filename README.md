@@ -54,6 +54,9 @@ So spielt es sich:
 - **Anlegen:** In die Hafeneinfahrt einer Insel segeln (der kleine Ring vor dem Hafen). Das Hafenfenster öffnet sich von selbst.
 - **Schutzzone:** Im großen Ring um jeden Hafen kann niemand schießen. Draußen wird gekämpft, wo man sich trifft.
 - **Handel:** Jede Insel stellt etwas her und braucht anderes. Die Preise ergeben sich aus den echten Lagern, und Ware kommt nur an, wenn ein Schiff sie bringt. Die Preistafel im Hafen zeigt alle Häfen.
+- **Stadtaufträge:** Fehlt einer Insel eine Ware, zahlt die Stadt einen Bonus auf den Marktpreis, bis die gesuchte Menge da ist. Du findest sie im Hafen unter *Aufträge*. Annehmen musst du nichts, wer zuerst liefert, verdient. So lange verkauft die Stadt diese Ware selbst nicht.
+- **Postfahrten:** Unter *Aufträge* nimmst du Post zu einer anderen Insel mit. Das bringt wenig Gold, braucht aber weder Ware noch Startgeld. Bezahlt wird beim Einlaufen am Ziel, nach einer Niederlage ist die Post weg. Aufträge und Post liegen im Speicher des Servers und sind nach einem Neustart weg.
+- **Erste Schritte:** Neue Kapitäne sehen im Hafen und auf See immer den nächsten Schritt. Mit *Ausblenden* im Hafen ist die Einführung weg.
 - **Waren und Ketten:** 24 Waren in drei Produktionsketten: Schiffbau (Holz → Planken → Rumpfteile, Hanf → Tauwerk und Segeltuch), Eisen (Erz und Holzkohle → Eisen → Kanonen, Werkzeug, Munition) und Genuss (Baumwolle → Tuch → Kleidung, Zucker → Rum, Tabak → Zigarren). Jede Insel hat Schwerpunkte, jeden Rohstoff gibt es auf mindestens zwei Inseln.
 - **Werkstatt:** Im Hafenfenster unter *Werkstatt* baust du für 250 Gold eine eigene Werkstatt im aktuellen Hafen (eine pro Kapitän). Aufträge nehmen die Zutaten aus Hafenlager und Laderaum und laufen mit Timer, fertige Ware wartet im Werkstattlager. Drei Ausbauzweige mit langen Bauzeiten: *Werkbänke* (mehr Aufträge, schneller), *Lager* (mehr Platz) und *Handwerke* (schwierigere Rezepte). Mit `ZEITRAFFER=20` laufen auch diese Timer zwanzigmal so schnell.
 - **NPCs:** Händler fahren Waren zwischen den Inseln, fliehen vor Gefahr und streichen notfalls die Flagge. Piraten kreuzen in der Kartenmitte. Besiegte Schiffe hinterlassen eine Kiste mit Beute.
@@ -184,8 +187,9 @@ src/
     main.js             Spielschleife Einzelspieler: Eingabe, Simulation, Darstellung
     online.js           Spielschleife Mehrspieler: Eingabe an Server, Snapshots anzeigen
     account.js          Anmelden/Registrieren über Supabase, Profil und Inventar im Startfenster
-    port.js             Hafen-Fenster: Markt, Preistafel, Werkstatt, Werft, Ausrüstung, Auslaufen
-    minimap.js          Minikarte mit Inseln, Schiffen und Schutzzonen
+    port.js             Hafen-Fenster: Markt, Aufträge, Preistafel, Werkstatt, Werft, Ausrüstung, Auslaufen
+    minimap.js          Minikarte mit Inseln, Schiffen, Schutzzonen und Postziel
+    guide.js            Erste Schritte: kurze Einführung für neue Kapitäne
     islands3d.js        3D-Inseln: setzt Gelände, Wald, Städte, Tonnen, Möwen und Kisten zusammen
     gfx/                Optik der 3D-Ansicht, alles im Code erzeugt (keine Bild- oder Modelldateien)
       common.js         gemalte Texturen, Sonnenstand, Geometrie-Baukasten
@@ -211,6 +215,7 @@ server/
   index.mjs             Mehrspieler-Server: HTTP + WebSocket, Hafen-Aktionen, Snapshots, Speichern
   world.mjs             Offene Welt: Schiffe kommen und gehen, Anlegen, Schutzzonen, Beute, Interessengebiete
   npc.mjs               NPC-Händler (Routen nach Gewinn, Flucht, Flagge streichen) und Piraten
+  orders.mjs            Stadtaufträge mit Bonus und Postfahrten
   workshops.mjs         Werkstatt-Aktionen aus dem Hafenfenster prüfen und speichern
   accounts.mjs          Anmeldung prüfen, Spielerdaten in Supabase lesen und schreiben
   env.mjs               Liest die .env (Supabase-Schlüssel)
@@ -224,6 +229,7 @@ test/economy.test.js    Tests der Inselwirtschaft: Verbrauch, Blockade, Bevölke
 test/quality.test.js    Tests der Grafikstufen und der automatischen Auflösung
 test/accounts.test.js   Tests für Anmeldung und Siege (ohne echtes Supabase)
 test/port.test.js       Tests für Markt, Laderaum, Werft, Ausrüstung und Fahrten
+test/orders.test.js     Tests für Stadtaufträge, Postfahrten und Einführung
 test/workshop.test.js   Tests für Warenliste, Rezepte, Werkstatt (Regeln, Speicher-Konto, Server) und Händlerrouten
 scripts/serve.mjs       Mini-Webserver für npm start (auch vom Server genutzt)
 scripts/bots.mjs        KI-Kapitäne, die sich wie Spieler verbinden (npm run bots)

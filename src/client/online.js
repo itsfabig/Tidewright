@@ -27,6 +27,7 @@ import { connect, defaultUrl, toWorldView } from './net.js';
 import { createAccount } from './account.js';
 import { createPort } from './port.js';
 import { createMinimap } from './minimap.js';
+import { createGuide } from './guide.js';
 
 const STEP = 1 / 60;
 const SEND_INTERVAL = 0.05;          // Ruder und Visier höchstens 20-mal pro Sekunde senden
@@ -45,6 +46,7 @@ new ResizeObserver(() => renderer.resize()).observe(canvas);
 renderer.resize();
 const Touch = createTouch({ input: Input, renderer, stage, canvas, canPause: false });
 const minimap = createMinimap($('mapCard'), MAP);
+const Guide = createGuide(stage);
 
 const ov = { box: $('overlay'), title: $('ovTitle'), text: $('ovText'), btn: $('ovBtn') };
 const statusEl = $('netStatus'), seaEl = $('seaStatus');
@@ -52,6 +54,8 @@ let state = null, me = null, hold = null, netStatus = 'connecting';
 let acc = 0, last = performance.now(), sinceSend = 0, lastRudder = 0;
 let net = null, account = null, kickedReason = '';
 let dockedAt = 'port_royal';        // Hafen, in dem wir liegen (null = auf See)
+let lastPort = null;                // Hafen, aus dem wir ausgelaufen sind
+let mail = null;                    // angenommene Postfahrt { from, to, reward }
 let gold = null;                    // Gold laut letztem Profil
 const cache = new Map();            // Schiffe aus dem letzten Snapshot (für ferne Schiffe)
 
@@ -62,6 +66,7 @@ const port = createPort(portRoot, {
   send: msg => net?.send(msg),
   onSail: () => net?.send({ type: 'sail' }),
   onClose: () => showDock(),
+  tip: () => Guide.portTip(),
 });
 
 const banner = (text, sub, bad = false) => {
@@ -95,7 +100,7 @@ net = connect(new URLSearchParams(location.search).get('server') || defaultUrl()
   },
   onMessage: msg => {
     if (msg.type === 'snapshot') applySnapshot(msg);
-    else if (msg.type === 'welcome') { dockedAt = msg.port; me = null; updateStatus(); }
+    else if (msg.type === 'welcome') { dockedAt = msg.port; me = null; setMail(null); updateStatus(); }
     else if (msg.type === 'profile') {
       account.setProfile(msg.profile, msg.error);
       if (msg.port) dockedAt = msg.port;
@@ -104,10 +109,12 @@ net = connect(new URLSearchParams(location.search).get('server') || defaultUrl()
       if (port.isOpen) port.open();
     } else if (msg.type === 'port') {
       if (msg.profile) setCaptain(msg.profile);
+      if (msg.mail) setMail(msg.mail.current);
+      Guide.onPort(msg);
       port.handle(msg);
     } else if (msg.type === 'sailed') {
       if (msg.error) port.sailFailed(msg.error);
-      else castOff(msg.profile);
+      else castOff(msg);
     } else if (msg.type === 'docked') docked(msg);
     else if (msg.type === 'kicked') kickedReason = msg.reason;
   },
@@ -117,6 +124,12 @@ net = connect(new URLSearchParams(location.search).get('server') || defaultUrl()
 function setCaptain(profile) {
   gold = profile.gold;
   if (account.token) account.setProfile(profile);
+}
+
+/** Postfahrt merken und das Ziel auf der Karte zeigen */
+function setMail(m) {
+  mail = m ?? null;
+  minimap.setTarget(mail?.to);
 }
 
 function applySnapshot(msg) {
@@ -130,6 +143,7 @@ function applySnapshot(msg) {
   renderer.onEvents(events, state);
   Sound.play(events, state);
   Feedback.onEvents(events, state);
+  Guide.onEvents(events);
 }
 
 /** Ereignisse der offenen Welt, die nur der Browser ankündigt */
@@ -179,6 +193,8 @@ function updateSea(player) {
     text = zone
       ? `${island.name}: Schutzzone${player.protected ? '' : ' (nach eigenem Schuss kurz aufgehoben)'} · Einfahrt ${Math.round(dist)} m`
       : `Nächster Hafen: ${island.name}, ${(dist / 1000).toFixed(1).replace('.', ',')} km`;
+    const goal = mail && islandById(mail.to);
+    if (goal) text += ` · Post: ${goal.name} ${(Math.hypot(goal.port.x - player.x, goal.port.y - player.y) / 1000).toFixed(1).replace('.', ',')} km`;
     if (hold) text += ` · Laderaum ${load}/${hold.cap}`;
     seaEl.classList.toggle('safe', !!player.protected);
   }
@@ -200,9 +216,11 @@ function showDock() {
 }
 
 /** Server hat das Auslaufen bestätigt: Hafen zu, ab auf See */
-function castOff(profile) {
-  if (profile) setCaptain(profile);
-  dockedAt = null;
+function castOff(msg) {
+  if (msg.profile) setCaptain(msg.profile);
+  setMail(msg.mail);
+  Guide.onSailed();
+  lastPort = dockedAt; dockedAt = null;
   port.close(true);
   ov.box.hidden = true; Input.flush(); canvas.focus?.();
   $('account').hidden = true;                    // Konto-Feld nur im Hafen
@@ -213,12 +231,14 @@ function castOff(profile) {
 function docked(msg) {
   dockedAt = msg.port; me = null;
   if (msg.profile) setCaptain(msg.profile);
+  if (msg.mail || msg.mailLost) setMail(null);
+  Guide.onDocked(msg, lastPort);
   const name = islandById(msg.port)?.name ?? 'Hafen';
-  const extra = [msg.wins ? `${msg.wins} Sieg${msg.wins > 1 ? 'e' : ''}` : '', msg.gold ? `${msg.gold} Gold Kopfgeld` : ''].filter(Boolean).join(', ');
+  const extra = [msg.mail ? `Post zugestellt: ${msg.mail} Gold` : '', msg.wins ? `${msg.wins} Sieg${msg.wins > 1 ? 'e' : ''}` : '', msg.gold ? `${msg.gold} Gold Kopfgeld` : ''].filter(Boolean).join(', ');
   $('account').hidden = false;
   if (msg.outcome === 'niederlage') {
     showOverlay(msg.cause === 'Flagge gestrichen' ? 'Flagge gestrichen' : 'Versenkt',
-      `Deine Ladung ist verloren. Dein Schiff wurde nach ${name} geschleppt, Schäden bleiben bis zur Reparatur.${extra ? ` Unterwegs: ${extra}.` : ''}`, 'Zum Hafen');
+      `Deine Ladung ist verloren. ${msg.mailLost ? 'Auch die Post ist weg. ' : ''}Dein Schiff wurde nach ${name} geschleppt, Schäden bleiben bis zur Reparatur.${extra ? ` Unterwegs: ${extra}.` : ''}`, 'Zum Hafen');
     return;
   }
   banner(`Willkommen in ${name}`, [goodsText(msg.cargo) ? `An Bord: ${goodsText(msg.cargo)}` : '', extra].filter(Boolean).join(' · '));
@@ -271,6 +291,7 @@ function frame(now) {
     if (me) { HUD.update(state); Feedback.update(state); }
     Touch.update(state);
     minimap.update(state);
+    Guide.update(state, !!me && ov.box.hidden);
     updateSea(player);
   }
   updateStatus();

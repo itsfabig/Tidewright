@@ -173,3 +173,18 @@ export const WORKSHOP = {
     },
   },
 };
+
+/** Stadtaufträge (Bonus bei Mangel) und Postfahrten, siehe server/orders.mjs */
+export const ORDERS = {
+  max: 3,                // so viele Stadtaufträge gleichzeitig, höchstens einer pro Hafen
+  every: 45,             // Sekunden zwischen zwei neuen Aufträgen
+  below: 0.85,           // nur Waren, von denen weniger als 85 % des Normalbestands da sind
+  minutes: 25,           // so lange gilt ein Auftrag
+  pause: 10,             // Minuten, bis derselbe Hafen dieselbe Ware wieder sucht
+  minQty: 20, maxQty: 80,
+  bonusShare: 0.5,       // Bonus pro Stück: Hälfte des Grundpreises ...
+  minBonus: 4,           // ... aber mindestens so viel Gold
+  maxTotal: 400,         // höchstens so viel Bonus pro Auftrag
+  never: ['planken', 'segeltuch'],   // braucht die Werft, darf nie gesperrt sein
+  mailBase: 25, mailPerKm: 14,       // Lohn einer Postfahrt
+};
