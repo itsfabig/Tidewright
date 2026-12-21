@@ -29,7 +29,7 @@ export function think(state, shipId, targetId, dt) {
   // 1) Seite wählen
   const near = rel > 0 ? 'starboard' : 'port';
   const other = near === 'port' ? 'starboard' : 'port';
-  mem.side = (me.reload[near] > 2.5 && me.reload[other] === 0) ? other : near;
+  mem.side = (me.reload[near] > c.reload * 0.35 && me.reload[other] === 0) ? other : near;
   const sign = mem.side === 'starboard' ? 1 : -1;
 
   // 2) Wunschkurs: Ziel querab halten, Abstand je nach Munition

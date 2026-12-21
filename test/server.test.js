@@ -77,6 +77,7 @@ test('Schutzzone: kein Feuer, keine Treffer, aber wer schießt, verliert den Sch
   assert.ok(s.reload.port > 0, 'auf offener See wird gefeuert');
   const p = islandById('port_royal').spawns[0];
   s.x = p.x; s.y = p.y;
+  w.input(1, { sailSet: 0 });              // Segel bergen, damit das Schiff in der Zone bleibt
   runTicks(w, 12);
   assert.equal(s.protected, false, 'Angreifer bekommt nicht sofort Schutz');
   runTicks(w, Math.ceil(WORLD_RULES.combatMemory / TICK));

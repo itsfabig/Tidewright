@@ -17,10 +17,11 @@ export const CONFIG = {
     draft: 1.4,              // bis zu dieser Tiefe kann eine Kugel noch den Rumpf treffen
     rigTop: 34,              // Höhe der Mastspitzen
     gunHeight: 2.5,          // Höhe der Stückpforten
-    maxSpeed: 15,            // Einheiten/s bei 100 % Segel und optimalem Kurs
-    accel: 0.28, decel: 0.16,
-    rudderRate: 0.8, minTurnRadius: 45, minSteerSpeed: 3, turnInertia: 1.6, rudderDrag: 0.2,
-    sailRate: 0.4,           // Segelfläche pro Sekunde (bei voller Mannschaft)
+    maxSpeed: 18,            // Einheiten/s bei 100 % Segel und optimalem Kurs
+    accel: 0.9, decel: 0.45,  // Annäherung an die Zielgeschwindigkeit je Sekunde: 0.9 = rund 90 % in 2,5 s
+    rudderRate: 2.2, minTurnRadius: 28, minSteerSpeed: 4, turnInertia: 3.5, rudderDrag: 0.25,
+    heelRate: 1.6,           // wie schnell die Krängung dem Wind folgt
+    sailRate: 0.9,           // Segelfläche pro Sekunde (bei voller Mannschaft)
     heelMax: 5 * DEG,        // maximale Krängung
     heelAim: 0.35,           // so stark wirkt die Krängung auf die Rohrerhöhung
     structure: 100,          // Rumpfstruktur: 0 = Schiff bricht auseinander
@@ -38,13 +39,13 @@ export const CONFIG = {
     ],
     crew: 220,
     strikeAt: 0.12,          // unter 12 % Mannschaft wird die Flagge gestrichen
-    guns: 8, gunInterval: 0.08, reload: 7,
+    guns: 8, gunInterval: 0.06, reload: 3.5,
     muzzleSpeed: 170,
     elevMin: -2 * DEG, elevMax: 7 * DEG,
     spread: 1.5 * DEG, elevSpread: 0.3 * DEG, speedJitter: 0.04,
     penFalloff: 0.55,        // Durchschlag verliert bis zur Maximaldistanz 55 %
     maxRange: 430,
-    waterMax: 100, leakRate: 0.55, pumpRate: 1.2,
+    waterMax: 100, leakRate: 0.75, pumpRate: 1.2,
     repair: {
       hull: { time: 12, cooldown: 60, charges: 3 },
       rig: { time: 10, cooldown: 50, charges: 3 },
@@ -53,7 +54,7 @@ export const CONFIG = {
   // Munitionsarten: Gegenstand in der Datenbank (item_types), Durchschlag, Schaden an Panzer/Struktur, Takelage, Masten,
   // Mannschaft, Reichweite (Anteil) und Streuung
   ammo: {
-    round: { label: 'Rundkugel', item: 'rundkugel', pen: 100, dmg: 10, rig: 6, mast: 5, crew: [1, 3], range: 1, spread: 1, stopsAtRig: false },
+    round: { label: 'Rundkugel', item: 'rundkugel', pen: 100, dmg: 13, rig: 6, mast: 5, crew: [1, 3], range: 1, spread: 1, stopsAtRig: false },
     chain: { label: 'Kettenkugel', item: 'kettenkugel', pen: 18, dmg: 2, rig: 20, mast: 3, crew: [0, 1], range: 0.6, spread: 1.6, stopsAtRig: true },
     grape: { label: 'Kartätsche', item: 'kartaetsche', pen: 32, dmg: 2.5, rig: 3, mast: 0, crew: [5, 9], range: 0.38, spread: 2.6, stopsAtRig: false },
   },
