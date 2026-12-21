@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Segelkampf · Beobachter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Barlow:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="src/client/style.css">
+<link rel="stylesheet" href="src/client/observer.css">
+<!-- Three.js direkt vom CDN, ohne Build-Schritt. Gleiche Version wie online.html. -->
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"
+} }
+</script>
+<script type="module" src="src/client/observer.js"></script>
+</head>
+<body class="observer">
+<div id="stage">
+  <canvas id="view" tabindex="0" aria-label="Die ganze offene Welt in 3D, frei überfliegbar"></canvas>
+  <div id="vignette"></div>
+  <div id="banner" aria-live="polite"></div>
+
+  <!-- Kopfleiste: Zeit, Zeitraffer, Zählung, Legende -->
+  <div id="obsBar">
+    <b class="title">Beobachter</b>
+    <span id="obsClock">…</span>
+    <span id="obsCounts"></span>
+    <span class="legend">
+      <i class="dot player"></i>Spieler <i class="dot bot"></i>Bots <i class="dot haendler"></i>Händler <i class="dot piraten"></i>Piraten
+    </span>
+    <button type="button" id="btnMap" title="Ganze Karte zeigen (Taste K)">Ganze Karte</button>
+    <button type="button" id="gfxBtn">Grafik</button>
+  </div>
+
+  <!-- Seitenleiste mit drei Reitern -->
+  <aside id="obsSide">
+    <nav role="tablist">
+      <button type="button" role="tab" data-tab="ships" aria-selected="true">Schiffe</button>
+      <button type="button" role="tab" data-tab="ports" aria-selected="false">Städte</button>
+      <button type="button" role="tab" data-tab="log" aria-selected="false">Ereignisse</button>
+      <button type="button" id="btnHide" title="Seitenleiste ein- und ausklappen (Taste Tab)">⟩</button>
+    </nav>
+    <section id="tabShips" class="tab"></section>
+    <section id="tabPorts" class="tab" hidden></section>
+    <section id="tabLog" class="tab" hidden></section>
+  </aside>
+
+  <div id="obsHelp">
+    <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fliegen (<kbd>Umschalt</kbd> schneller) · <kbd>Linke Maus</kbd> ziehen: schieben ·
+    <kbd>Rechte Maus</kbd> ziehen: drehen · <kbd>Mausrad</kbd> Zoom · Klick auf Schiff: folgen · <kbd>Esc</kbd> nicht mehr folgen · <kbd>K</kbd> ganze Karte
+  </div>
+
+  <!-- Anmeldung mit dem Admin-Schlüssel -->
+  <div id="overlay">
+    <div>
+      <h2>Beobachter</h2>
+      <p id="loginText">Verbinde mit dem Server …</p>
+      <form id="loginForm" hidden>
+        <label for="keyInput">Admin-Schlüssel (ADMIN_SCHLUESSEL aus der .env)</label>
+        <input id="keyInput" type="password" autocomplete="current-password">
+        <button type="submit" id="ovBtn">Beobachten</button>
+      </form>
+    </div>
+  </div>
+</div>
+</body>
+</html>

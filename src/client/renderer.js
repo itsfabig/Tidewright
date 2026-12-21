@@ -9,7 +9,7 @@
 import { createRenderer2D } from './renderer2d.js';
 
 export async function createRenderer(canvas, opts) {
-  const want2D = new URLSearchParams(location.search).has('2d');
+  const want2D = new URLSearchParams(location.search).has('2d') && !opts?.observer;
   if (!want2D && document.createElement('canvas').getContext('webgl2')) {
     try {
       const { createRenderer3D } = await import('./renderer3d.js');

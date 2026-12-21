@@ -8,6 +8,9 @@
 //   HOST=0.0.0.0 npm run server     -> auch im Heimnetz erreichbar
 //   ZEITRAFFER=10 npm run server    -> Inselwirtschaft läuft zehnmal so schnell (zum Testen)
 //
+// Beobachter-Modus (God Mode) für den Admin: http://localhost:8080/beobachter.html
+// Zugang über ADMIN_SCHLUESSEL in der .env, Details in server/observer.mjs.
+//
 // Jeder Spieler ist Kapitän. Gäste bekommen einen Kapitän nur im
 // Arbeitsspeicher (500 Gold, eine Fregatte, nichts wird gespeichert).
 // Wer sich anmeldet (Supabase, docs/supabase.md), segelt mit seinem
@@ -17,6 +20,8 @@
 //   Hafen  -> auslaufen                  { type: 'sail' }
 //   See    -> Eingaben                   { type: 'input', cmd }
 //   See    -> in eine Hafeneinfahrt segeln: der Server meldet { type: 'docked', port, outcome, ... }
+//   Bots   -> { type: 'hello', bot: true, name }   KI-Kapitän stellt sich vor (nur als Gast)
+//   Admin  -> { type: 'admin', key }               Beobachter-Modus statt spielen
 //
 // Server -> Browser:
 //   { type: 'welcome', id, map, port, accounts }
@@ -35,6 +40,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { staticHandler } from '../scripts/serve.mjs';
 import { createWorld, loadoutFromDb, conditionForDb, TICK } from './world.mjs';
+import { createObserver, adminAccess, goodsText } from './observer.mjs';
 import { loadEnv } from './env.mjs';
 import { createAccounts, createMemoryAccounts, supabaseConfigFromEnv } from './accounts.mjs';
 import { MAP, islandById } from '../src/world/map.js';
@@ -43,6 +49,7 @@ import { repairMaterial, provisionsNeeded } from '../src/port/rules.js';
 
 const MAX_CATCHUP = 10;          // höchstens so viele Takte nachholen, falls der Server hängt
 const SAVE_EVERY = 60;           // Sekunden zwischen zwei Sicherungen der Wirtschaft
+const OBSERVER_MAX_TRIES = 5;    // falsche Admin-Schlüssel pro Verbindung
 
 /** Hafen-Anfragen des Browsers streng prüfen. Rückgabe: { action, args } oder null */
 const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
@@ -77,14 +84,17 @@ const activeShip = profile => profile?.ships.find(s => s.id === profile.activeSh
  * publicAuth: { url, key } für den Browser (öffentlicher Schlüssel) oder null.
  * world: Optionen für createWorld (Tests: npcs, random, economySpeed).
  */
-export async function startServer({ port = 8080, host = '127.0.0.1', log = console.log, accounts = null, publicAuth = null, world: worldOpts = {} } = {}) {
+export async function startServer({ port = 8080, host = '127.0.0.1', log = console.log, accounts = null, publicAuth = null, adminKey = '', world: worldOpts = {} } = {}) {
   const conns = new Map();       // Verbindungs-ID -> { ws, user, store, captain, port, busy, name }
   const guests = createMemoryAccounts();
   let saved = null;
   if (accounts?.loadWorld) {
     try { saved = await accounts.loadWorld(); } catch (err) { log(`Wirtschaft nicht geladen (${err.message}), starte frisch.`); }
   }
-  const world = createWorld({ economy: saved, onVoyageEnd, ...worldOpts });
+  const world = createWorld({ economy: saved, onVoyageEnd, onEvents: list => observer.worldEvents(list), ...worldOpts });
+  const observer = createObserver({ world });
+  const access = adminAccess(adminKey, host);
+  const economySpeed = worldOpts.economySpeed ?? 1;
   const configBody = JSON.stringify({ auth: publicAuth ? { url: publicAuth.url, key: publicAuth.key } : null });
   const http = createServer((req, res) => {
     // Öffentliche Einstellungen für den Browser: ob und wo man sich anmelden kann
@@ -114,7 +124,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
 
   wss.on('connection', ws => {
     const id = nextId++;
-    const conn = { ws, user: null, store: guests, captain: null, port: null, busy: false, name: null };
+    const conn = { ws, user: null, store: guests, captain: null, port: null, busy: false, name: null, bot: false, admin: false, adminTries: 0 };
     conns.set(id, conn);
     world.join(id);
     becomeGuest(id, conn);
@@ -125,7 +135,10 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       let msg;
       try { msg = JSON.parse(data); } catch { return; }
       if (!msg || typeof msg !== 'object') return;
-      if (msg.type === 'input') world.input(id, msg.cmd);
+      if (msg.type === 'admin') return becomeAdmin(id, msg.key);
+      if (conn.admin) return;                          // Beobachter spielen nicht mit
+      if (msg.type === 'hello') hello(id, msg);
+      else if (msg.type === 'input') world.input(id, msg.cmd);
       else if (msg.type === 'auth') authenticate(id, msg.token);
       else if (msg.type === 'logout') logout(id);
       else if (msg.type === 'port') handlePort(id, msg);
@@ -140,10 +153,37 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     ws.on('error', () => {});
   });
 
+  /** KI-Kapitän (scripts/bots.mjs) stellt sich vor: Name für Schiff und Beobachter */
+  function hello(id, msg) {
+    const conn = conns.get(id);
+    if (!conn || conn.user || msg.bot !== true || typeof msg.name !== 'string') return;
+    conn.bot = true;
+    conn.name = msg.name.replace(/[^\p{L}\p{N} ()._-]/gu, '').slice(0, 40) || `Bot ${id}`;
+    world.setLabel(id, conn.name);
+  }
+
+  /** Beobachter-Modus: Schlüssel prüfen, Schiff abgeben, ab jetzt alles sehen */
+  function becomeAdmin(id, key) {
+    const conn = conns.get(id);
+    if (!conn || conn.admin) return;
+    if (access.mode === 'off') {
+      return send(conn.ws, { type: 'admin', ok: false, error: 'Der Beobachter-Modus ist aus. Trag ADMIN_SCHLUESSEL in die .env ein und starte den Server neu.' });
+    }
+    if (conn.adminTries >= OBSERVER_MAX_TRIES || !access.check(key)) {
+      conn.adminTries++;
+      log(`Beobachter-Anmeldung von Verbindung ${id} abgelehnt (falscher Schlüssel)`);
+      return send(conn.ws, { type: 'admin', ok: false, error: conn.adminTries > OBSERVER_MAX_TRIES ? 'Zu viele Versuche. Seite neu laden.' : 'Falscher Schlüssel.' });
+    }
+    world.leave(id);                 // eine laufende Fahrt endet, der Beobachter hat kein Schiff
+    conn.admin = true; conn.port = null;
+    log(`Verbindung ${id} beobachtet jetzt die Welt (God Mode)`);
+    send(conn.ws, observer.welcome({ speed: economySpeed, open: access.mode === 'open' }));
+  }
+
   /** Token prüfen, Spieler laden (beim ersten Mal anlegen) und der Verbindung zuordnen */
   async function authenticate(id, token) {
     const conn = conns.get(id);
-    if (!conn || conn.authPending) return;
+    if (!conn || conn.authPending || conn.admin) return;
     if (!accounts) {
       send(conn.ws, { type: 'profile', profile: null, error: 'Dieser Server hat keine Datenbank. Du spielst als Gast.' });
       return;
@@ -222,6 +262,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     Eco.buy(world.economy, conn.port, item, missing);
     try {
       await conn.store.trade(conn.captain, { port: conn.port, item, qty: missing, gold: cost, place: 'store' });
+      observer.note('handel', `${who(conn)} kauft in ${islandById(conn.port).name}: ${goodsText({ [item]: missing })} für ${cost} Gold (Werft/Ausrüstung)`, { port: conn.port });
     } catch (err) {
       world.economy.ports[conn.port].stock[item] += missing;      // Kauf gescheitert: Ware zurück ins Lager
       throw err;
@@ -237,12 +278,16 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
         const err = new Error('leer'); err.player = `Der Markt hat nur noch ${Math.floor(world.economy.ports[conn.port].stock[item])} Stück.`; throw err;
       }
       Eco.buy(world.economy, conn.port, item, n);                 // sofort reservieren
-      try { return await conn.store.trade(conn.captain, { port: conn.port, item, qty: n, gold: cost, place }); }
+      let res;
+      try { res = await conn.store.trade(conn.captain, { port: conn.port, item, qty: n, gold: cost, place }); }
       catch (err) { world.economy.ports[conn.port].stock[item] += n; throw err; }
+      observer.note('handel', `${who(conn)} kauft in ${islandById(conn.port).name}: ${goodsText({ [item]: n })} für ${cost} Gold`, { port: conn.port });
+      return res;
     }
     const gold = Eco.quoteSell(world.economy, conn.port, item, n);
     const res = await conn.store.trade(conn.captain, { port: conn.port, item, qty: -n, gold, place });
     world.economy.ports[conn.port].stock[item] += n;              // die Ware kommt auf der Insel an
+    observer.note('handel', `${who(conn)} verkauft in ${islandById(conn.port).name}: ${goodsText({ [item]: n })} für ${gold} Gold`, { port: conn.port });
     return res;
   }
 
@@ -315,6 +360,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
         return;
       }
       log(`${voyage.name} läuft aus ${islandById(conn.port).name} aus (Rumpf ${lo.hull} %, ${lo.crew} Mann, Ladung ${Object.values(cargo).reduce((a, n) => a + n, 0)})`);
+      observer.note('hafen', `${who(conn)} läuft aus ${islandById(conn.port).name} aus${goodsText(cargo) ? ` mit ${goodsText(cargo)}` : ' (leer)'}`, { port: conn.port, ship: world.shipOf(id) });
       conn.port = null;
       reply({ profile: lo.profile });
     } catch (err) {
@@ -330,6 +376,10 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     if (!voyage?.store) return;
     const { store, captain, shipDbId } = voyage;
     const lost = outcome === 'niederlage';
+    const where = islandById(port)?.name ?? port;
+    observer.note(lost ? 'kampf' : 'hafen', lost
+      ? `${voyage.name} wurde besiegt und nach ${where} geschleppt`
+      : `${voyage.name} läuft in ${where} ein${outcome === 'flucht' ? ' (Spiel verlassen)' : ''}${goodsText(cargo) ? ` mit ${goodsText(cargo)}` : ''}`, { port });
     store.endVoyage(captain, shipDbId, {
       port, cond: conditionForDb(ship), hold: cargo, wins: voyage.wins, lost, gold: voyage.gold,
       details: { ausgang: outcome, ursache: ship.cause || null },
@@ -342,13 +392,38 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     }).catch(err => log(`Fahrt von ${voyage.name} nicht gespeichert: ${err.message}`));
   }
 
+  /** Wer handelt da? Für die Ereignis-Liste des Beobachters */
+  function who(conn) {
+    return conn.name ?? conn.captain?.replace(/^gast-/, 'Gast ') ?? 'Gast';
+  }
+
+  /** Rolle eines Spielerschiffs für den Beobachter: bot, spieler (angemeldet) oder gast */
+  function shipInfo(c) {
+    const conn = conns.get(c.playerId);
+    if (!conn) return { role: 'verlassen' };
+    return { role: conn.bot ? 'bot' : conn.user ? 'spieler' : 'gast', captain: conn.name ?? c.name };
+  }
+
+  /** Beobachter: 5-mal pro Sekunde die ganze Welt, jede Sekunde die Wirtschaft */
+  function broadcastAdmins() {
+    const admins = [...conns.values()].filter(c => c.admin && c.ws.readyState === c.ws.OPEN);
+    if (snapCount % 10 === 0) {
+      const eco = JSON.stringify({ ...observer.ecoMessage(), speed: economySpeed });   // misst auch ohne Beobachter
+      for (const c of admins) c.ws.send(eco);
+    }
+    if (!admins.length || snapCount % 2) return;
+    const god = JSON.stringify(observer.godView(shipInfo));
+    for (const c of admins) if (c.ws.bufferedAmount < 1024 * 1024) c.ws.send(god);
+  }
+
   /** Snapshots: jeder bekommt nur seine Umgebung. Auf ruhiger See nur jeden zweiten Takt. */
   let snapCount = 0;
   function broadcast() {
     snapCount++;
+    broadcastAdmins();
     for (const [id, conn] of conns) {
       const ws = conn.ws;
-      if (ws.readyState !== ws.OPEN) continue;
+      if (ws.readyState !== ws.OPEN || conn.admin) continue;
       if (snapCount % 2 && !world.busy(id)) continue;
       // Langsame Verbindung: lieber einen Snapshot auslassen als Rückstau aufbauen
       if (ws.bufferedAmount > 256 * 1024) continue;
@@ -378,7 +453,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     http.listen(port, host, () => {
       const actual = http.address().port;
       ok({
-        port: actual, world, guests, saveWorld,
+        port: actual, world, guests, saveWorld, observer,
         close: () => new Promise(done => {
           clearInterval(loop);
           if (saver) clearInterval(saver);
@@ -435,8 +510,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const port = Number(process.env.PORT) || 8080;
   const host = (process.env.HOST || '127.0.0.1').trim();
   const economySpeed = Math.min(100, Math.max(0.1, Number(process.env.ZEITRAFFER) || 1));
-  accountsFromEnv(envFile).then(auth => startServer({ port, host, ...auth, world: { economySpeed } })).then(s => {
+  const adminKey = (process.env.ADMIN_SCHLUESSEL || '').trim();
+  accountsFromEnv(envFile).then(auth => startServer({ port, host, ...auth, adminKey, world: { economySpeed } })).then(s => {
     console.log(`Segelkampf-Server läuft: http://localhost:${s.port}/online.html  (Beenden mit Strg+C)`);
+    const access = adminAccess(adminKey, host);
+    if (access.mode === 'off') console.log('Beobachter-Modus aus: Für das Heimnetz bitte ADMIN_SCHLUESSEL in der .env setzen.');
+    else console.log(`Beobachter-Modus (God Mode): http://localhost:${s.port}/beobachter.html${access.mode === 'open' ? '  (ohne Schlüssel, nur auf diesem Rechner)' : '  (mit ADMIN_SCHLUESSEL)'}`);
     if (economySpeed !== 1) console.log(`Zeitraffer: Die Inselwirtschaft läuft ${economySpeed}-mal so schnell.`);
     if (host === '0.0.0.0') for (const ip of lanAddresses()) console.log(`  im Heimnetz: http://${ip}:${s.port}/online.html`);
     // Beim Beenden die Wirtschaft noch einmal sichern

@@ -78,6 +78,25 @@ npm run bots -- 3 --server ws://192.168.178.20:8080/ws   gegen einen anderen Rec
 
 Jeder Bot schreibt ins Terminal, was er tut (kaufen, auslaufen, fliehen, anlegen, Gold). Beenden mit `Strg+C`.
 
+### Beobachter-Modus (God Mode)
+
+Um zu prüfen, ob die Wirtschaft funktioniert, gibt es eine Admin-Ansicht der ganzen Welt. Bei laufendem Server **http://localhost:8080/beobachter.html** öffnen. Du hast dort kein Schiff, bist für alle unsichtbar und siehst:
+
+- **Die ganze Karte in 3D.** `W` `A` `S` `D` fliegen (mit `Umschalt` schneller), linke Maus ziehen schiebt die Karte, rechte Maus ziehen dreht, Mausrad zoomt bis über die ganze Welt. `K` zeigt die ganze Karte.
+- **Schiffe:** Klick auf ein Schiff (Karte oder Liste) zeigt Ladung, Zustand, Ziel und was es gerade tut (z. B. „flieht vor Pirat ...“), die Kamera folgt ihm. `Esc` beendet das Folgen. Farben: Spieler blau, Bots lila, Händler gold, Piraten schwarz mit rotem Namen.
+- **Städte:** Lager, Kauf- und Verkaufspreis jeder Ware, Änderung der letzten 10 Minuten und eine Verlaufskurve. Klick auf eine Ware zeigt Lager und Preis als Diagramm und den Vergleich mit allen anderen Häfen.
+- **Ereignisse:** wer wo was kauft und verkauft, wer ausläuft und einläuft, Kämpfe und Beute. Klick auf einen Eintrag fliegt die Kamera dorthin.
+
+Der Verlauf liegt nur im Arbeitsspeicher des Servers (die letzten 2 Stunden, alle 15 Sekunden ein Messpunkt) und beginnt nach einem Neustart von vorn. Am meisten sieht man zusammen mit `ZEITRAFFER=10 npm run server` und `npm run bots -- 5`.
+
+**Zugang:** Solange der Server nur auf deinem Rechner läuft (Standard), geht die Seite ohne Passwort. Sobald andere ihn erreichen können (`HOST=0.0.0.0`), ist sie gesperrt, bis du in der `.env` einen eigenen Schlüssel setzt:
+
+```
+ADMIN_SCHLUESSEL=ein-langes-geheimes-passwort
+```
+
+Dann fragt die Seite einmal nach diesem Schlüssel. Wer ihn nicht kennt, bekommt keine Daten.
+
 **Mit jemandem im selben WLAN spielen:**
 
 ```

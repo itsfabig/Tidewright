@@ -97,8 +97,10 @@ const emptyInput = () => ({ rudder: 0, aim: null, sailSet: null, fire: null, amm
  *       'niederlage' (besiegt, in den Heimathafen geschleppt) oder
  *       'flucht' (Spieler ist gegangen). cargo: Ladung, die ankommt.
  *       voyage enthält, was launch() bekommen hat, plus wins und gold.
+ *   onEvents(list) alle Ereignisse der Welt, etwa zehnmal pro Sekunde
+ *       (für den Beobachter-Modus, server/observer.mjs)
  */
-export function createWorld({ random = Math.random, economy = null, economySpeed = 1, npcs = {}, onVoyageEnd = null } = {}) {
+export function createWorld({ random = Math.random, economy = null, economySpeed = 1, npcs = {}, onVoyageEnd = null, onEvents = null } = {}) {
   const map = MAP;
   const state = Sim.createState((random() * 2 ** 31) | 0);
   Object.assign(state, { ships: [], map: map.id, openWorld: true, crates: [], nextCrateId: 1 });
@@ -356,6 +358,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
   /** Ereignisse seit dem letzten Snapshot an die Kapitäne verteilen, die sie sehen */
   function distributeEvents() {
     if (!events.length) return;
+    onEvents?.(events);
     const pos = new Map(state.ships.map(s => [s.id, s]));
     for (const [, c] of captains) {
       const f = focusOf(c), r = W.near + 400;
@@ -418,6 +421,28 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     return snap;
   }
 
+  /**
+   * Alles auf einen Blick für den Beobachter-Modus: alle Schiffe vollständig,
+   * alle Kugeln und Kisten, jeder Laderaum und wer welches Schiff steuert.
+   */
+  function overview() {
+    return {
+      tick: tickCount,
+      state: {
+        version: state.version, time: state.time, rng: state.rng, wind: state.wind,
+        map: state.map, openWorld: true, nextBallId: state.nextBallId,
+        result: null, winner: null, resultTime: 0,
+        ships: state.ships.map(fullShip), balls: state.balls,
+        crates: state.crates.map(o => ({ id: o.id, x: Math.round(o.x), y: Math.round(o.y), n: total(o.items), items: { ...o.items } })),
+      },
+      holds: Object.fromEntries([...holds].map(([id, h]) => [id, { items: { ...h.items }, cap: h.cap }])),
+      captains: [...captains].filter(([, c]) => c.shipId).map(([playerId, c]) => ({
+        playerId, shipId: c.shipId, label: c.label, name: c.voyage?.name ?? null, origin: c.voyage?.origin ?? null,
+        wins: c.voyage?.wins ?? 0, gold: c.voyage?.gold ?? 0,
+      })),
+    };
+  }
+
   /** Spieler liegt in diesem Hafen (für den Bildausschnitt hinter dem Hafenfenster) */
   function setFocusPort(playerId, portId) {
     const c = captains.get(playerId), isl = islandById(portId);
@@ -425,7 +450,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
   }
 
   return {
-    join, leave, input, tick, launch, setLabel, snapshotFor, busy, setFocusPort,
+    join, leave, input, tick, launch, setLabel, snapshotFor, busy, setFocusPort, overview,
     holdOf: playerId => { const c = captains.get(playerId); return c?.shipId ? holds.get(c.shipId) : null; },
     shipOf: playerId => captains.get(playerId)?.shipId ?? null,
     atSea: playerId => !!captains.get(playerId)?.shipId,
