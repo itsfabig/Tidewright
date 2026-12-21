@@ -20,15 +20,16 @@
 //   Hafen  -> auslaufen                  { type: 'sail' }
 //   See    -> Eingaben                   { type: 'input', cmd }
 //   See    -> in eine Hafeneinfahrt segeln: der Server meldet { type: 'docked', port, outcome, ... }
+//   Hafen  -> Postfahrt annehmen          { type: 'port', action: 'mail', to } (zurückgeben: 'mail_drop')
 //   Bots   -> { type: 'hello', bot: true, name }   KI-Kapitän stellt sich vor (nur als Gast)
 //   Admin  -> { type: 'admin', key }               Beobachter-Modus statt spielen
 //
 // Server -> Browser:
 //   { type: 'welcome', id, map, port, accounts }
 //   { type: 'snapshot', you, focus, hold, state, events }     5-10-mal pro Sekunde, nur die Umgebung
-//   { type: 'port', profile, port, market, board, message?, error? }
-//   { type: 'sailed', profile } oder { type: 'sailed', error }
-//   { type: 'docked', port, outcome, wins, gold, cargo, profile }
+//   { type: 'port', profile, port, market, board, orders, mail, message?, error? }
+//   { type: 'sailed', profile, mail } oder { type: 'sailed', error }
+//   { type: 'docked', port, outcome, wins, gold, mail, mailLost, cargo, profile }   (mail: Lohn der Postfahrt)
 //   { type: 'profile', profile, error? }   (Anmeldung)
 //   { type: 'kicked', reason }             dasselbe Konto hat sich woanders angemeldet
 // =====================================================================
@@ -42,6 +43,7 @@ import { staticHandler } from '../scripts/serve.mjs';
 import { createWorld, loadoutFromDb, conditionForDb, TICK } from './world.mjs';
 import { createObserver, adminAccess, goodsText } from './observer.mjs';
 import { sanitizeWorkshopRequest, workshopView, workshopAction } from './workshops.mjs';
+import { createOrders, mailOffers } from './orders.mjs';
 import { loadEnv } from './env.mjs';
 import { createAccounts, createMemoryAccounts, supabaseConfigFromEnv } from './accounts.mjs';
 import { MAP, islandById } from '../src/world/map.js';
@@ -56,7 +58,8 @@ const OBSERVER_MAX_TRIES = 5;    // falsche Admin-Schlüssel pro Verbindung
 const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
 export function sanitizePortRequest(msg) {
   const a = msg?.action;
-  if (a === 'view' || a === 'aid') return { action: a, args: {} };
+  if (a === 'view' || a === 'aid' || a === 'mail_drop') return { action: a, args: {} };
+  if (a === 'mail') return typeof msg.to === 'string' && MAP.islands.some(i => i.id === msg.to) ? { action: a, args: { to: msg.to } } : null;
   if (a === 'trade' || a === 'load') {
     const qty = int(msg.qty, -1000, 1000);
     if (typeof msg.item !== 'string' || !Object.hasOwn(Eco.GOODS, msg.item) || !qty) return null;
@@ -95,6 +98,10 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
   }
   const world = createWorld({ economy: saved, onVoyageEnd, onEvents: list => observer.worldEvents(list), ...worldOpts });
   const observer = createObserver({ world });
+  const orders = createOrders({
+    eco: () => world.economy, now: () => world.state.time,
+    onEvent: (text, port) => observer.note('auftrag', text, { port }),
+  });
   const access = adminAccess(adminKey, host);
   const economySpeed = worldOpts.economySpeed ?? 1;
   const configBody = JSON.stringify({ auth: publicAuth ? { url: publicAuth.url, key: publicAuth.key } : null });
@@ -150,6 +157,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       world.leave(id);              // Fahrt endet (oder das Schiff bleibt im Kampf noch eine Weile)
       conns.delete(id);
       guests.players.delete(`gast-${id}`);
+      orders.dropMail(`gast-${id}`);
       log(`Spieler ${id} getrennt, online: ${conns.size}`);
     });
     ws.on('error', () => {});
@@ -205,6 +213,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       }
       // Als Gast unterwegs? Die Gastfahrt endet ohne Folgen.
       world.dropShip(id);
+      orders.dropMail(`gast-${id}`);
       conn.user = { id: user.id, name: profile.name };
       conn.store = accounts;
       conn.captain = user.id;
@@ -243,7 +252,12 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       profile: st.profile,
       workshop,
       port: { id: isl.id, name: isl.name, character: isl.character, ...Eco.islandInfo(world.economy, isl.id) },
-      market: Eco.marketView(world.economy, conn.port),
+      market: Eco.marketView(world.economy, conn.port).map(m => {
+        const o = orders.find(conn.port, m.item);
+        return o ? { ...m, order: { left: o.left, bonus: o.bonus } } : m;
+      }),
+      orders: orders.view(),
+      mail: { current: orders.mailOf(conn.captain), offers: mailOffers(conn.port) },
       board: Object.fromEntries(MAP.islands.map(i => [i.id, { name: i.name, prices: board[i.id] }])),
       message: extra.message,
     };
@@ -277,6 +291,9 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
   async function trade(conn, { item, qty, place }) {
     const n = Math.abs(qty);
     if (qty > 0) {
+      if (orders.find(conn.port, item)) {
+        const err = new Error('gesucht'); err.player = `${Eco.GOODS[item].name} wird hier dringend gesucht. Die Stadt gibt nichts davon ab.`; throw err;
+      }
       const cost = Eco.quoteBuy(world.economy, conn.port, item, n);
       if (cost == null) {
         const err = new Error('leer'); err.player = `Der Markt hat nur noch ${Math.floor(world.economy.ports[conn.port].stock[item])} Stück.`; throw err;
@@ -288,11 +305,31 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       observer.note('handel', `${who(conn)} kauft in ${islandById(conn.port).name}: ${goodsText({ [item]: n })} für ${cost} Gold`, { port: conn.port });
       return res;
     }
-    const gold = Eco.quoteSell(world.economy, conn.port, item, n);
-    const res = await conn.store.trade(conn.captain, { port: conn.port, item, qty: -n, gold, place });
+    const bonus = orders.deliver(conn.port, item, n);             // Stadtauftrag: Menge sofort vormerken
+    const gold = Eco.quoteSell(world.economy, conn.port, item, n) + bonus.gold;
+    let res;
+    try { res = await conn.store.trade(conn.captain, { port: conn.port, item, qty: -n, gold, place }); }
+    catch (err) { bonus.undo(); throw err; }
     world.economy.ports[conn.port].stock[item] += n;              // die Ware kommt auf der Insel an
     observer.note('handel', `${who(conn)} verkauft in ${islandById(conn.port).name}: ${goodsText({ [item]: n })} für ${gold} Gold`, { port: conn.port });
-    return res;
+    if (!bonus.n) return res;
+    observer.note('auftrag', `${who(conn)} liefert ${goodsText({ [item]: bonus.n })} für den Stadtauftrag in ${islandById(conn.port).name}, ${bonus.gold} Gold Bonus`, { port: conn.port });
+    return { ...res, message: `${res.message ?? 'Verkauft.'} Davon ${bonus.gold} Gold Bonus für den Stadtauftrag.` };
+  }
+
+  /** Postfahrt annehmen oder zurückgeben */
+  function mailAction(conn, { action, args }) {
+    if (action === 'mail_drop') {
+      return { message: orders.dropMail(conn.captain) ? 'Du hast die Post zurückgegeben.' : 'Du hast keine Post an Bord.' };
+    }
+    const m = orders.acceptMail(conn.captain, conn.port, args.to);
+    if (!m) {
+      const err = new Error('post');
+      err.player = orders.mailOf(conn.captain) ? 'Du hast schon Post an Bord. Bring sie erst ans Ziel oder gib sie zurück.' : 'Dorthin gibt es von hier keine Post.';
+      throw err;
+    }
+    observer.note('auftrag', `${who(conn)} bringt Post von ${islandById(m.from).name} nach ${islandById(m.to).name}`, { port: conn.port });
+    return { message: `Post für ${islandById(m.to).name} ist an Bord. Bei Ankunft gibt es ${m.reward} Gold.` };
   }
 
   /** Hafen: Ansicht laden oder eine Aktion ausführen (eine Anfrage pro Verbindung gleichzeitig) */
@@ -310,6 +347,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       let res;
       if (req.action === 'view') res = null;
       else if (req.action === 'trade') res = await trade(conn, req.args);
+      else if (req.action === 'mail' || req.action === 'mail_drop') res = mailAction(conn, req);
       else if (req.action.startsWith('ws_')) {
         res = await workshopAction(conn.store, captain, req, { port: conn.port, timeScale: economySpeed });
         observer.note('werkstatt', `${who(conn)} in ${islandById(conn.port).name}: ${res.message}`, { port: conn.port });
@@ -369,7 +407,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       log(`${voyage.name} läuft aus ${islandById(conn.port).name} aus (Rumpf ${lo.hull} %, ${lo.crew} Mann, Ladung ${Object.values(cargo).reduce((a, n) => a + n, 0)})`);
       observer.note('hafen', `${who(conn)} läuft aus ${islandById(conn.port).name} aus${goodsText(cargo) ? ` mit ${goodsText(cargo)}` : ' (leer)'}`, { port: conn.port, ship: world.shipOf(id) });
       conn.port = null;
-      reply({ profile: lo.profile });
+      reply({ profile: lo.profile, mail: orders.mailOf(captain) });
     } catch (err) {
       if (!err.player) log(`Auslaufen fehlgeschlagen: ${err.message}`);
       reply({ error: err.player || 'Die Datenbank antwortet gerade nicht.' });
@@ -384,18 +422,23 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     const { store, captain, shipDbId } = voyage;
     const lost = outcome === 'niederlage';
     const where = islandById(port)?.name ?? port;
+    const post = orders.mailOf(captain);
+    const mail = post && outcome === 'angelegt' && post.to === port ? post.reward : 0;
+    const mailLost = !!post && lost;
+    if (mail || mailLost) orders.dropMail(captain);
+    if (mail) observer.note('auftrag', `${voyage.name} bringt die Post nach ${where}, ${mail} Gold`, { port });
     observer.note(lost ? 'kampf' : 'hafen', lost
       ? `${voyage.name} wurde besiegt und nach ${where} geschleppt`
       : `${voyage.name} läuft in ${where} ein${outcome === 'flucht' ? ' (Spiel verlassen)' : ''}${goodsText(cargo) ? ` mit ${goodsText(cargo)}` : ''}`, { port });
     store.endVoyage(captain, shipDbId, {
-      port, cond: conditionForDb(ship), hold: cargo, wins: voyage.wins, lost, gold: voyage.gold,
+      port, cond: conditionForDb(ship), hold: cargo, wins: voyage.wins, lost, gold: voyage.gold + mail,
       details: { ausgang: outcome, ursache: ship.cause || null },
     }).then(profile => {
       const conn = conns.get(playerId);
       if (!conn || conn.captain !== captain) return;
       conn.port = port;
       world.setFocusPort(playerId, port);
-      send(conn.ws, { type: 'docked', port, outcome, wins: voyage.wins, gold: voyage.gold, cause: ship.cause || null, cargo, profile });
+      send(conn.ws, { type: 'docked', port, outcome, wins: voyage.wins, gold: voyage.gold, mail, mailLost, cause: ship.cause || null, cargo, profile });
     }).catch(err => log(`Fahrt von ${voyage.name} nicht gespeichert: ${err.message}`));
   }
 
@@ -447,7 +490,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     last = now;
     while (acc >= TICK) {
       acc -= TICK;
-      if (world.tick()) broadcast();
+      if (world.tick()) { orders.update(); broadcast(); }
     }
   }, 4);
 
@@ -460,7 +503,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     http.listen(port, host, () => {
       const actual = http.address().port;
       ok({
-        port: actual, world, guests, saveWorld, observer,
+        port: actual, world, guests, saveWorld, observer, orders,
         close: () => new Promise(done => {
           clearInterval(loop);
           if (saver) clearInterval(saver);

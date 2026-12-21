@@ -308,3 +308,17 @@ body.touch #stage.docked #mapCard{display:none}
 .port-tabs{overflow-x:auto;scrollbar-width:none;flex-shrink:0}
 .port-tabs button{flex:1 0 auto}
 @media (max-width:520px){.port-tabs{gap:4px}.port-tabs button{padding:0 9px;font-size:14px}}
+/* Erste Schritte (guide.js): auf See unter der Statuszeile, im Hafen über den Reitern */
+#guide{position:absolute;left:50%;top:48px;transform:translateX(-50%);width:max-content;max-width:min(460px,calc(100% - 640px));padding:6px 14px;border-radius:10px;background:var(--panel);border:1px solid #f0c75e;font-size:14px;line-height:1.35;text-align:center;pointer-events:none}
+#guide[hidden]{display:none}
+#guide:not([hidden])~#salvo,#salvo:has(~#guide:not([hidden])){top:122px}
+@media(max-width:1000px){#guide{top:auto;bottom:250px;max-width:calc(100% - 24px);font-size:13px}}
+body.touch #guide{top:104px;bottom:auto;max-width:min(400px,calc(100% - 330px));font-size:12px}
+body.touch #salvo{top:50%}
+@media(orientation:portrait){body.touch #guide{top:215px;max-width:calc(100% - 24px)}body.touch #salvo{top:48%}}
+.port-tip{display:flex;align-items:center;gap:10px;margin:0 0 8px;padding:6px 10px;border-radius:8px;border:1px solid #f0c75e;background:rgba(240,199,94,.1);font-size:14px}
+.port-tip p{margin:0;flex:1}.port-tip b{color:#f0c75e}
+.port-tip button{min-height:32px;padding:0 10px;font-size:13px;background:transparent;color:var(--muted);border:1px solid var(--line)}
+.port-row small.port-order{color:var(--ok)}
+/* Zwischen Minikarte und Schiffskarte mittig, damit die längere Zeile mit Postziel nichts verdeckt */
+@media(min-width:1001px){body:not(.touch) #seaStatus{left:calc(50% + 28px)}}

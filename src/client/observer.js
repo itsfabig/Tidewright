@@ -55,7 +55,7 @@ const focus = { x: MAP.w / 2, y: MAP.h / 2 };
 let follow = null;           // Schiffs-ID, der die Kamera folgt
 let selected = null;         // Schiff in der Seitenleiste
 let portSel = MAP.islands[0].id, goodSel = null;
-let logFilter = new Set(['handel', 'kampf', 'hafen', 'werkstatt']);
+let logFilter = new Set(['handel', 'kampf', 'hafen', 'werkstatt', 'auftrag']);
 let tab = 'ships';
 const ghost = Sim.createShip('player', 'player', '', focus.x, focus.y, 0);
 ghost.ghost = true; ghost.sail = ghost.sailTarget = 0;
@@ -404,7 +404,7 @@ tabs.ports.addEventListener('click', e => {
   if (e.target.closest('[data-act="fly"]')) { const isl = islandById(portSel); flyTo(isl.port.x, isl.port.y, 1500); }
 });
 
-const KIND = { handel: 'Handel', kampf: 'Kampf', hafen: 'Häfen', werkstatt: 'Werkstatt' };
+const KIND = { handel: 'Handel', kampf: 'Kampf', hafen: 'Häfen', werkstatt: 'Werkstatt', auftrag: 'Aufträge' };
 function renderLog() {
   const el = tabs.log;
   const chips = Object.entries(KIND).map(([k, l]) => `<button type="button" data-kind="${k}" class="chip ${k} ${logFilter.has(k) ? 'on' : ''}" aria-pressed="${logFilter.has(k)}">${l}</button>`).join('');

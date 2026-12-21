@@ -18,7 +18,7 @@ export function createMinimap(card, map) {
   legend.innerHTML = '<span style="color:#f0c75e">●</span> Händler <span style="color:#ff5a4e">●</span> Piraten <span style="color:#ff9a8f">●</span> Spieler';
   card.append(legend);
   const ctx = canvas.getContext('2d');
-  let size = 0, k = 1, base = null, lastDraw = 0;
+  let size = 0, k = 1, base = null, lastDraw = 0, target = null;
 
   /** Inseln einmal vorzeichnen, das ändert sich nie */
   function drawBase() {
@@ -52,6 +52,10 @@ export function createMinimap(card, map) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(base, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (target) {                                     // Ziel der Postfahrt: pulsierender grüner Kreis
+      ctx.strokeStyle = '#7ce0a3'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(target.x * k, target.y * k, 7 + 1.5 * Math.sin(now / 250), 0, Math.PI * 2); ctx.stroke();
+    }
     ctx.fillStyle = '#c98a4a';
     for (const c of state.crates ?? []) ctx.fillRect(c.x * k - 1.5, c.y * k - 1.5, 3, 3);
     for (const s of state.ships) {
@@ -69,5 +73,9 @@ export function createMinimap(card, map) {
     }
   }
 
-  return { update };
+  return {
+    update,
+    /** Hafen markieren (Insel-ID) oder null */
+    setTarget(id) { target = map.islands.find(i => i.id === id)?.port ?? null; },
+  };
 }

@@ -196,6 +196,8 @@ flowchart TB
 
 **Stand der offenen Welt:** Fünf Inseln mit Häfen, Schutzzonen und eigener Wirtschaft (Lager, Produktionsketten, Bevölkerung), Laderaum, Anlegen durch Einsegeln, NPC-Händler und Piraten, Beutekisten, Interessengebiete und KI-Kapitäne über das Netzwerk (`npm run bots`). Noch offen aus Phase 4: Wracks, Versicherung, Marktaufträge zwischen Spielern.
 
+**Stand Aufträge:** Stadtaufträge zahlen bei Mangel einen Bonus auf den Marktpreis, Postfahrten sichern ein kleines Einkommen ohne Startgeld. Eine kurze Einführung zeigt neuen Kapitänen die ersten Schritte. Noch offen: Handelsaufträge zwischen Spielern (Auktionshaus).
+
 **Stand Handwerk (Phase 5, erste Fassung):** 24 Waren in drei Produktionsketten (Schiffbau, Eisen, Genuss), alle Werte in `src/config/wirtschaft.js`. Jeder Spieler kann eine Werkstatt in einem Hafen bauen: Rezepte mit Produktionstimer, Werkstattlager und drei Ausbauzweige mit langen Timern (Werkbänke, Lager, Handwerke). Noch offen: Qualität, Meisterschaft, Zonen, NPC-Notreserven, Gildenhilfe beim Ausbau.
 
 **Ideen für Phase 5 (Gilden), bewusst noch nicht gebaut:** Werkstätten, die Rohstoffe einer Insel weiterverarbeiten (z. B. Rumbrennerei, Seilerei), Kontore mit eigenem Lager in fremden Häfen, gemeinsames Gildenlager, Konvois mit Geleitschutz, Kapitäne als angeheuerte NPCs.

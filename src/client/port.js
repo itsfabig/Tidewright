@@ -26,7 +26,7 @@ const CATEGORY = {
   nahrung: 'Nahrung', rohstoff: 'Rohstoffe', bauteil: 'Bauteile', handelsware: 'Handelswaren', munition: 'Munition', proviant: 'Proviant',
 };
 const CARGO = new Set(['nahrung', 'rohstoff', 'bauteil', 'handelsware']);
-const TABS = [['market', 'Markt'], ['board', 'Preise'], ['workshop', 'Werkstatt'], ['yard', 'Werft'], ['equip', 'Ausrüstung']];
+const TABS = [['market', 'Markt'], ['jobs', 'Aufträge'], ['board', 'Preise'], ['workshop', 'Werkstatt'], ['yard', 'Werft'], ['equip', 'Ausrüstung']];
 
 /** Restzeit als Text: 45 s, 3:05 min, 2 h 10 min */
 export function fmtLeft(ms) {
@@ -41,8 +41,9 @@ export function fmtLeft(ms) {
  * root: leeres Element im Spielfeld, wird zum Hafen-Fenster.
  * send(msg): Nachricht an den Server. onSail(): Spieler will auslaufen.
  * onClose(): Hafen-Fenster geschlossen (zurück zum Startfenster).
+ * tip(): Element mit einem Hinweis über den Reitern oder null.
  */
-export function createPort(root, { send, onSail, onClose }) {
+export function createPort(root, { send, onSail, onClose, tip = () => null }) {
   let data = null;               // { profile, port, market }
   let tab = 'market', qty = 10, busy = false, message = '', bad = false, sailing = false;
   let batches = 5, clockOffset = 0, refreshAsked = false;
@@ -97,7 +98,8 @@ export function createPort(root, { send, onSail, onClose }) {
         const cargo = CARGO.has(m.category);
         const hold = cargo ? count(m.item, 'ship') : 0, store = count(m.item, 'port');
         const buy = m.stock >= qty ? buyTotal(m, qty) : null;
-        const sell = sellTotal(m, qty);
+        const o = m.order;            // Stadtauftrag: Bonus beim Verkauf, kein Einkauf
+        const sell = sellTotal(m, qty) + (o ? Math.min(qty, o.left) * o.bonus : 0);
         const unit = m.stock > 0 ? buyTotal(m, 1) : null;
         const trend = m.stock < m.target * 0.5 ? 'knapp' : m.stock > m.target * 1.5 ? 'reichlich' : '';
         const from = hold >= qty ? 'hold' : store >= qty ? 'store' : null;
@@ -106,11 +108,12 @@ export function createPort(root, { send, onSail, onClose }) {
           el('div', { className: 'port-name' },
             el('b', {}, m.name, m.produced ? el('em', { className: 'made', title: 'Wird auf dieser Insel hergestellt' }, ' · von hier') : null),
             el('small', {}, `${unit == null ? 'ausverkauft' : fmt(unit) + ' G'} · Lager der Insel ${fmt(m.stock)}`, trend ? el('em', { className: trend }, ` · ${trend}`) : null),
+            o ? el('small', { className: 'port-order' }, `Stadtauftrag: noch ${fmt(o.left)} gesucht, +${o.bonus} G pro Stück`) : null,
             el('small', {}, cargo ? `An Bord ${fmt(hold)}${store ? ` · dein Hafenlager ${fmt(store)}` : ''}` : `Dein Hafenlager ${fmt(store)} (an Bord laden unter Ausrüstung)`)),
           el('div', { className: 'port-btns' },
-            btn(buy == null ? 'zu wenig da' : noRoom ? 'Laderaum voll' : `Kaufen ${fmt(buy)} G`,
+            btn(o ? 'wird gesucht' : buy == null ? 'zu wenig da' : noRoom ? 'Laderaum voll' : `Kaufen ${fmt(buy)} G`,
               () => act({ action: 'trade', item: m.item, qty, place: cargo ? 'hold' : 'store' }),
-              { disabled: buy == null || buy > gold() || noRoom, cls: 'buy' }),
+              { disabled: !!o || buy == null || buy > gold() || noRoom, cls: 'buy' }),
             btn(`Verkaufen ${fmt(sell)} G`, () => act({ action: 'trade', item: m.item, qty: -qty, place: from }),
               { disabled: !from, cls: 'sell' })));
       })));
@@ -121,6 +124,53 @@ export function createPort(root, { send, onSail, onClose }) {
         'Jede Ware liegt hier wirklich im Lager. Wenig Bestand heißt hoher Preis, und Nachschub kommt nur per Schiff.'),
       el('p', { className: 'port-hint' }, `Laderaum: ${cargoAboard()} von ${cargoCap()} belegt. Volle Laderäume machen das Schiff etwas langsamer.`),
       qtyPick, rows,
+    ];
+  }
+
+  // ---------------------------------------------------------------- Aufträge
+  const portName = id => data.board?.[id]?.name ?? id;
+
+  /** Hafen, in dem eine Ware gerade am wenigsten kostet (ohne den Zielhafen) */
+  function cheapestSource(item, except) {
+    let best = null;
+    for (const [id, b] of Object.entries(data.board ?? {})) {
+      const p = b.prices[item];
+      if (id === except || p?.buy == null || !(p.stock >= 1) || data.orders.some(o => o.port === id && o.item === item)) continue;
+      if (!best || p.buy < best.buy) best = { id, buy: p.buy };
+    }
+    return best;
+  }
+
+  function jobsView() {
+    const here = data.port?.id, cur = data.mail?.current;
+    const list = [...(data.orders ?? [])].sort((a, b) => (b.port === here) - (a.port === here));
+    return [
+      el('section', { className: 'port-group' },
+        el('h3', {}, 'Stadtaufträge'),
+        el('p', { className: 'port-hint' }, 'Diese Städte brauchen dringend Ware und zahlen einen Bonus auf den Marktpreis. Du musst nichts annehmen: Verkauf die Ware dort, bevor es ein anderer tut.'),
+        list.length ? list.map(o => {
+          const src = cheapestSource(o.item, o.port), sell = data.board?.[o.port]?.prices[o.item]?.sell ?? 0;
+          const hold = count(o.item, 'ship'), store = count(o.item, 'port');
+          const from = hold ? 'hold' : 'store', n = Math.min(o.left, hold || store, 1000);
+          return el('div', { className: 'port-row' },
+            el('div', { className: 'port-name' },
+              el('b', {}, `${portName(o.port)} sucht ${fmt(o.left)} ${goodName(o.item)}`),
+              el('small', { className: 'port-order' }, `Zahlt etwa ${fmt(Math.round(sell + o.bonus))} G pro Stück, davon ${o.bonus} G Bonus · noch ${Math.max(1, Math.round(o.seconds / 60))} min`),
+              el('small', {}, src ? `Am günstigsten in ${portName(src.id)} für ${fmt(Math.round(src.buy))} G` : 'Zurzeit nirgends zu kaufen', hold ? ` · an Bord ${fmt(hold)}` : '')),
+            o.port === here ? el('div', { className: 'port-btns' },
+              btn(n ? `${fmt(n)} abliefern` : 'nichts dabei', () => act({ action: 'trade', item: o.item, qty: -n, place: from }), { disabled: !n, cls: 'buy' })) : null);
+        }) : el('p', { className: 'port-hint' }, 'Gerade fehlt nirgends etwas Dringendes. Schau später noch einmal vorbei.')),
+      el('section', { className: 'port-group' },
+        el('h3', {}, 'Postfahrten'),
+        el('p', { className: 'port-hint' }, 'Post gibt es immer, sie braucht keinen Laderaum und kein Startgold. Wirst du unterwegs besiegt, ist sie weg.'),
+        cur ? el('div', { className: 'port-row' },
+          el('div', { className: 'port-name' },
+            el('b', {}, `Post für ${portName(cur.to)} an Bord`),
+            el('small', {}, `${fmt(cur.reward)} G, sobald du dort einläufst`)),
+          el('div', { className: 'port-btns' }, btn('Zurückgeben', () => act({ action: 'mail_drop' }), { cls: 'sell' })))
+          : (data.mail?.offers ?? []).map(m => el('div', { className: 'port-row' },
+            el('div', { className: 'port-name' }, el('b', {}, `Nach ${portName(m.to)}`), el('small', {}, `${fmt(m.reward)} G bei Ankunft`)),
+            el('div', { className: 'port-btns' }, btn('Annehmen', () => act({ action: 'mail', to: m.to }), { cls: 'buy' }))))),
     ];
   }
 
@@ -370,7 +420,7 @@ export function createPort(root, { send, onSail, onClose }) {
     const why = seaworthiness(s, count('proviant', 'ship'));
     const poor = gold() < PORT_RULES.aidGoldLimit && why.length > 0;
     const body = el('div', { className: 'port-body' },
-      tab === 'market' ? marketView() : tab === 'board' ? boardView() : tab === 'workshop' ? workshopView()
+      tab === 'market' ? marketView() : tab === 'jobs' ? jobsView() : tab === 'board' ? boardView() : tab === 'workshop' ? workshopView()
         : tab === 'yard' ? yardView() : equipView());
     root.append(el('div', { className: 'port-box' },
       el('div', { className: 'port-head' },
@@ -379,6 +429,7 @@ export function createPort(root, { send, onSail, onClose }) {
         el('button', { type: 'button', className: 'port-x', ariaLabel: 'Hafen schließen', onclick: close }, '×')),
       el('div', { className: 'port-ship' },
         `${s.typeName} ${s.name} · Rumpf ${s.hull} % · Takelage ${s.rig} % · ${s.crew} Mann · Laderaum ${cargoAboard()}/${cargoCap()}`),
+      tip(),
       el('div', { className: 'port-tabs', role: 'tablist' },
         TABS.map(([id, label]) => el('button', {
           type: 'button', role: 'tab', ariaSelected: String(tab === id), className: tab === id ? 'on' : '',
@@ -417,7 +468,7 @@ export function createPort(root, { send, onSail, onClose }) {
       busy = false;
       if (msg.error) { message = msg.error; bad = true; }
       else {
-        data = { profile: msg.profile, port: msg.port, market: msg.market, board: msg.board, workshop: msg.workshop };
+        data = { profile: msg.profile, port: msg.port, market: msg.market, board: msg.board, workshop: msg.workshop, orders: msg.orders ?? [], mail: msg.mail ?? null };
         if (msg.workshop?.now) clockOffset = msg.workshop.now - Date.now();
         refreshAsked = false;
         message = msg.message || ''; bad = false;
