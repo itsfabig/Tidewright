@@ -9,6 +9,7 @@
     "server": "node server/index.mjs",
     "bots": "node scripts/bots.mjs",
     "simulation": "node scripts/wirtschaft-sim.mjs",
+    "spieler": "node scripts/spieler-sim.mjs",
     "test": "node --test"
   },
   "engines": {

@@ -98,6 +98,19 @@ npm run simulation                                   6 Stunden, 20 Werkstätten 
 npm run simulation -- 12 --werkstaetten 50 --ausbau
 ```
 
+**Ganze Spielwelt mit KI-Spielern vorspulen:** Hier segeln die Spieler wirklich. Jeder hat ein eigenes Konto, handelt, kämpft, fährt Post, baut Werkstätten, beliefert sie und meldet sich zwischendurch ab. Segeln, Inseln und Werkstätten laufen dabei gleich schnell, je nach Rechner und Spielerzahl etwa 50- bis 200-mal so schnell wie echt.
+
+```
+npm run spieler                                24 Stunden Weltzeit, 20 Spieler
+npm run spieler -- 48 --spieler 40             mehr Spieler, länger
+npm run spieler -- 12 --mix haendler=4,handwerker=6,pirat=2
+npm run spieler -- 48 --ausbau nie             Werkstätten ohne Ausbau (oder lohnt, alles)
+npm run spieler -- 24 --spieler 0              Vergleich: nur NPCs
+npm run spieler -- 1 --tempo 20                genau 20-mal so schnell wie echt
+```
+
+Spielstile: `haendler`, `handwerker` (baut aus, was sich bezahlt macht), `ausbauer` (baut alles aus), `pirat` und `cozy` (kurze Sitzungen, Post, eine Werkstatt mit Verwalter). Weitere Optionen: `--startwert 7` für einen anderen Verlauf, `--dauer-online` ohne Pausen, `--json datei.json` für alle Messwerte. Am Ende stehen Verdienst je Spielstil, Goldmenge, Gewinn jeder Werkstatt, Preise, Lager und ob eine Insel stillsteht.
+
 Rechnet die Welt ohne Browser im Schnelldurchlauf, einmal ohne und einmal mit Werkstätten, die nur der Verwalter betreibt. Danach zeigt eine Tabelle Gewinn, Preise und Einwohner im Vergleich.
 
 ### Beobachter-Modus (God Mode)
@@ -264,9 +277,12 @@ test/pirates.test.js    Tests für Rümpfe und Piratenstufen
 test/ships.test.js      Tests für Schiffsverlust, Versicherung und Werft
 test/orders.test.js     Tests für Stadtaufträge, Postfahrten und Einführung
 test/workshop.test.js   Tests für Warenliste, Rezepte, Werkstatt (Regeln, Speicher-Konto, Server) und Händlerrouten
+test/spieler-sim.test.js Tests der Spieler-Simulation und des Servers ohne eigene Uhr
 scripts/serve.mjs       Mini-Webserver für npm start (auch vom Server genutzt)
 scripts/bots.mjs        KI-Kapitäne, die sich wie Spieler verbinden (npm run bots)
 scripts/wirtschaft-sim.mjs  Was bringen Werkstätten? Simulation ohne Browser (npm run simulation)
+scripts/spieler-sim.mjs KI-Spieler in der ganzen Spielwelt, vorgespult (npm run spieler)
+scripts/ki/             KI-Spieler: spieler.mjs (Spielstile, Segeln, Handel), werkstatt.mjs, auswertung.mjs
 ```
 
 ## Architektur: Logik und Darstellung getrennt
