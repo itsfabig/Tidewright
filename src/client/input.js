@@ -19,6 +19,7 @@ export function createInput(canvas) {
 
   addEventListener('keydown', e => {
     if (e.target.closest && e.target.closest('button') && (e.code === 'Space' || e.code === 'Enter')) return;
+    if (e.target.matches?.('input, textarea, select') && e.code !== 'Escape') return;   // wer tippt, steuert nicht
     const k = e.code;
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault();
     held.add(k);
@@ -28,7 +29,8 @@ export function createInput(canvas) {
     if (k === 'Space') fire = 'auto';
     if (k === 'KeyQ') fire = 'port';
     if (k === 'KeyE') fire = 'starboard';
-    if (k === 'KeyP' || k === 'Escape') handlers.pause?.();
+    if (k === 'KeyP') handlers.pause?.();
+    if (k === 'Escape') handlers.menu?.();
     if (k === 'KeyR') handlers.restart?.();
     if (k === 'KeyM') handlers.mute?.();
     if (k === 'Digit1' || k === 'Numpad1') ammo = 'round';

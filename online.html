@@ -45,24 +45,9 @@
       <div class="lbl">Blauer Pfeil: Windrichtung</div>
     </div>
 
-    <!-- HUD: Zustand beider Schiffe (Inhalt wird per Skript aufgebaut) -->
+    <!-- HUD: Zustand beider Schiffe und Steuerstand (Inhalt baut hud.js auf) -->
     <div class="card" id="shipsCard"></div>
-
-    <!-- HUD: Steuerstand -->
-    <div class="card" id="helmCard">
-      <div><div class="lbl">Fahrt</div><div class="val" id="speedTxt">0,0 kn</div></div>
-      <div><div class="lbl">Kurs zum Wind</div><div class="val" id="posTxt">Halber Wind</div></div>
-      <div><div class="lbl" id="sailTxt">Segel 50 %</div><div id="sailPips"><i></i><i></i></div>
-        <div class="lbl" style="margin-top:4px">Ruder</div><div id="rudder"><i></i></div></div>
-      <div class="guns">
-        <div class="reload" id="rlPort"><div class="lbl">Backbord (links) <span></span></div><div class="bar"><i></i></div></div>
-        <div class="reload" id="rlStar"><div class="lbl">Steuerbord (rechts) <span></span></div><div class="bar"><i></i></div></div>
-      </div>
-      <div class="abilities" id="abilities" aria-label="Fähigkeiten"></div>
-      <div><div class="lbl">Munition (1, 2, 3)</div><div class="chips" id="ammoChips"><span>Rund</span><span>Kette</span><span>Kartätsche</span></div></div>
-      <div><div class="lbl">Reparatur (F, G)</div><div class="chips" id="repChips"><span>Rumpf</span><span>Takelage</span></div></div>
-      <div><div class="lbl">Visier (Maus)</div><div class="val" id="aimTxt">250 m</div></div>
-    </div>
+    <div class="card" id="helmCard"></div>
 
     <div id="vignette"></div>
     <div id="banner" aria-live="polite"></div>
@@ -78,6 +63,7 @@
     </div>
   </div>
 
+  <!-- Tastenliste, zieht beim Start in das Optionsfenster um (options.js) -->
   <div id="controls">
     <div><kbd>W</kbd><kbd>S</kbd> Segel setzen / reffen (0, 50, 100 %)</div>
     <div><kbd>A</kbd><kbd>D</kbd> Ruder nach Backbord / Steuerbord</div>
@@ -92,7 +78,7 @@
     <div><kbd>F</kbd> Rumpf reparieren · <kbd>G</kbd> Takelage reparieren</div>
     <div><kbd>Mausrad</kbd> Zoom · <kbd>Umschalt</kbd>+<kbd>Mausrad</kbd> Neigen</div>
     <div><kbd>Mittlere Maustaste</kbd> oder <kbd>Umschalt</kbd>+<kbd>Linksklick</kbd> ziehen: Kamera drehen · <kbd>C</kbd> zurücksetzen</div>
-    <div><kbd>M</kbd> Ton</div>
+    <div><kbd>M</kbd> Ton · <kbd>Esc</kbd> Optionen</div>
     <div>Hafen anlaufen: in den gelben Ring vor der Stadt segeln · Im weißen Kreis (Schutzzone) wird nicht geschossen</div>
   </div>
 </main>

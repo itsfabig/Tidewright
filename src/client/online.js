@@ -28,6 +28,7 @@ import { createAccount } from './account.js';
 import { createPort } from './port.js';
 import { createMinimap } from './minimap.js';
 import { createGuide } from './guide.js';
+import { createOptions } from './options.js';
 
 const SEND_INTERVAL = 0.05;          // Ruder und Visier höchstens 20-mal pro Sekunde senden
 const $ = id => document.getElementById(id);
@@ -249,14 +250,18 @@ function docked(msg) {
 addEventListener('pointerdown', () => Sound.init());
 addEventListener('keydown', () => Sound.init());
 const muteBtn = $('muteBtn');
+let muted = false;
 const toggleMute = () => {
   Sound.init();
-  const m = Sound.toggle();
+  const m = muted = Sound.toggle();
   muteBtn.textContent = m ? 'Ton aus' : 'Ton an';
   muteBtn.setAttribute('aria-pressed', String(m));
+  Options.refresh();
 };
+const Options = createOptions(stage, { renderer, isMuted: () => muted, toggleMute, note: 'Die Welt läuft weiter, solange dieses Fenster offen ist.' });
 muteBtn.addEventListener('click', toggleMute);
 Input.on('mute', toggleMute);
+Input.on('menu', Options.toggle);
 // Pause und Neustart gibt es online nicht: die Welt läuft für alle weiter
 
 /** Eigenes Kommando an den Server schicken (Einmal-Aktionen sofort) */
