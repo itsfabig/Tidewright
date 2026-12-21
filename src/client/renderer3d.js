@@ -37,7 +37,8 @@ import { createIslands3D } from './islands3d.js';
 import { settingsFor, savedChoice, createFrameGovernor, lowerLevel } from './quality.js';
 import { SUN } from './gfx/common.js';
 import { createIslandShape } from './gfx/coast.js';
-import { createWater, coastTexture, createSky, createReflection, skyEnvironment, swellAt, SKY_COLORS } from './gfx/water.js';
+import { createWater, coastTexture, createSky, createReflection, skyEnvironment, SKY_COLORS } from './gfx/water.js';
+import { swellAt } from './gfx/sea.js';
 import { createShipyard, dimsOf, outlineGeometry } from './gfx/ship3d.js';
 import { createEffects } from './gfx/effects.js';
 
@@ -199,9 +200,9 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
     v.root.visible = visible; v.shadow.visible = visible && sinkDepth < 3 && !Q.shadows;
     if (!visible) return v;
 
-    const t = state.time, ch = Math.cos(s.heading), sh = Math.sin(s.heading);
+    const t = seaTime, ch = Math.cos(s.heading), sh = Math.sin(s.heading);
     // Schiff liegt auf den Wellen: Höhe und Neigung aus derselben Formel wie das Wasser
-    const w = swellAt(s.x, s.y, wt, t, calm ? 0 : amp);
+    const w = swellAt(s.x, s.y, t, calm ? 0 : amp);
     const near = camera.position.distanceToSquared(v.root.position);
     v.root.position.set(s.x, w.h * 0.8, s.y);
     v.root.rotation.y = -s.heading;
@@ -664,6 +665,8 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
   }
   applyQuality();
 
+  // Eigene Uhr für Wellen, Wolken und Möwen: läuft mit den Bildern, unabhängig von Server und Netz
+  let seaTime = 0;
   function render(state, frameDt, live) {
     if (govern) {
       if (govern.sample(frameDt) != null) resize();                // auto: Auflösung an die Bildrate anpassen
@@ -671,23 +674,22 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
         Q = settingsFor('auto', lowerLevel(Q.level)); applyQuality(); api.onQuality?.();
       }
     }
-    if (live) { effects.update(frameDt); updateTexts(frameDt); spawnDamageFx(state, frameDt); }
+    if (live) { seaTime += frameDt; effects.update(frameDt); updateTexts(frameDt); spawnDamageFx(state, frameDt); }
     checkSalvos(state);
     trauma = Math.max(0, trauma - frameDt * 1.4);
     const player = Sim.getShip(state, 'player'), enemy = Sim.getShip(state, state.enemyId ?? 'enemy');
 
     const wt = windVec(state), wu = water.mat.uniforms;
-    wu.uTime.value = skyDome.material.uniforms.uTime.value = state.time;
-    wu.uWind.value.set(wt.x, wt.y); skyDome.material.uniforms.uWind.value.set(wt.x, wt.y);
+    wu.uTime.value = skyDome.material.uniforms.uTime.value = seaTime;
 
     placeCamera(player, frameDt);
-    effects.wake(state, L, Q.wakeEvery, wt, amp);
+    effects.wake(state, L, Q.wakeEvery, seaTime, amp);
     for (const s of state.ships) updateShip(state, s, wt);
     for (const id in ships) if (!state.ships.some(s => s.id === id)) dropShip(id);
     updateArcs(ships[player.id], player, enemy);
     updateAim(player);
     updateBalls(state);
-    islands?.update(state, camera, { dt: live ? frameDt : 0, wind: wt, amp });
+    islands?.update(state, camera, { time: seaTime, dt: live ? frameDt : 0, wind: wt, amp });
     effects.draw();
 
     // Spiegelung nur, wenn man sie sieht: nah genug und nicht senkrecht von oben

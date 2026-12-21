@@ -196,6 +196,7 @@ src/
       noise.js          Zufall und Rauschen (ohne Three.js, auch für Tests)
       water.js          Meer, Himmel, Wolkenschatten, Spiegelung
       coast.js          Küstenlinie, Berge und Baugrund aus den Kreisen der Seekarte
+      sea.js            Seegang: Richtung und Form der großen Wellen
       nature.js         Boden, Bäume, Palmen
       town.js           Hafenstädte, je Insel mit eigenen Bauten
       ship3d.js         Schiffsmodell nach Maßen, Segel im Shader
