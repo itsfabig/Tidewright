@@ -43,7 +43,7 @@ import { WebSocketServer } from 'ws';
 import { staticHandler } from '../scripts/serve.mjs';
 import { createWorld, loadoutFromDb, conditionForDb, TICK } from './world.mjs';
 import { createObserver, adminAccess, goodsText } from './observer.mjs';
-import { sanitizeWorkshopRequest, workshopView, workshopAction } from './workshops.mjs';
+import { sanitizeWorkshopRequest, createWorkshops } from './workshops.mjs';
 import { createOrders, mailOffers } from './orders.mjs';
 import { SHIP_TYPES, insuranceCost, insurancePays, resaleValue, builtIn, insurable, sellable, randomShipName } from '../src/config/schiffe.js';
 import { loadEnv } from './env.mjs';
@@ -107,6 +107,12 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     eco: () => world.economy, now: () => world.state.time,
     onEvent: (text, port) => observer.note('auftrag', text, { port }),
   });
+  const workshops = createWorkshops({
+    eco: () => world.economy, timeScale: worldOpts.economySpeed ?? 1, log,
+    blocked: (port, item) => !!orders.find(port, item),
+    note: (text, port) => observer.note('werkstatt', text, { port }),
+  });
+  if (accounts?.workshopsAll) await workshops.loadAll(accounts);
   const access = adminAccess(adminKey, host);
   const economySpeed = worldOpts.economySpeed ?? 1;
   const configBody = JSON.stringify({ auth: publicAuth ? { url: publicAuth.url, key: publicAuth.key } : null });
@@ -131,6 +137,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     conn.captain = `gast-${id}`;
     guests.ensurePlayer(conn.captain, `Gast ${id}`);          // legt den Gast synchron an
     conn.name = null;
+    conn.report = false;
     conn.port = guests.players.get(conn.captain)?.ships[0].port ?? 'port_royal';
     world.setLabel(id, null);
     world.setFocusPort(id, conn.port);
@@ -163,6 +170,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       conns.delete(id);
       guests.players.delete(`gast-${id}`);
       orders.dropMail(`gast-${id}`);
+      workshops.remove(`gast-${id}`);
       log(`Spieler ${id} getrennt, online: ${conns.size}`);
     });
     ws.on('error', () => {});
@@ -219,6 +227,8 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       // Als Gast unterwegs? Die Gastfahrt endet ohne Folgen.
       world.dropShip(id);
       orders.dropMail(`gast-${id}`);
+      workshops.remove(`gast-${id}`);
+      conn.report = true;                                 // Was war los, während er weg war?
       conn.user = { id: user.id, name: profile.name };
       conn.store = accounts;
       conn.captain = user.id;
@@ -252,7 +262,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     const st = extra.profile ? extra : await conn.store.portState(conn.captain);
     const isl = islandById(conn.port);
     const board = Eco.priceBoard(world.economy);
-    const workshop = await workshopView(conn.store, conn.captain, { timeScale: economySpeed }, extra.workshop);
+    const workshop = await workshops.view(conn.store, conn.captain, { name: who(conn), withReport: conn.report });
     return {
       profile: st.profile,
       workshop,
@@ -385,8 +395,11 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       else if (req.action.startsWith('ship_')) res = await shipAction(conn, req);
       else if (req.action === 'mail' || req.action === 'mail_drop') res = mailAction(conn, req);
       else if (req.action.startsWith('ws_')) {
-        res = await workshopAction(conn.store, captain, req, { port: conn.port, timeScale: economySpeed });
-        observer.note('werkstatt', `${who(conn)} in ${islandById(conn.port).name}: ${res.message}`, { port: conn.port });
+        res = await workshops.action(conn.store, captain, req, { port: conn.port, name: who(conn) });
+        if (req.action === 'ws_seen') conn.report = false;
+        if (/^ws_(build|type|set|upgrade|close)$/.test(req.action)) {
+          observer.note('werkstatt', `${who(conn)} in ${islandById(conn.port).name}: ${res.message}`, { port: conn.port });
+        }
       } else {
         // Werft und Ausrüstung: fehlendes Material erst aus dem echten Markt ins Hafenlager kaufen
         const st = await conn.store.portState(captain);
@@ -444,6 +457,8 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       log(`${voyage.name} läuft aus ${islandById(conn.port).name} aus (Rumpf ${lo.hull} %, ${lo.crew} Mann, Ladung ${Object.values(cargo).reduce((a, n) => a + n, 0)})`);
       observer.note('hafen', `${who(conn)} läuft aus ${islandById(conn.port).name} aus${goodsText(cargo) ? ` mit ${goodsText(cargo)}` : ' (leer)'}`, { port: conn.port, ship: world.shipOf(id) });
       conn.port = null;
+      conn.report = false;
+      workshops.startReport(captain);
       reply({ profile: lo.profile, mail: orders.mailOf(captain) });
     } catch (err) {
       if (!err.player) log(`Auslaufen fehlgeschlagen: ${err.message}`);
@@ -490,6 +505,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       if (!conn || conn.captain !== captain) return;
       port = (lost && activeShip(profile)?.port) || port;
       conn.port = port;
+      conn.report = true;
       world.setFocusPort(playerId, port);
       send(conn.ws, { type: 'docked', port, outcome, wins: voyage.wins, gold: voyage.gold, mail, mailLost, lost: loss ?? undefined, cause: ship.cause || null, cargo, profile });
     }).catch(err => log(`Fahrt von ${voyage.name} nicht gespeichert: ${err.message}`));
@@ -511,7 +527,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
   function broadcastAdmins() {
     const admins = [...conns.values()].filter(c => c.admin && c.ws.readyState === c.ws.OPEN);
     if (snapCount % 10 === 0) {
-      const eco = JSON.stringify({ ...observer.ecoMessage(), speed: economySpeed });   // misst auch ohne Beobachter
+      const eco = JSON.stringify({ ...observer.ecoMessage(), speed: economySpeed, shops: workshops.overview() });   // misst auch ohne Beobachter
       for (const c of admins) c.ws.send(eco);
     }
     if (!admins.length || snapCount % 2) return;
@@ -549,16 +565,19 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
 
   // Wirtschaft regelmäßig sichern (nur mit Datenbank)
   const saveWorld = () => accounts?.saveWorld?.(world.economy).catch(err => log(`Wirtschaft nicht gespeichert: ${err.message}`));
-  const saver = accounts?.saveWorld ? setInterval(saveWorld, SAVE_EVERY * 1000) : null;
+  const saveAll = () => Promise.all([saveWorld(), workshops.save()]);
+  const saver = accounts ? setInterval(saveAll, SAVE_EVERY * 1000) : null;
+  const crafting = setInterval(() => workshops.tick(), 1000);
 
   return new Promise((ok, fail) => {
     http.once('error', fail);
     http.listen(port, host, () => {
       const actual = http.address().port;
       ok({
-        port: actual, world, guests, saveWorld, observer, orders,
+        port: actual, world, guests, saveWorld, saveAll, observer, orders, workshops,
         close: () => new Promise(done => {
           clearInterval(loop);
+          clearInterval(crafting);
           if (saver) clearInterval(saver);
           for (const c of conns.values()) c.ws.terminate();
           wss.close();
@@ -621,8 +640,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     else console.log(`Beobachter-Modus (God Mode): http://localhost:${s.port}/beobachter.html${access.mode === 'open' ? '  (ohne Schlüssel, nur auf diesem Rechner)' : '  (mit ADMIN_SCHLUESSEL)'}`);
     if (economySpeed !== 1) console.log(`Zeitraffer: Die Inselwirtschaft läuft ${economySpeed}-mal so schnell.`);
     if (host === '0.0.0.0') for (const ip of lanAddresses()) console.log(`  im Heimnetz: http://${ip}:${s.port}/online.html`);
-    // Beim Beenden die Wirtschaft noch einmal sichern
-    process.once('SIGINT', async () => { await s.saveWorld(); process.exit(0); });
+    // Beim Beenden Wirtschaft und Werkstätten noch einmal sichern
+    process.once('SIGINT', async () => { await s.saveAll(); process.exit(0); });
   }).catch(err => {
     console.error(err.code === 'EADDRINUSE' ? `Port ${port} ist schon belegt. Anderer Port: PORT=3000 npm run server` : err);
     process.exit(1);

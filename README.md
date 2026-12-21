@@ -60,7 +60,12 @@ So spielt es sich:
 - **Schiffsverlust:** Wirst du besiegt, ist dein Schiff mit allem an Bord weg. In der Werft kannst du es versichern: Der Beitrag kostet 15 % des Kaufpreises, beim Verlust gibt es 60 % zurück. Wer kein Schiff mehr hat, bekommt in Port Royal kostenlos eine Schaluppe mit etwas Munition und Proviant.
 - **Neue Schiffe:** Die Werft verkauft Schaluppe (500 Gold), Brigg (1.500, größter Laderaum), Fregatte (3.500) und schwere Fregatte (9.000). Fregatten bauen nur Port Royal und Eichenholm. Du kannst bis zu fünf Schiffe besitzen und zwischen ihnen wechseln. Preise und Werte stehen in `src/config/schiffe.js`.
 - **Waren und Ketten:** 24 Waren in drei Produktionsketten: Schiffbau (Holz → Planken → Rumpfteile, Hanf → Tauwerk und Segeltuch), Eisen (Erz und Holzkohle → Eisen → Kanonen, Werkzeug, Munition) und Genuss (Baumwolle → Tuch → Kleidung, Zucker → Rum, Tabak → Zigarren). Jede Insel hat Schwerpunkte, jeden Rohstoff gibt es auf mindestens zwei Inseln.
-- **Werkstatt:** Im Hafenfenster unter *Werkstatt* baust du für 250 Gold eine eigene Werkstatt im aktuellen Hafen (eine pro Kapitän). Aufträge nehmen die Zutaten aus Hafenlager und Laderaum und laufen mit Timer, fertige Ware wartet im Werkstattlager. Drei Ausbauzweige mit langen Bauzeiten: *Werkbänke* (mehr Aufträge, schneller), *Lager* (mehr Platz) und *Handwerke* (schwierigere Rezepte). Mit `ZEITRAFFER=20` laufen auch diese Timer zwanzigmal so schnell.
+- **Werkstätten:** Der Knopf *Werkstätten* unten im Hafenfenster öffnet einen eigenen Bildschirm. Es gibt fünf Handwerke: Sägewerk, Schmiede, Weberei, Brennerei und Tabakstube. Jede Werkstatt kann nur die Rezepte ihres Handwerks und darf in jedem Hafen stehen. Du kannst bis zu drei führen (250, 750 und 2.000 Gold). Ob sich ein Ort lohnt, zeigt die Anzeige „Holz hier: billig, Planken hier: gefragt“.
+  - **Dauerproduktion:** Du wählst ein Rezept, und die Werkstatt stellt es in Schleife her, auch wenn du auf See oder abgemeldet bist. Sie hält an, wenn Rohstoffe fehlen, das Lager voll, die Kasse leer oder dein Stopp-Ziel erreicht ist.
+  - **Verwalter:** Er kauft Rohstoffe bis zu deinem Höchstpreis und verkauft Ware ab deinem Mindestpreis. Löhne und Einkäufe zahlt er nur aus der Kasse der Werkstatt. Reine Automatik wirft mit Absicht kaum Gewinn ab, der kommt durch gute Standorte und eigene Fahrten.
+  - **Ausbau:** Jede Werkstatt hat einen Forschungsbaum mit elf Ausbauten für Tempo, Rezepte, Ausbeute und Lager, mit Bauzeiten von 10 Minuten bis 12 Stunden.
+  - **Bericht:** Nach dem Anlegen steht im Hafenfenster, was in deiner Abwesenheit hergestellt, gekauft und verkauft wurde.
+  - Produziert wird nur, solange der Server läuft, genau wie auf den Inseln. Mit `ZEITRAFFER=20` läuft alles zwanzigmal so schnell. Alle Zahlen stehen in `src/config/wirtschaft.js`.
 - **NPCs:** Händler fahren Waren zwischen den Inseln, fliehen vor Gefahr und streichen notfalls die Flagge. Besiegte Schiffe hinterlassen eine Kiste mit Beute.
 - **Piraten in vier Stufen:** Schaluppe (I, 50 Gold Kopfgeld), Brigg (II, 110), Fregatte (III, 220) und schwere Fregatte (IV, 500). Höhere Stufen haben mehr Kanonen, Mannschaft und Beute. Stufe und Kopfgeld stehen in der Schiffskarte, auf der Minikarte ist der Punkt größer. In der Kartenmitte kreuzen nur Stufe I und II. Stufe III und IV lauern am Kartenrand hinter den Inseln (auf der Minikarte rot) und verfolgen niemanden nach innen. Streicht ein Pirat die Flagge (Kartätschen auf die Mannschaft), bleibt mehr Beute übrig als beim Versenken.
 - **Minikarte** oben rechts, die Statuszeile zeigt den nächsten Hafen.
@@ -86,6 +91,15 @@ npm run bots -- 3 --server ws://192.168.178.20:8080/ws   gegen einen anderen Rec
 
 Jeder Bot schreibt ins Terminal, was er tut (kaufen, auslaufen, fliehen, anlegen, Gold). Beenden mit `Strg+C`.
 
+### Wirtschaft simulieren
+
+```
+npm run simulation                                   6 Stunden, 20 Werkstätten (etwa eine Minute)
+npm run simulation -- 12 --werkstaetten 50 --ausbau
+```
+
+Rechnet die Welt ohne Browser im Schnelldurchlauf, einmal ohne und einmal mit Werkstätten, die nur der Verwalter betreibt. Danach zeigt eine Tabelle Gewinn, Preise und Einwohner im Vergleich.
+
 ### Beobachter-Modus (God Mode)
 
 Um zu prüfen, ob die Wirtschaft funktioniert, gibt es eine Admin-Ansicht der ganzen Welt. Bei laufendem Server **http://localhost:8080/beobachter.html** öffnen. Du hast dort kein Schiff, bist für alle unsichtbar und siehst:
@@ -93,6 +107,7 @@ Um zu prüfen, ob die Wirtschaft funktioniert, gibt es eine Admin-Ansicht der ga
 - **Die ganze Karte in 3D.** `W` `A` `S` `D` fliegen (mit `Umschalt` schneller), linke Maus ziehen schiebt die Karte, rechte Maus ziehen dreht, Mausrad zoomt bis über die ganze Welt. `K` zeigt die ganze Karte.
 - **Schiffe:** Klick auf ein Schiff (Karte oder Liste) zeigt Ladung, Zustand, Ziel und was es gerade tut (z. B. „flieht vor Pirat ...“), die Kamera folgt ihm. `Esc` beendet das Folgen. Farben: Spieler blau, Bots lila, Händler gold, Piraten schwarz mit rotem Namen.
 - **Städte:** Lager, Kauf- und Verkaufspreis jeder Ware, Änderung der letzten 10 Minuten und eine Verlaufskurve. Klick auf eine Ware zeigt Lager und Preis als Diagramm und den Vergleich mit allen anderen Häfen.
+- **Werkstätten:** In der Ansicht *Städte* steht je Hafen, wer dort welche Werkstatt führt, was sie herstellt und warum sie vielleicht steht.
 - **Ereignisse:** wer wo was kauft und verkauft, wer ausläuft und einläuft, Kämpfe und Beute. Klick auf einen Eintrag fliegt die Kamera dorthin.
 
 Der Verlauf liegt nur im Arbeitsspeicher des Servers (die letzten 2 Stunden, alle 15 Sekunden ein Messpunkt) und beginnt nach einem Neustart von vorn. Am meisten sieht man zusammen mit `ZEITRAFFER=10 npm run server` und `npm run bots -- 5`.
@@ -186,16 +201,19 @@ src/
     map.js              Karte: fünf Inseln, Häfen, Ausfahrten, Schutzzonen, Land
     economy.js          Inselwirtschaft: Lager, Produktion, Verbrauch, Bevölkerung, Preise
   config/
-    wirtschaft.js       Konfiguration: Waren, Rezepte, Inseln, Werkstatt-Ausbau (zum Nachbalancieren)
+    wirtschaft.js       Konfiguration: Waren, Rezepte, Werkstatttypen, Forschungsbaum, Inseln (zum Nachbalancieren)
     schiffe.js          Schiffe der Spieler: Preise, Laderaum, Versicherung
   craft/
-    workshop.js         Werkstatt-Regeln: Aufträge, Timer, Werkstattlager, Ausbau
+    workshop.js         Werkstatt-Regeln: Dauerproduktion, Verwalter, Forschungsbaum, Standortanzeige
     nav.js              Navigation: Kurs um Land und gegen den Wind (Kreuzen), Flucht
   client/               Alles, was nur im Browser läuft
     main.js             Spielschleife Einzelspieler: Eingabe, Simulation, Darstellung
     online.js           Spielschleife Mehrspieler: Eingabe an Server, Snapshots anzeigen
     account.js          Anmelden/Registrieren über Supabase, Profil und Inventar im Startfenster
-    port.js             Hafen-Fenster: Markt, Aufträge, Preistafel, Werkstatt, Werft, Ausrüstung, Auslaufen
+    port.js             Hafen-Fenster: Markt, Aufträge, Preistafel, Werft, Ausrüstung, Auslaufen
+    workshop.js         Werkstatt-Bildschirm: Rezepte, Verwalter, Forschungsbaum, Bericht
+    workshopart.js      Gezeichnete Szene je Handwerk (SVG)
+    werkstatt.css       Aussehen des Werkstatt-Bildschirms
     minimap.js          Minikarte mit Inseln, Schiffen, Schutzzonen und Postziel
     guide.js            Erste Schritte: kurze Einführung für neue Kapitäne
     islands3d.js        3D-Inseln: setzt Gelände, Wald, Städte, Tonnen, Möwen und Kisten zusammen
@@ -228,7 +246,7 @@ server/
   world.mjs             Offene Welt: Schiffe kommen und gehen, Anlegen, Schutzzonen, Beute, Interessengebiete
   npc.mjs               NPC-Händler (Routen nach Gewinn, Flucht, Flagge streichen) und Piraten
   orders.mjs            Stadtaufträge mit Bonus und Postfahrten
-  workshops.mjs         Werkstatt-Aktionen aus dem Hafenfenster prüfen und speichern
+  workshops.mjs         Lässt alle Werkstätten laufen, prüft und speichert die Aktionen der Spieler
   accounts.mjs          Anmeldung prüfen, Spielerdaten in Supabase lesen und schreiben
   env.mjs               Liest die .env (Supabase-Schlüssel)
 supabase/migrations/    Datenbank-Schema als SQL, der Reihe nach einspielen
@@ -248,6 +266,7 @@ test/orders.test.js     Tests für Stadtaufträge, Postfahrten und Einführung
 test/workshop.test.js   Tests für Warenliste, Rezepte, Werkstatt (Regeln, Speicher-Konto, Server) und Händlerrouten
 scripts/serve.mjs       Mini-Webserver für npm start (auch vom Server genutzt)
 scripts/bots.mjs        KI-Kapitäne, die sich wie Spieler verbinden (npm run bots)
+scripts/wirtschaft-sim.mjs  Was bringen Werkstätten? Simulation ohne Browser (npm run simulation)
 ```
 
 ## Architektur: Logik und Darstellung getrennt
@@ -279,7 +298,7 @@ Der Mehrspieler-Server importiert `src/sim/` direkt in Node.js.
 - **Eigene Sicht.** Renderer, HUD und Sound zeigen immer das Schiff `player` als eigenes. `toWorldView()` in `net.js` benennt die Schiffe im Snapshot entsprechend um.
 - **Wirtschaft.** Lager und Bevölkerung der Inseln liegen im Speicher des Servers (`src/world/economy.js`), werden jede Minute fortgeschrieben und in der Datenbank (`world_state`) gesichert. Kauf und Verkauf rechnet der Server zum Preis aus dem Lager, die Datenbank bucht Gold und Ware in einer Transaktion.
 
-**Bewusst noch nicht gebaut:** mehrere Server je Kartenzone, Speichern der Position auf See, Wracks und Versicherung, Gilden und Werkstätten.
+**Bewusst noch nicht gebaut:** mehrere Server je Kartenzone, Speichern der Position auf See, Wracks, Gilden, Handwerker und Verwalter mit Stufen, Meisterzeit.
 
 ## Tests
 

@@ -166,6 +166,20 @@ Damit besiegte Schiffe wirklich verloren gehen und die Werft neue Schiffe verkau
 
 Ohne diese Migration läuft das Spiel weiter: Schiffe angemeldeter Spieler werden dann wie früher abgeschleppt, und die Werft zeigt keine neuen Schiffe. Gäste haben alles sofort.
 
+## Migration 7 einspielen: Werkstätten mit Dauerproduktion
+
+Damit angemeldete Spieler mehrere Werkstätten führen können, die auch ohne sie weiterlaufen, braucht die Datenbank eine siebte Migration. Spieler, Schiffe, Gold und vorhandene Werkstätten bleiben erhalten.
+
+1. Neueste Dateien holen (**Fetch origin** bzw. **Pull origin**).
+2. Inhalt von `supabase/migrations/20261225000000_dauerproduktion.sql` komplett kopieren.
+3. Im Supabase-Dashboard **SQL Editor** → **New query**, einfügen, **Run**.
+4. Unten sollte **Success. No rows returned** stehen.
+5. Den Spielserver neu starten.
+
+Wer schon eine Werkstatt hat, wählt beim nächsten Besuch einmal kostenlos ein Handwerk dafür. Ausbauten und Ware bleiben, laufende Aufträge gelten als fertig.
+
+Ohne diese Migration läuft das Spiel weiter, nur die Werkstätten angemeldeter Spieler sind gesperrt (Meldung „Die Werkstätten brauchen die Datenbank-Migration 7“). Gäste haben alles sofort. Nach dem ersten Speichern mit der neuen Version kann der alte Server die Werkstätten nicht mehr lesen.
+
 ### So spielt sich die offene Welt
 
 - **Fünf Inseln** mit eigenem Charakter: Port Royal (Hauptstadt: Rum, Zigarren, Kleidung, Proviant), Eichenholm (Holz, Planken, Hanf, Rumpfteile), Eisenfels (Erz, Eisen, Kanonen, Werkzeug, Kugeln), Zuckerbucht (Zucker, Tabak, Baumwolle, Getreide) und Fischerhuk (Fisch, Getreide, Segeltuch, Tuch). Von Rand zu Rand segelt man etwa 5 bis 10 Minuten.
@@ -200,6 +214,7 @@ Im **Table Editor** siehst du unter `event_log` jeden Kauf, jede Reparatur und j
 | `market` | Reserve aus Migration 2 (die Preise macht jetzt der Spielserver aus `world_state`) |
 | `world_state` | Inselwirtschaft als JSON: Lager und Bevölkerung aller Inseln (nur der Spielserver liest und schreibt) |
 | `items` | Gegenstände mit Typ und Menge, jeweils genau an einem Ort: Hafenlager oder Schiff |
+| `workshops` | Werkstätten eines Spielers als JSON: Handwerk, Ausbauten, Lager, Kasse und Regeln des Verwalters |
 | `ports`, `ship_types`, `item_types` | Stammdaten: Häfen, Schiffstypen, Warentypen |
 | `event_log` | Protokoll: neuer Spieler, Käufe, Verkäufe, Reparaturen, Ausfahrten, Siege, Niederlagen |
 
@@ -208,6 +223,6 @@ Neue Spieler starten in **Port Royal** mit 500 Gold, der Fregatte *Möwe*, 320 K
 ### Bewusst noch nicht gebaut
 
 - Positionen auf See werden nicht gespeichert: Wer das Spiel verlässt, liegt wieder im Hafen, aus dem er ausgelaufen ist.
-- Gilden, Werkstätten und Kontore (Phase 5).
+- Gilden und Kontore (Phase 5).
 - Passwort vergessen, Login mit Google oder Discord, Kapitänsnamen ändern.
 - Eigener Mail-Versand (SMTP) für die E-Mail-Bestätigung.

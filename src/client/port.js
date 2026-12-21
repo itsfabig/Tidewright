@@ -1,5 +1,6 @@
 // =====================================================================
-// HAFEN im Browser: Markt, Preise, Werkstatt, Werft und Ausrüstung.
+// HAFEN im Browser: Markt, Preise, Werft und Ausrüstung. Die Werkstätten
+// haben einen eigenen Bildschirm (workshop.js), der von hier aus öffnet.
 //
 // Der Browser rechnet hier nichts Verbindliches. Er zeigt an, was der
 // Server meldet, und schickt Wünsche ({ type: 'port', action, ... }).
@@ -14,7 +15,7 @@ import {
 } from '../port/rules.js';
 import { GOODS } from '../config/wirtschaft.js';
 import { SHIP_TYPES, SHIP_RULES, insuranceCost, insurancePays, resaleValue, builtIn, insurable, sellable } from '../config/schiffe.js';
-import * as WS from '../craft/workshop.js';
+import { createWorkshopScreen, newsView } from './workshop.js';
 
 const fmt = n => Number(n).toLocaleString('de-DE');
 const el = (tag, props = {}, ...kids) => {
@@ -27,7 +28,7 @@ const CATEGORY = {
   nahrung: 'Nahrung', rohstoff: 'Rohstoffe', bauteil: 'Bauteile', handelsware: 'Handelswaren', munition: 'Munition', proviant: 'Proviant',
 };
 const CARGO = new Set(['nahrung', 'rohstoff', 'bauteil', 'handelsware']);
-const TABS = [['market', 'Markt'], ['jobs', 'Aufträge'], ['board', 'Preise'], ['workshop', 'Werkstatt'], ['yard', 'Werft'], ['equip', 'Ausrüstung']];
+const TABS = [['market', 'Markt'], ['jobs', 'Aufträge'], ['board', 'Preise'], ['yard', 'Werft'], ['equip', 'Ausrüstung']];
 
 /** Restzeit als Text: 45 s, 3:05 min, 2 h 10 min */
 export function fmtLeft(ms) {
@@ -47,7 +48,7 @@ export function fmtLeft(ms) {
 export function createPort(root, { send, onSail, onClose, tip = () => null }) {
   let data = null;               // { profile, port, market }
   let tab = 'market', qty = 10, busy = false, message = '', bad = false, sailing = false;
-  let batches = 5, clockOffset = 0, refreshAsked = false;
+  let clockOffset = 0, refreshAsked = false, atWorkshop = false, silent = false, queued = null, lastTouch = 0;
 
   root.id = 'port';
   root.hidden = true;
@@ -68,6 +69,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
   function act(msg) {
     if (busy) return;
     busy = true; message = ''; render();
+    if (silent) { queued = msg; return; }              // stille Auffrischung läuft noch, gleich danach
     send({ type: 'port', ...msg });
   }
 
@@ -199,133 +201,45 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
   }
 
   // ---------------------------------------------------------------- Werkstatt
-  const serverNow = () => Date.now() + clockOffset;
-  const have = item => count(item, 'port') + count(item, 'ship');
   const goodName = item => GOODS[item]?.name ?? item;
-  const itemsText = items => Object.entries(items).map(([i, n]) => `${n} ${goodName(i)}`).join(' + ');
-  /** Countdown-Text, den tick() jede Sekunde auffrischt */
+  const serverNow = () => Date.now() + clockOffset;
   const withData = (e, d) => { Object.assign(e.dataset, d); return e; };
-  const left = (until, prefix = '') => withData(el('span', { className: 'ws-left' }, prefix + fmtLeft(until - serverNow())), { until: String(until), prefix });
-  const timeBar = (started, until) => withData(el('div', { className: 'port-meter ws-bar' },
-    el('i', { style: `width:${Math.min(100, 100 * (serverNow() - started) / Math.max(1, until - started))}%` })), { from: String(started), until: String(until) });
+  const share = (from, until) => `${Math.max(0, Math.min(100, 100 * (serverNow() - from) / Math.max(1, until - from)))}%`;
 
-  function workshopView() {
-    const w = data.workshop;
-    if (!w) return [el('p', { className: 'port-hint' }, 'Werkstatt wird geladen …')];
-    const intro = el('p', { className: 'port-hint port-intro' },
-      'In deiner Werkstatt machst du aus Rohstoffen wertvollere Waren. Die Eingänge kommen aus deinem Hafenlager und dem Laderaum, ',
-      'fertige Ware wartet im Werkstattlager. Ausbauten dauern lange, lohnen sich aber.');
-    if (w.unavailable) return [intro, el('p', { className: 'port-why' }, w.unavailable)];
-    if (!w.exists) {
-      return [intro, el('section', { className: 'port-group' },
-        el('h3', {}, 'Eigene Werkstatt'),
-        el('p', { className: 'port-hint' }, `Du hast noch keine Werkstatt. Jeder Kapitän kann eine bauen, in einem Hafen seiner Wahl. Wähle mit Bedacht: Rohstoffe müssen dorthin, Ware von dort weg.`),
-        el('div', { className: 'port-btns wide' },
-          btn(`Hier in ${data.port?.name ?? 'diesem Hafen'} bauen (${fmt(w.buildGold)} G)`, () => act({ action: 'ws_build' }), { disabled: gold() < w.buildGold, cls: 'buy' })))];
-    }
-    const ws = w.data, fx = w.effects, here = ws.port === data.port?.id;
-    const status = [
-      el('section', { className: 'port-group' },
-        el('h3', {}, `Deine Werkstatt in ${w.portName}`),
-        el('p', { className: 'port-hint' },
-          `Werkbänke Stufe ${ws.levels.werkbank} (${fx.slots} ${fx.slots === 1 ? 'Auftrag' : 'Aufträge'} gleichzeitig, Tempo ${Math.round(100 / fx.speed)} %) · `,
-          `Lager Stufe ${ws.levels.lager} · Handwerke Stufe ${ws.levels.handwerk}`),
-        Object.assign(meter(w.used, fx.capacity, `Werkstattlager ${fmt(w.used)} von ${fmt(fx.capacity)} belegt`), { className: 'port-meter ws-store' }),
-        !here ? el('p', { className: 'port-why' }, `Du liegst in ${data.port?.name}. Segle nach ${w.portName}, um Aufträge zu starten oder Ware abzuholen.`) : null),
-      el('section', { className: 'port-group' },
-        el('h3', {}, 'Laufende Aufträge'),
-        ws.jobs.length ? ws.jobs.map(j => el('div', { className: 'port-row' },
-          el('div', { className: 'port-name' },
-            el('b', {}, `${fmt(j.qty)} ${goodName(j.item)}`),
-            el('small', {}, left(j.until, 'fertig in '))),
-          timeBar(j.started, j.until)))
-          : el('p', { className: 'port-hint' }, `Keine. ${fx.slots === 1 ? 'Die Werkbank ist frei.' : `Alle ${fx.slots} Werkbänke sind frei.`}`)),
-      el('section', { className: 'port-group' },
-        el('h3', {}, 'Werkstattlager'),
-        Object.keys(ws.store).length ? Object.entries(ws.store).map(([item, n]) => {
-          const cargo = CARGO.has(GOODS[item]?.category), room = cargoCap() - cargoAboard();
-          return el('div', { className: 'port-row' },
-            el('div', { className: 'port-name' }, el('b', {}, `${fmt(n)} ${goodName(item)}`),
-              el('small', {}, `Markt hier: ${market(item)?.stock > 0 ? fmt(buyTotal(market(item), 1)) + ' G' : '–'}`)),
-            el('div', { className: 'port-btns' },
-              btn('Ins Hafenlager', () => act({ action: 'ws_collect', item, qty: n, place: 'store' }), { disabled: !here }),
-              cargo ? btn(room >= n ? 'In den Laderaum' : `${Math.max(0, room)} in den Laderaum`, () => act({ action: 'ws_collect', item, qty: n, place: 'hold' }), { disabled: !here || room <= 0, cls: 'buy' }) : null));
-        }) : el('p', { className: 'port-hint' }, 'Leer.')),
-    ];
-    if (!here) return [intro, status, upgradeView(w, false)];
+  const workshop = createWorkshopScreen({
+    el, fmt, fmtLeft, btn, act, gold, count, market,
+    data: () => data, busy: () => busy, render, message: () => ({ text: message, bad }), clearMessage: () => { message = ''; },
+    close: () => { atWorkshop = false; message = ''; render(); },
+    isCargo: item => CARGO.has(GOODS[item]?.category),
+    cargoRoom: () => cargoCap() - cargoAboard(),
+    /** Preis eines Stücks hier: 'buy' oder 'sell', null wenn ausverkauft */
+    unit: (item, side) => { const p = data.board?.[data.port?.id]?.prices[item]; return side === 'buy' ? p?.buy ?? null : p ? sellTotal(market(item), 10) / 10 : null; },
+    /** Countdown und Fortschritt, die tick() jede Sekunde auffrischt */
+    left: (until, prefix = '') => withData(el('span', { className: 'ws-left' }, prefix + fmtLeft(until - serverNow())), { until: String(until), prefix }),
+    bar: (from, until) => withData(el('div', { className: 'ws-prog' }, el('i', { style: `width:${share(from, until)}` })), { from: String(from), until: String(until) }),
+  });
+  const openWorkshop = () => { atWorkshop = true; message = ''; workshop.open(); render(); };
 
-    const free = fx.capacity - w.used, slotsFree = ws.jobs.length < fx.slots;
-    const pick = el('div', { className: 'port-qty', role: 'group', ariaLabel: 'Durchgänge' },
-      el('span', {}, 'Durchgänge'),
-      [1, 5, 10, 25].map(n => el('button', {
-        type: 'button', className: batches === n ? 'on' : '', ariaPressed: String(batches === n),
-        onclick: () => { batches = n; render(); },
-      }, String(n))));
-    const tiers = [1, 2, 3].map(tier => el('section', { className: 'port-group' },
-      el('h3', {}, `Rezepte Stufe ${tier}${tier > fx.tier ? ` (ab Handwerke Stufe ${tier})` : ''}`),
-      Object.entries(WS.RECIPES).filter(([, r]) => r.tier === tier).map(([item, r]) => {
-        const inputs = WS.craftInputs(item, batches), out = r.out * batches;
-        const missing = Object.entries(inputs).filter(([i, n]) => have(i) < n);
-        const dur = WS.craftDuration(ws, item, batches, w.timeScale);
-        const m = WS.recipeMargin(item);
-        const why = tier > fx.tier ? 'gesperrt' : !slotsFree ? 'Werkbank belegt' : out > free ? 'Lager zu voll' : missing.length ? 'Zutaten fehlen' : null;
-        return el('div', { className: 'port-row' + (tier > fx.tier ? ' ws-locked' : '') },
-          el('div', { className: 'port-name' },
-            el('b', {}, `${fmt(out)} ${goodName(item)}`, el('em', { className: 'made' }, ` · ${r.craft}`)),
-            el('small', {}, 'aus ', Object.entries(inputs).map(([i, n], k) => [k ? ' + ' : '',
-              el('span', { className: have(i) < n ? 'ws-miss' : '' }, `${n} ${goodName(i)} (${fmt(have(i))})`)])),
-            el('small', {}, `Wert zum Grundpreis ${fmt(m.value)} G statt ${fmt(m.cost)} G pro Durchgang`)),
-          el('div', { className: 'port-btns' },
-            btn(why ?? `Herstellen · ${fmtLeft(dur)}`, () => act({ action: 'ws_craft', item, batches }), { disabled: !!why, cls: 'buy' })));
-      })));
-    return [intro, status, pick, tiers, upgradeView(w, true)];
-  }
-
-  function upgradeView(w, here) {
-    const ws = w.data, up = ws.upgrade;
-    return el('section', { className: 'port-group' },
-      el('h3', {}, 'Ausbau'),
-      up ? el('div', { className: 'port-row' },
-        el('div', { className: 'port-name' },
-          el('b', {}, `${WS.WORKSHOP.branches[up.branch].name} auf Stufe ${up.to}`),
-          el('small', {}, left(up.until, 'fertig in '))))
-        : el('p', { className: 'port-hint' }, 'Es kann immer nur ein Zweig gleichzeitig ausgebaut werden. Material kommt aus Hafenlager und Laderaum.'),
-      WS.BRANCHES.map(b => {
-        const def = WS.WORKSHOP.branches[b], lv = WS.nextLevel(ws, b);
-        if (!lv) return el('div', { className: 'port-row' }, el('div', { className: 'port-name' }, el('b', {}, `${def.name}: Stufe ${ws.levels[b]}`), el('small', {}, 'voll ausgebaut')));
-        const missing = Object.entries(lv.items ?? {}).filter(([i, n]) => have(i) < n);
-        const gain = b === 'werkbank' ? `${lv.slots} ${lv.slots === 1 ? 'Auftrag' : 'Aufträge'}, Tempo ${Math.round(100 / lv.speed)} %`
-          : b === 'lager' ? `${fmt(lv.capacity)} Plätze` : `Rezepte bis Stufe ${lv.tier}`;
-        const why = !here ? 'nur vor Ort' : up ? 'Ausbau läuft' : lv.gold > gold() ? 'zu wenig Gold' : missing.length ? 'Material fehlt' : null;
-        return el('div', { className: 'port-row' },
-          el('div', { className: 'port-name' },
-            el('b', {}, `${def.name}: Stufe ${ws.levels[b]} → ${ws.levels[b] + 1}`),
-            el('small', {}, `${def.about}. Dann: ${gain}.`),
-            el('small', {}, `${fmt(lv.gold)} G + `, Object.entries(lv.items ?? {}).map(([i, n], k) => [k ? ', ' : '',
-              el('span', { className: have(i) < n ? 'ws-miss' : '' }, `${n} ${goodName(i)} (${fmt(have(i))})`)]),
-              ` · Bauzeit ${fmtLeft(lv.minutes * 60000 / w.timeScale)}`)),
-          el('div', { className: 'port-btns' },
-            btn(why ?? 'Ausbauen', () => act({ action: 'ws_upgrade', branch: b }), { disabled: !!why, cls: 'buy' })));
-      }));
-  }
-
-  /** Countdowns jede Sekunde auffrischen. Läuft ein Timer ab, holt der Browser den neuen Stand. */
+  /** Jede Sekunde: Countdowns weiterzählen und den Stand der Werkstatt alle paar Sekunden still nachladen */
+  let ticks = 0;
   function tick() {
-    if (root.hidden || tab !== 'workshop' || !data?.workshop?.exists) return;
-    const now = serverNow();
+    if (root.hidden || !atWorkshop || !data?.workshop) return;
     let expired = false;
     for (const e of root.querySelectorAll('.ws-left')) {
       const until = Number(e.dataset.until);
-      e.textContent = (e.dataset.prefix || '') + fmtLeft(until - now);
-      if (until <= now) expired = true;
+      e.textContent = (e.dataset.prefix || '') + fmtLeft(until - serverNow());
+      if (until <= serverNow()) expired = true;
     }
-    for (const e of root.querySelectorAll('.ws-bar')) {
-      const a = Number(e.dataset.from), b = Number(e.dataset.until);
-      e.firstChild.style.width = `${Math.min(100, 100 * (now - a) / Math.max(1, b - a))}%`;
+    for (const e of root.querySelectorAll('.ws-prog')) e.firstChild.style.width = share(Number(e.dataset.from), Number(e.dataset.until));
+    const typing = root.contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
+    const due = ++ticks % 4 === 0 || (expired && !refreshAsked);
+    if (due && !busy && !silent && !typing && performance.now() - lastTouch > 600) {
+      refreshAsked = expired; silent = true;
+      send({ type: 'port', action: 'view' });
     }
-    if (expired && !busy && !refreshAsked) { refreshAsked = true; busy = true; send({ type: 'port', action: 'view' }); }
   }
   setInterval(tick, 1000);
+  root.addEventListener('pointerdown', () => { lastTouch = performance.now(); });
 
   // ---------------------------------------------------------------- Werft
   function yardView() {
@@ -455,6 +369,11 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
   // ---------------------------------------------------------------- Rahmen
   function render() {
     if (root.hidden) return;
+    if (atWorkshop && data?.workshop) {
+      const screen = workshop.render();              // bleibt dasselbe Element, damit Bild und Scrollstand nicht springen
+      if (root.firstChild !== screen || root.childNodes.length > 1) root.replaceChildren(screen);
+      return;
+    }
     const keep = root.querySelector('.port-body')?.scrollTop ?? 0;
     root.replaceChildren();
     if (!data) {
@@ -466,8 +385,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     const why = seaworthiness(s, count('proviant', 'ship'));
     const poor = gold() < PORT_RULES.aidGoldLimit && why.length > 0;
     const body = el('div', { className: 'port-body' },
-      tab === 'market' ? marketView() : tab === 'jobs' ? jobsView() : tab === 'board' ? boardView() : tab === 'workshop' ? workshopView()
-        : tab === 'yard' ? yardView() : equipView());
+      tab === 'market' ? marketView() : tab === 'jobs' ? jobsView() : tab === 'board' ? boardView() : tab === 'yard' ? yardView() : equipView());
     root.append(el('div', { className: 'port-box' },
       el('div', { className: 'port-head' },
         el('h2', {}, data.port?.name ?? 'Hafen'),
@@ -476,6 +394,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       el('div', { className: 'port-ship' },
         `${s.typeName} ${s.name} · Rumpf ${s.hull} % · Takelage ${s.rig} % · ${s.crew} Mann · Laderaum ${cargoAboard()}/${cargoCap()}`),
       tip(),
+      newsView({ el, fmt, btn, act }, data.workshop?.news, openWorkshop),
       el('div', { className: 'port-tabs', role: 'tablist' },
         TABS.map(([id, label]) => el('button', {
           type: 'button', role: 'tab', ariaSelected: String(tab === id), className: tab === id ? 'on' : '',
@@ -488,13 +407,14 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
         !why.length && ammoAboard() < gunsOf(s) * 15 ? el('p', { className: 'port-why' },
           `Wenig Munition: ${ammoAboard()} Kugeln reichen für etwa ${Math.floor(ammoAboard() / gunsOf(s))} Breitseiten. Unter Ausrüstung auffüllen.`) : null,
         poor ? btn('Hafenbehörde um Hilfe bitten', () => act({ action: 'aid' }), { cls: 'sell', title: 'Kostenlos: flickt das Schiff bis 25 %, stellt Matrosen und Proviant' }) : null,
+        btn(`Werkstätten${data.workshop?.shops?.length ? ` (${data.workshop.shops.length})` : ''}`, openWorkshop, { cls: 'ws-open' }),
         btn(sailing ? 'Lege ab …' : 'Auslaufen', () => { sailing = true; message = ''; render(); onSail(); },
           { disabled: why.length > 0 || sailing, cls: 'port-sail' }))));
     body.scrollTop = keep;
   }
 
   function open() {
-    root.hidden = false; sailing = false; message = ''; bad = false;
+    root.hidden = false; sailing = false; message = ''; bad = false; atWorkshop = false; silent = false; queued = null;
     render();
     busy = false;
     send({ type: 'port', action: 'view' });
@@ -511,13 +431,24 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     get isOpen() { return !root.hidden; },
     /** Antwort des Servers auf eine Hafen-Anfrage */
     handle(msg) {
+      const quiet = silent && !queued;
+      silent = false;
+      if (queued) {                                  // Antwort der stillen Auffrischung, jetzt die wartende Aktion
+        const next = queued; queued = null;
+        send({ type: 'port', ...next });
+        return;
+      }
+      if (quiet) {                                   // nur neue Daten, die letzte Meldung bleibt stehen
+        if (msg.error) return;
+        msg = { ...msg, message };
+      }
       busy = false;
       if (msg.error) { message = msg.error; bad = true; }
       else {
         data = { profile: msg.profile, port: msg.port, market: msg.market, board: msg.board, workshop: msg.workshop, orders: msg.orders ?? [], mail: msg.mail ?? null };
         if (msg.workshop?.now) clockOffset = msg.workshop.now - Date.now();
         refreshAsked = false;
-        message = msg.message || ''; bad = false;
+        message = msg.message || ''; if (!quiet) bad = false;
       }
       render();
     },

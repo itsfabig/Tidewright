@@ -200,7 +200,11 @@ flowchart TB
 
 **Stand Aufträge:** Stadtaufträge zahlen bei Mangel einen Bonus auf den Marktpreis, Postfahrten sichern ein kleines Einkommen ohne Startgeld. Eine kurze Einführung zeigt neuen Kapitänen die ersten Schritte. Noch offen: Handelsaufträge zwischen Spielern (Auktionshaus).
 
-**Stand Handwerk (Phase 5, erste Fassung):** 24 Waren in drei Produktionsketten (Schiffbau, Eisen, Genuss), alle Werte in `src/config/wirtschaft.js`. Jeder Spieler kann eine Werkstatt in einem Hafen bauen: Rezepte mit Produktionstimer, Werkstattlager und drei Ausbauzweige mit langen Timern (Werkbänke, Lager, Handwerke). Noch offen: Qualität, Meisterschaft, Zonen, NPC-Notreserven, Gildenhilfe beim Ausbau.
+**Stand Handwerk (Phase 5, zweite Fassung):** 24 Waren in drei Produktionsketten, alle Werte in `src/config/wirtschaft.js`. Jeder Spieler führt bis zu drei spezialisierte Werkstätten (Sägewerk, Schmiede, Weberei, Brennerei, Tabakstube) in Häfen seiner Wahl. Sie produzieren in Schleife, ein Verwalter kauft und verkauft nach Preisgrenzen aus einer eigenen Kasse. Jede Werkstatt hat einen Forschungsbaum mit langen Timern und einen eigenen Bildschirm.
+
+**Balance der Automatik:** Was jeder nebenbei laufen lassen kann, darf kein Geld drucken. Der Lohn frisst zum Grundpreis fast die ganze Spanne, die Automatik läuft mit halbem Tempo, und jede verkaufte Ware drückt den Preis auf der Insel. In der Simulation (`npm run simulation`) verdient eine reine Verwalter-Werkstatt fast nichts, senkt aber hohe Preise. Gewinn bringen Standort und eigene Fahrten. Als Engpass ist später eine tägliche **Meisterzeit** gedacht (ähnlich wie Fokus in Albion), sie setzt in `batchOf()` in `src/craft/workshop.js` an.
+
+**Später sinnvoll:** Handwerker und Verwalter mit Stufen und Perks, Segelmacherei, Werft, Pulvermühle, Räucherei oder Bäckerei, Köhlerei, Kartografenstube.
 
 **Ideen für Phase 5 (Gilden), bewusst noch nicht gebaut:** Werkstätten, die Rohstoffe einer Insel weiterverarbeiten (z. B. Rumbrennerei, Seilerei), Kontore mit eigenem Lager in fremden Häfen, gemeinsames Gildenlager, Konvois mit Geleitschutz, Kapitäne als angeheuerte NPCs.
 

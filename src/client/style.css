@@ -300,11 +300,6 @@ body.touch #mapCard{left:calc(8px + env(safe-area-inset-left));right:auto;bottom
 body.touch #mapCard canvas{width:136px;height:136px}
 body.touch #mapCard .lbl{display:none}
 body.touch #stage.docked #mapCard{display:none}
-/* Werkstatt */
-.port-row .ws-bar{flex:0 0 120px;height:10px}
-.port-name .ws-miss{color:var(--red)}
-.port-row.ws-locked{opacity:.55}
-.port-meter.ws-store span{color:var(--ink);text-shadow:0 0 3px rgba(0,0,0,.8)}
 .port-tabs{overflow-x:auto;scrollbar-width:none;flex-shrink:0}
 .port-tabs button{flex:1 0 auto}
 @media (max-width:520px){.port-tabs{gap:4px}.port-tabs button{padding:0 9px;font-size:14px}}
