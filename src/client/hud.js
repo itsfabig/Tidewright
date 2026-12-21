@@ -88,6 +88,8 @@ export function createHUD() {
     set($(id + 'T'), 'innerHTML', `${label}<b>${shown}</b>`);
   }
 
+  /** Vorsatz und Name fürs eigene Schiff, z. B. „Deine Brigg“ */
+  const yours = hull => `Deine ${C.hulls[hull].label.replace(/^S(?=chwere )/, 's')}`;
   const TIER = ['', 'I', 'II', 'III', 'IV'];
   function shipPanel(prefix, s) {
     for (const z in ZONES) $(`${prefix}z_${z}`).style.fill = zoneColor(s.armor[z].hp / s.armor[z].max);
@@ -130,7 +132,7 @@ export function createHUD() {
       const guns = p.guns[side].filter(Boolean).length;
       node.classList.toggle('ready', r === 0);
       node.querySelector('i').style.width = (100 * (1 - r / C.ship.reload)) + '%';
-      set(node.querySelector('span'), 'textContent', `${guns}/${C.ship.guns} · ` + (r === 0 ? 'bereit' : `${fmt(r)} s`));
+      set(node.querySelector('span'), 'textContent', `${guns}/${p.guns[side].length} · ` + (r === 0 ? 'bereit' : `${fmt(r)} s`));
     }
     ['round', 'chain', 'grape'].forEach((a, i) => {
       const { box, name, txt } = el.ammo[i], stock = p.ammoStock?.[a];
@@ -159,6 +161,7 @@ export function createHUD() {
     set(el.aim, 'textContent', `${Math.round(Sim.predictImpact(p, 'starboard').range)} m`);
 
     shipPanel('p', p);
+    if (!p.ghost) set($('pName'), 'textContent', yours(p.hull));
     // Offene Welt: das nächste Schiff zeigen, sonst den Platz frei lassen
     $('ePanel').hidden = !e;
     if (e) {

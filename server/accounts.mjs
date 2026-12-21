@@ -25,6 +25,12 @@
 //   endVoyage(id, ship, { port, cond, hold, wins, lost, gold, details }) -> Profil oder null
 //        Fahrt vorbei: Schiff liegt jetzt in `port`, Ladung `hold` ({ ware: Menge }),
 //        Zustand cond: { hull, rig, crew, ammo: { rundkugel, kettenkugel, kartaetsche } }
+//   loseShip(id, ship, { wins, gold, insurance, details }) -> { profile, payout, replaced } oder null
+//        Schiff versenkt: weg mit allem an Bord. insurance: Summe, falls versichert.
+//        Ohne weiteres Schiff gibt es im Heimathafen kostenlos eine Schaluppe.
+//   shipAction(id, action, args)          -> { profile, port, message }
+//        action: buy { type, name, gold } · sell { ship, gold } · insure { ship, gold } · switch { ship }
+//        Preise bestimmt der Server (src/config/schiffe.js).
 //   finishSortie(...)                     -> wie früher (Gefecht ohne Hafenwechsel)
 //   releaseShips()                        -> Anzahl Schiffe, die "auf See" hingen
 //   loadWorld() / saveWorld(data)         -> Wirtschaftszustand der Welt (nur Datenbank)
@@ -46,6 +52,7 @@ import {
 } from '../src/port/rules.js';
 import { GOODS, isCargo } from '../src/world/economy.js';
 import { islandById } from '../src/world/map.js';
+import { SHIP_TYPES, SHIP_RULES, randomShipName } from '../src/config/schiffe.js';
 
 /** Fehler mit Meldung für den Spieler */
 export function playerError(text) {
@@ -61,6 +68,14 @@ const PORT_RPC = {
   load: (id, a) => ['ship_load', { p_id: id, p_item: a.item, p_qty: a.qty, p_buy: !!a.buy }],
   hire: (id, a) => ['crew_hire', { p_id: id, p_count: a.count }],
   aid: id => ['port_aid', { p_id: id }],
+};
+
+/** Aktionen der Werft für die SQL-Funktionen (Migration 6) */
+const SHIP_RPC = {
+  buy: (id, a) => ['ship_buy', { p_id: id, p_type: a.type, p_name: a.name, p_gold: a.gold, p_max: SHIP_RULES.maxShips }],
+  sell: (id, a) => ['ship_sell', { p_id: id, p_ship: a.ship, p_gold: a.gold }],
+  insure: (id, a) => ['ship_insure', { p_id: id, p_ship: a.ship, p_gold: a.gold }],
+  switch: (id, a) => ['ship_switch', { p_id: id, p_ship: a.ship }],
 };
 
 /** Zugangsdaten aus der Umgebung lesen. Rückgabe: { server, browser } oder null */
@@ -96,7 +111,7 @@ export async function createAccounts({ url, secret }) {
       // raise exception in den SQL-Funktionen = Meldung für den Spieler
       if (error.code === 'P0001') throw playerError(error.message);
       if (/PGRST202|could not find the function/i.test(`${error.code} ${error.message}`)) {
-        throw playerError('Der Hafen ist noch nicht eingerichtet: Die neue Datenbank-Migration fehlt (docs/supabase.md).');
+        throw Object.assign(playerError('Der Hafen ist noch nicht eingerichtet: Die neue Datenbank-Migration fehlt (docs/supabase.md).'), { missing: true });
       }
       throw new Error(`${fn}: ${error.message}`);
     }
@@ -146,6 +161,16 @@ export async function createAccounts({ url, secret }) {
         p_id: id, p_ship: ship, p_port: port, p_hull: cond.hull, p_rig: cond.rig, p_crew: cond.crew,
         p_ammo: cond.ammo ?? {}, p_hold: hold ?? {}, p_wins: wins, p_lost: lost, p_gold: gold, p_details: details,
       }),
+    async loseShip(id, ship, { wins = 0, gold = 0, insurance = 0, details = {} } = {}) {
+      return rpc('ship_lost', {
+        p_id: id, p_ship: ship, p_starter: SHIP_RULES.starter, p_name: randomShipName(),
+        p_wins: wins, p_gold: gold, p_insurance: insurance, p_details: details,
+      });
+    },
+    async shipAction(id, action, args = {}) {
+      if (!Object.hasOwn(SHIP_RPC, action)) throw playerError('Unbekannte Aktion.');
+      return rpc(...SHIP_RPC[action](id, args));
+    },
     workshopGet: id => rpc('workshop_get', { p_id: id }),
     workshopApply: (id, { version, port, data, gold = 0, take = {}, give = {}, message = null }) =>
       rpc('workshop_apply', {
@@ -167,8 +192,13 @@ export async function createAccounts({ url, secret }) {
 /** Stammdaten wie in den Migrationen (für die Test-Variante): Name, Kategorie, Grundpreis, alter Normalbestand */
 const OLD_TARGET = { holz: 300, hanf: 250, rundkugel: 2000, kettenkugel: 800, kartaetsche: 800, segeltuch: 150, proviant: 400, eisen: 150, rum: 120, tabak: 100 };
 const ITEM_TYPES = Object.fromEntries(Object.entries(GOODS).map(([id, g]) => [id, [g.name, g.category, g.base, OLD_TARGET[id] ?? 200]]));
-const FREGATTE = { crewMax: 220, ammoCapacity: 400, provisionsCapacity: 20, cargoCapacity: 100 };
 const portName = id => islandById(id)?.name ?? id;
+/** Neues Schiff mit voller Mannschaft im Hafen */
+function newShip(id, type, name, port, starter = false) {
+  const { name: typeName, crewMax, ammoCapacity, provisionsCapacity, cargoCapacity } = SHIP_TYPES[type];
+  return { id, type, typeName, name, hull: 100, rig: 100, crew: crewMax, crewMax, ammoCapacity, provisionsCapacity, cargoCapacity,
+    insured: false, starter, status: 'im_hafen', port, portName: portName(port) };
+}
 
 /**
  * Konten im Arbeitsspeicher, für Tests und zum Ausprobieren ohne Supabase.
@@ -241,6 +271,58 @@ export function createMemoryAccounts(tokens = {}) {
       throw err;
     }
   }
+
+  let shipSerial = 0;
+  const shipId = p => `s-${p.id}-${++shipSerial}`;
+  const pay = (p, gold) => {
+    if (!Number.isInteger(gold) || gold <= 0) throw playerError('Ungültiger Preis.');
+    if (p.gold < gold) throw playerError(`Das kostet ${gold} Gold, du hast nur ${p.gold}.`);
+    p.gold -= gold;
+  };
+  const shipActions = {
+    buy(p, { type, name, gold }) {
+      const s = inPort(p);
+      if (!Object.hasOwn(SHIP_TYPES, type)) throw playerError('Diesen Schiffstyp gibt es nicht.');
+      if (p.ships.length >= SHIP_RULES.maxShips) throw playerError(`Mehr als ${SHIP_RULES.maxShips} Schiffe kannst du nicht besitzen. Verkauf erst eins.`);
+      pay(p, gold);
+      const n = newShip(shipId(p), type, name, s.port);
+      p.ships.push(n); p.activeShip = n.id;
+      // Erstausstattung wie in ship_buy: Proviant und Munition für 60 % der Kammern
+      add(p, 'rundkugel', Math.floor(n.ammoCapacity * 0.4), null, n.id);
+      for (const t of ['kettenkugel', 'kartaetsche']) add(p, t, Math.floor(n.ammoCapacity * 0.1), null, n.id);
+      add(p, 'proviant', n.provisionsCapacity, null, n.id);
+      return `${n.typeName} ${name} gekauft. Du hast jetzt das Kommando. Mannschaft, Proviant und Munition sind an Bord.`;
+    },
+    sell(p, { ship: id, gold }) {
+      const s = inPort(p);
+      if (s.id !== id) throw playerError('Übernimm zuerst das Kommando auf dem Schiff, das du verkaufen willst.');
+      if (s.starter) throw playerError('Ein geschenktes Schiff kannst du nicht verkaufen.');
+      if (cargoAboard(p, s) > 0) throw playerError('Räum zuerst den Laderaum.');
+      const rest = p.ships.filter(o => o !== s && o.status === 'im_hafen').reverse();
+      const next = rest.find(o => o.port === s.port) ?? rest[0];
+      if (!next) throw playerError('Dein letztes Schiff kannst du nicht verkaufen.');
+      for (const i of p.items.filter(x => x.ship === s.id)) add(p, i.type, i.quantity, s.port, null);
+      p.items = p.items.filter(i => i.ship !== s.id);
+      p.ships = p.ships.filter(o => o !== s);
+      p.gold += gold; p.activeShip = next.id;
+      return `${s.name} für ${gold} Gold verkauft.`;
+    },
+    insure(p, { ship: id, gold }) {
+      const s = inPort(p);
+      if (s.id !== id) throw playerError('Versichern kannst du nur das Schiff, das du gerade führst.');
+      if (s.insured) throw playerError('Dieses Schiff ist schon versichert.');
+      pay(p, gold);
+      s.insured = true;
+      return `${s.name} ist jetzt versichert.`;
+    },
+    switch(p, { ship: id }) {
+      inPort(p);
+      const s = p.ships.find(o => o.id === id && o.status === 'im_hafen');
+      if (!s) throw playerError('Dieses Schiff liegt nicht im Hafen.');
+      p.activeShip = s.id;
+      return `Du führst jetzt die ${s.name}.`;
+    },
+  };
 
   const actions = {
     trade(p, { item, qty }) {
@@ -324,7 +406,7 @@ export function createMemoryAccounts(tokens = {}) {
         const sid = 's-' + id;
         const p = {
           id, name, gold: 500, wins: 0, losses: 0, homePort: 'port_royal', activeShip: sid,
-          ships: [{ id: sid, type: 'fregatte', typeName: 'Fregatte', name: 'Möwe', hull: 100, rig: 100, crew: 220, ...FREGATTE, status: 'im_hafen', port: 'port_royal', portName: 'Port Royal' }],
+          ships: [newShip(sid, 'fregatte', 'Möwe', 'port_royal', true)],
           items: [],
         };
         add(p, 'rundkugel', 200, null, sid); add(p, 'kettenkugel', 60, null, sid);
@@ -426,6 +508,30 @@ export function createMemoryAccounts(tokens = {}) {
       if (lost) p.losses++;
       p.gold += Math.max(0, gold | 0);
       return profile(p);
+    },
+    async loseShip(id, lostId, { wins = 0, gold = 0, insurance = 0 } = {}) {
+      const p = players.get(id);
+      const s = p?.ships.find(x => x.id === lostId);
+      if (!s || s.status !== 'auf_see') return null;
+      const payout = s.insured ? insurance : 0;
+      p.items = p.items.filter(i => i.ship !== s.id);
+      p.ships = p.ships.filter(o => o !== s);
+      let next = p.ships.filter(o => o.status === 'im_hafen').at(-1);
+      const replaced = !next;
+      if (!next) {
+        next = newShip(shipId(p), SHIP_RULES.starter, randomShipName(), p.homePort, true);
+        p.ships.push(next);
+        add(p, 'rundkugel', 60, null, next.id); add(p, 'kettenkugel', 10, null, next.id);
+        add(p, 'kartaetsche', 10, null, next.id); add(p, 'proviant', 4, null, next.id);
+      }
+      p.activeShip = next.id;
+      p.wins += Math.max(0, wins | 0); p.losses++;
+      p.gold += Math.max(0, gold | 0) + payout;
+      return { profile: profile(p), payout, replaced };
+    },
+    async shipAction(id, action, args = {}) {
+      if (!Object.hasOwn(shipActions, action)) throw playerError('Unbekannte Aktion.');
+      return transaction(id, p => shipActions[action](p, args));
     },
     async workshopGet(id) {
       const w = get(id).workshop;

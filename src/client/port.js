@@ -13,6 +13,7 @@ import {
   PORT_RULES, buyTotal, sellTotal, provisionsNeeded, minCrew, repairMaterial, seaworthiness,
 } from '../port/rules.js';
 import { GOODS } from '../config/wirtschaft.js';
+import { SHIP_TYPES, SHIP_RULES, insuranceCost, insurancePays, resaleValue, builtIn, insurable, sellable } from '../config/schiffe.js';
 import * as WS from '../craft/workshop.js';
 
 const fmt = n => Number(n).toLocaleString('de-DE');
@@ -60,6 +61,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
   const gold = () => data?.profile.gold ?? 0;
   const ammoAboard = () => AMMO.reduce((a, t) => a + count(t, 'ship'), 0);
   const cargoAboard = () => (data?.profile.items ?? []).filter(i => i.ship && CARGO.has(i.category)).reduce((a, i) => a + i.quantity, 0);
+  const gunsOf = s => SHIP_TYPES[s.type]?.guns ?? 8;
   const cargoCap = () => ship()?.cargoCapacity ?? 100;
 
   /** Aktion an den Server schicken, bis zur Antwort sind alle Knöpfe gesperrt */
@@ -351,7 +353,50 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       el('p', { className: 'port-hint port-intro' }, 'Schäden aus dem Gefecht bleiben am Schiff, bis du sie hier reparieren lässt. Zum Auslaufen brauchst du mindestens 10 % Rumpf und Takelage.'),
       part('hull', 'Rumpf', 'planken', 'Planke(n)'),
       part('rig', 'Takelage', 'segeltuch', 'Segeltuch'),
+      s.insured == null ? el('p', { className: 'port-why' }, 'Neue Schiffe und Versicherung brauchen die Datenbank-Migration 6 (docs/supabase.md).') : [insuranceView(s), fleetView(s), shopView()],
     ];
+  }
+
+  function insuranceView(s) {
+    const cost = insuranceCost(s.type), pays = insurancePays(s.type);
+    return el('section', { className: 'port-group' },
+      el('h3', {}, 'Versicherung'),
+      s.insured ? el('p', { className: 'port-hint' }, `${s.name} ist versichert. Geht das Schiff verloren, bekommst du ${fmt(pays)} Gold.`)
+        : !insurable(s) ? el('p', { className: 'port-hint' }, 'Eine geschenkte Schaluppe versichert niemand. Geht sie verloren, bekommst du eine neue.')
+          : [el('p', { className: 'port-hint' }, `Wirst du besiegt, ist dein Schiff mit allem an Bord weg. Versichert bekommst du ${fmt(pays)} Gold zurück. Der Beitrag gilt bis zum Verlust, Ladung und Ausrüstung sind nicht dabei.`),
+            el('div', { className: 'port-btns wide' }, btn(`${s.name} versichern (${fmt(cost)} G)`, () => act({ action: 'ship_insure' }), { disabled: cost > gold(), cls: 'buy' }))]);
+  }
+
+  function fleetView(s) {
+    const ships = data.profile.ships, last = ships.length < 2, cargo = cargoAboard() > 0;
+    return el('section', { className: 'port-group' },
+      el('h3', {}, `Deine Schiffe (${ships.length} von ${SHIP_RULES.maxShips})`),
+      ships.map(o => {
+        const mine = o.id === s.id, why = !sellable(o) ? 'Geschenk, nicht verkäuflich' : last ? 'dein letztes Schiff' : cargo ? 'erst Laderaum räumen' : null;
+        return el('div', { className: 'port-row' },
+          el('div', { className: 'port-name' },
+            el('b', {}, `${o.typeName} ${o.name}`, mine ? el('em', { className: 'made' }, ' · dein Kommando') : null),
+            el('small', {}, `${o.portName} · Rumpf ${o.hull} % · Takelage ${o.rig} %${o.insured ? ' · versichert' : ''}`)),
+          el('div', { className: 'port-btns' },
+            mine ? btn(why ?? `Verkaufen ${fmt(resaleValue(o))} G`, () => act({ action: 'ship_sell' }), { disabled: !!why, cls: 'sell' })
+              : btn(o.port === data.port?.id ? 'Übernehmen' : `Nach ${o.portName} reisen`, () => act({ action: 'ship_switch', ship: o.id }), { disabled: o.status !== 'im_hafen' })));
+      }));
+  }
+
+  function shopView() {
+    const full = data.profile.ships.length >= SHIP_RULES.maxShips;
+    return el('section', { className: 'port-group' },
+      el('h3', {}, 'Neue Schiffe'),
+      Object.entries(SHIP_TYPES).map(([type, t]) => {
+        const here = builtIn(type, data.port?.id);
+        const why = !here ? 'nicht hier' : full ? 'zu viele Schiffe' : t.price > gold() ? `${fmt(t.price)} G` : null;
+        return el('div', { className: 'port-row' },
+          el('div', { className: 'port-name' },
+            el('b', {}, t.name),
+            el('small', {}, `${t.guns} Kanonen je Seite · ${t.crewMax} Mann · Laderaum ${t.cargoCapacity} · Tempo ${Math.round(t.speed * 100)} %`),
+            el('small', {}, here ? t.about : `Gibt es nur in ${t.ports.map(portName).join(' und ')}, für ${fmt(t.price)} G.`)),
+          el('div', { className: 'port-btns' }, btn(why ?? `Kaufen ${fmt(t.price)} G`, () => act({ action: 'ship_buy', shipType: type }), { disabled: !!why, cls: 'buy' })));
+      }));
   }
 
   // ---------------------------------------------------------------- Ausrüstung
@@ -365,11 +410,12 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     };
     const crewMissing = s.crewMax - s.crew;
     const food = count('proviant', 'ship'), foodNeed = provisionsNeeded(s.crew);
-    const foodRoom = s.provisionsCapacity - food;
+    const foodRoom = Math.min(s.provisionsCapacity - food, count('proviant', 'port') + Math.floor(market('proviant')?.stock ?? 0));
 
     const ammoRow = item => {
       const m = market(item), aboard = count(item, 'ship'), store = count(item, 'port');
-      const add = Math.min(40, ammoRoom), fill = ammoRoom;
+      const there = store + Math.floor(m?.stock ?? 0);           // mehr gibt es hier gerade nicht
+      const add = Math.min(40, ammoRoom, there), fill = Math.min(ammoRoom, there);
       const a = load(item, add), f = load(item, fill);
       return el('div', { className: 'port-row' },
         el('div', { className: 'port-name' },
@@ -399,7 +445,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
         el('h3', {}, 'Munition'),
         meter(ammoAboard, s.ammoCapacity, `${ammoAboard} von ${s.ammoCapacity} Kugeln an Bord`),
         AMMO.map(ammoRow),
-        el('p', { className: 'port-hint' }, 'Jede Kanone verschießt pro Breitseite eine Kugel, eine volle Breitseite also 8. Verschossene Kugeln sind weg.')),
+        el('p', { className: 'port-hint' }, `Jede Kanone verschießt pro Breitseite eine Kugel, eine volle Breitseite also ${gunsOf(s)}. Verschossene Kugeln sind weg.`)),
     ];
   }
 
@@ -439,8 +485,8 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       message ? el('p', { className: 'port-msg' + (bad ? ' bad' : ''), role: 'status' }, message) : null,
       el('div', { className: 'port-foot' },
         why.length ? el('p', { className: 'port-why' }, 'Noch nicht seetüchtig: ', why.join(' ')) : null,
-        !why.length && ammoAboard() < 120 ? el('p', { className: 'port-why' },
-          `Wenig Munition: ${ammoAboard()} Kugeln reichen für etwa ${Math.floor(ammoAboard() / 8)} Breitseiten. Unter Ausrüstung auffüllen.`) : null,
+        !why.length && ammoAboard() < gunsOf(s) * 15 ? el('p', { className: 'port-why' },
+          `Wenig Munition: ${ammoAboard()} Kugeln reichen für etwa ${Math.floor(ammoAboard() / gunsOf(s))} Breitseiten. Unter Ausrüstung auffüllen.`) : null,
         poor ? btn('Hafenbehörde um Hilfe bitten', () => act({ action: 'aid' }), { cls: 'sell', title: 'Kostenlos: flickt das Schiff bis 25 %, stellt Matrosen und Proviant' }) : null,
         btn(sailing ? 'Lege ab …' : 'Auslaufen', () => { sailing = true; message = ''; render(); onSail(); },
           { disabled: why.length > 0 || sailing, cls: 'port-sail' }))));

@@ -194,7 +194,9 @@ flowchart TB
   P5 -- "weiter, wenn die Wirtschaft trägt" --> P6
 ```
 
-**Stand der offenen Welt:** Fünf Inseln mit Häfen, Schutzzonen und eigener Wirtschaft (Lager, Produktionsketten, Bevölkerung), Laderaum, Anlegen durch Einsegeln, NPC-Händler und Piraten, Beutekisten, Interessengebiete und KI-Kapitäne über das Netzwerk (`npm run bots`). Noch offen aus Phase 4: Wracks, Versicherung, Marktaufträge zwischen Spielern.
+**Stand der offenen Welt:** Fünf Inseln mit Häfen, Schutzzonen und eigener Wirtschaft (Lager, Produktionsketten, Bevölkerung), Laderaum, Anlegen durch Einsegeln, NPC-Händler und Piraten, Beutekisten, Interessengebiete und KI-Kapitäne über das Netzwerk (`npm run bots`). Noch offen aus Phase 4: Marktaufträge zwischen Spielern.
+
+**Stand Verlust:** Besiegte Schiffe sind weg, mit allem an Bord. Versicherung (60 % des Kaufpreises), kostenlose Schaluppe im Heimathafen und vier Schiffstypen in der Werft sind eingebaut. Noch offen: Teile der Ausrüstung als Beute, Schiffe aus Bauteilen bauen.
 
 **Stand Aufträge:** Stadtaufträge zahlen bei Mangel einen Bonus auf den Marktpreis, Postfahrten sichern ein kleines Einkommen ohne Startgeld. Eine kurze Einführung zeigt neuen Kapitänen die ersten Schritte. Noch offen: Handelsaufträge zwischen Spielern (Auktionshaus).
 

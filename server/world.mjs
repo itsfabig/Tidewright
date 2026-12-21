@@ -96,7 +96,7 @@ const emptyInput = () => ({ rudder: 0, aim: null, sailSet: null, fire: null, amm
  *   npcs          { traders, pirates } oder false (keine NPCs, für Tests)
  *   onVoyageEnd({ playerId, voyage, ship, port, outcome, cargo })
  *       Eine Fahrt ist vorbei: 'angelegt' (in einen Hafen gesegelt),
- *       'niederlage' (besiegt, in den Heimathafen geschleppt) oder
+ *       'niederlage' (besiegt, das Schiff ist verloren) oder
  *       'flucht' (Spieler ist gegangen). cargo: Ladung, die ankommt.
  *       voyage enthält, was launch() bekommen hat, plus wins und gold.
  *   onEvents(list) alle Ereignisse der Welt, etwa zehnmal pro Sekunde
@@ -169,7 +169,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
 
   /**
    * Auslaufen: Schiff vor dem Hafen portId erscheinen lassen.
-   * voyage: { loadout, cargo: { ware: Menge }, cargoCap, shipName, ... } (wird bei onVoyageEnd zurückgegeben)
+   * voyage: { loadout, cargo: { ware: Menge }, cargoCap, shipName, hull, speed, ... } (wird bei onVoyageEnd zurückgegeben)
    * Rückgabe: Schiffs-ID oder null.
    */
   function launch(playerId, portId, voyage = {}) {
@@ -179,7 +179,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     const name = voyage.shipName || 'Fregatte';
     const s = spawnShip({ id: `p${playerId}-${++serial}`, team: `p${playerId}`, kind: 'player',
       name: c.label ? `${name} (${c.label})` : name, x: sp.x, y: sp.y, heading: sp.heading,
-      cap: voyage.cargoCap ?? 100, loadout: voyage.loadout ?? null });
+      cap: voyage.cargoCap ?? 100, loadout: voyage.loadout ?? null, hull: voyage.hull ?? 'fregatte', speedMul: voyage.speed ?? 1 });
     holds.get(s.id).items = { ...(voyage.cargo ?? {}) };
     c.shipId = s.id; c.input = emptyInput();
     c.voyage = { ...voyage, origin: portId, wins: 0, gold: 0 };

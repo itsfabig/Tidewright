@@ -29,7 +29,8 @@
 //   { type: 'snapshot', you, focus, hold, state, events }     5-10-mal pro Sekunde, nur die Umgebung
 //   { type: 'port', profile, port, market, board, orders, mail, message?, error? }
 //   { type: 'sailed', profile, mail } oder { type: 'sailed', error }
-//   { type: 'docked', port, outcome, wins, gold, mail, mailLost, cargo, profile }   (mail: Lohn der Postfahrt)
+//   { type: 'docked', port, outcome, wins, gold, mail, mailLost, cargo, profile, lost? }   (mail: Lohn der Postfahrt)
+//        lost: { ship, payout, replaced } nach einer Niederlage: Das Schiff ist weg
 //   { type: 'profile', profile, error? }   (Anmeldung)
 //   { type: 'kicked', reason }             dasselbe Konto hat sich woanders angemeldet
 // =====================================================================
@@ -44,6 +45,7 @@ import { createWorld, loadoutFromDb, conditionForDb, TICK } from './world.mjs';
 import { createObserver, adminAccess, goodsText } from './observer.mjs';
 import { sanitizeWorkshopRequest, workshopView, workshopAction } from './workshops.mjs';
 import { createOrders, mailOffers } from './orders.mjs';
+import { SHIP_TYPES, insuranceCost, insurancePays, resaleValue, builtIn, insurable, sellable, randomShipName } from '../src/config/schiffe.js';
 import { loadEnv } from './env.mjs';
 import { createAccounts, createMemoryAccounts, supabaseConfigFromEnv } from './accounts.mjs';
 import { MAP, islandById } from '../src/world/map.js';
@@ -75,6 +77,9 @@ export function sanitizePortRequest(msg) {
     const count = int(msg.count, -1000, 1000);
     return count ? { action: a, args: { count } } : null;
   }
+  if (a === 'ship_buy') return typeof msg.shipType === 'string' && Object.hasOwn(SHIP_TYPES, msg.shipType) ? { action: a, args: { type: msg.shipType } } : null;
+  if (a === 'ship_switch') return typeof msg.ship === 'string' && msg.ship.length <= 64 ? { action: a, args: { ship: msg.ship } } : null;
+  if (a === 'ship_insure' || a === 'ship_sell') return { action: a, args: {} };
   if (typeof a === 'string' && a.startsWith('ws_')) return sanitizeWorkshopRequest(msg);
   return null;
 }
@@ -317,6 +322,36 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     return { ...res, message: `${res.message ?? 'Verkauft.'} Davon ${bonus.gold} Gold Bonus für den Stadtauftrag.` };
   }
 
+  /** Werft: Schiff kaufen, verkaufen, versichern oder wechseln. Die Preise macht der Server. */
+  async function shipAction(conn, { action, args }) {
+    const deny = text => { const err = new Error('werft'); err.player = text; throw err; };
+    const act = (name, a) => conn.store.shipAction(conn.captain, name, a);
+    let res;
+    if (action === 'ship_buy') {
+      if (!builtIn(args.type, conn.port)) deny(`Die Werft hier baut keine ${SHIP_TYPES[args.type].name}.`);
+      res = await act('buy', { type: args.type, name: randomShipName(), gold: SHIP_TYPES[args.type].price });
+    } else if (action === 'ship_switch') res = await act('switch', args);
+    else {
+      const ship = activeShip((await conn.store.portState(conn.captain)).profile);
+      if (!ship || !Object.hasOwn(SHIP_TYPES, ship.type)) deny('Du hast kein Schiff.');
+      if (action === 'ship_insure') {
+        if (!insurable(ship)) deny(ship.insured ? 'Dieses Schiff ist schon versichert.' : 'Eine geschenkte Schaluppe versichert niemand.');
+        res = await act('insure', { ship: ship.id, gold: insuranceCost(ship.type) });
+      } else {
+        if (!sellable(ship)) deny('Ein geschenktes Schiff kannst du nicht verkaufen.');
+        res = await act('sell', { ship: ship.id, gold: resaleValue(ship) });
+      }
+    }
+    observer.note('hafen', `${who(conn)} in ${islandById(conn.port).name}: ${res.message}`, { port: conn.port });
+    // Das neue aktive Schiff kann in einem anderen Hafen liegen, der Kapitän ist dann dort
+    const port = activeShip(res.profile)?.port;
+    if (port && port !== conn.port) {
+      conn.port = port;
+      for (const [id, c] of conns) if (c === conn) world.setFocusPort(id, port);
+    }
+    return res;
+  }
+
   /** Postfahrt annehmen oder zurückgeben */
   function mailAction(conn, { action, args }) {
     if (action === 'mail_drop') {
@@ -347,6 +382,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       let res;
       if (req.action === 'view') res = null;
       else if (req.action === 'trade') res = await trade(conn, req.args);
+      else if (req.action.startsWith('ship_')) res = await shipAction(conn, req);
       else if (req.action === 'mail' || req.action === 'mail_drop') res = mailAction(conn, req);
       else if (req.action.startsWith('ws_')) {
         res = await workshopAction(conn.store, captain, req, { port: conn.port, timeScale: economySpeed });
@@ -398,6 +434,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       const voyage = {
         store, captain, shipDbId: lo.ship, name: conn.name ?? `Gast ${id}`,
         loadout: loadoutFromDb(lo), cargo, cargoCap: ship?.cargoCapacity ?? 100, shipName: ship?.name ?? 'Möwe',
+        hull: Object.hasOwn(SHIP_TYPES, ship?.type) ? ship.type : 'fregatte', speed: SHIP_TYPES[ship?.type]?.speed ?? 1,
       };
       // Inzwischen getrennt oder Konto gewechselt: Fahrt sofort ohne Folgen beenden
       if (conns.get(id) !== conn || conn.captain !== captain || !world.launch(id, conn.port, voyage)) {
@@ -416,6 +453,20 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     }
   }
 
+  /** Schiff verloren: Rückgabe { profile, lost } (ohne Migration 6 wird es wie früher abgeschleppt) */
+  async function loseShip(voyage, end) {
+    try {
+      const r = await voyage.store.loseShip(voyage.captain, voyage.shipDbId, {
+        wins: end.wins, gold: end.gold, insurance: insurancePays(voyage.hull), details: end.details,
+      });
+      return { profile: r?.profile ?? null, lost: r && { ship: `${SHIP_TYPES[voyage.hull].name} ${voyage.shipName}`, payout: r.payout, replaced: r.replaced } };
+    } catch (err) {
+      if (!err.missing) throw err;
+      log('Migration 6 fehlt (docs/supabase.md): Das Schiff wird abgeschleppt statt versenkt.');
+      return { profile: await voyage.store.endVoyage(voyage.captain, voyage.shipDbId, end), lost: null };
+    }
+  }
+
   /** Fahrt vorbei (eingelaufen, besiegt oder gegangen): speichern und dem Spieler melden */
   function onVoyageEnd({ playerId, voyage, ship, port, outcome, cargo }) {
     if (!voyage?.store) return;
@@ -423,22 +474,24 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     const lost = outcome === 'niederlage';
     const where = islandById(port)?.name ?? port;
     const post = orders.mailOf(captain);
-    const mail = post && outcome === 'angelegt' && post.to === port ? post.reward : 0;
+    const mail = post && outcome === 'angelegt' && post.to === port && voyage.origin !== port ? post.reward : 0;
     const mailLost = !!post && lost;
     if (mail || mailLost) orders.dropMail(captain);
     if (mail) observer.note('auftrag', `${voyage.name} bringt die Post nach ${where}, ${mail} Gold`, { port });
     observer.note(lost ? 'kampf' : 'hafen', lost
-      ? `${voyage.name} wurde besiegt und nach ${where} geschleppt`
+      ? `${voyage.name} wurde besiegt und hat sein Schiff verloren (${voyage.shipName})`
       : `${voyage.name} läuft in ${where} ein${outcome === 'flucht' ? ' (Spiel verlassen)' : ''}${goodsText(cargo) ? ` mit ${goodsText(cargo)}` : ''}`, { port });
-    store.endVoyage(captain, shipDbId, {
+    const end = {
       port, cond: conditionForDb(ship), hold: cargo, wins: voyage.wins, lost, gold: voyage.gold + mail,
       details: { ausgang: outcome, ursache: ship.cause || null },
-    }).then(profile => {
+    };
+    (lost ? loseShip(voyage, end) : store.endVoyage(captain, shipDbId, end).then(profile => ({ profile }))).then(({ profile, lost: loss }) => {
       const conn = conns.get(playerId);
       if (!conn || conn.captain !== captain) return;
+      port = (lost && activeShip(profile)?.port) || port;
       conn.port = port;
       world.setFocusPort(playerId, port);
-      send(conn.ws, { type: 'docked', port, outcome, wins: voyage.wins, gold: voyage.gold, mail, mailLost, cause: ship.cause || null, cargo, profile });
+      send(conn.ws, { type: 'docked', port, outcome, wins: voyage.wins, gold: voyage.gold, mail, mailLost, lost: loss ?? undefined, cause: ship.cause || null, cargo, profile });
     }).catch(err => log(`Fahrt von ${voyage.name} nicht gespeichert: ${err.message}`));
   }
 

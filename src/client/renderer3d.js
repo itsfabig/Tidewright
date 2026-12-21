@@ -255,6 +255,7 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
       const m = v.arcs[side];
       m.visible = s.alive && !s.ghost && s.reload[side] <= 0;
       if (!m.visible) continue;
+      m.scale.setScalar(1 / s.size);                 // hängt am skalierten Schiff, rechnet aber in Metern
       const sg = side === 'starboard' ? 1 : -1;
       const reach = Math.min(Sim.predictImpact(s, side).range, c.maxRange);
       const inArc = enemy && enemy.alive &&
