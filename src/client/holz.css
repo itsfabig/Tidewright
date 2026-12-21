@@ -1,0 +1,234 @@
+/* =====================================================================
+   HOLZOPTIK für HUD, Hafen und Menüs. Liegt über style.css (dort stehen
+   Aufbau und Handy-Anordnung) und bestimmt Farben, Material und das
+   aufgeräumte Desktop-HUD. Neue Karten bekommen den Look von selbst, wenn
+   sie die Klassen card, lbl, val, bar, chips oder die Port-Klassen nutzen.
+   Alle Maserungen sind kleine SVG-Muster, es gibt keine Bilddateien.
+   ===================================================================== */
+:root{
+  --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='210'%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.007 .16' numOctaves='4' seed='8' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .07 0 0 0 0 .03 0 0 0 0 .01 1.9 0 0 0 -.72'/%3E%3C/filter%3E%3Crect width='420' height='210' filter='url(%23f)'/%3E%3C/svg%3E");
+  --paper:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.018 .022' numOctaves='5' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .28 0 0 0 0 .1 .5 0 0 0 -.17'/%3E%3C/filter%3E%3Crect width='260' height='260' filter='url(%23f)'/%3E%3C/svg%3E");
+  --seams:repeating-linear-gradient(180deg,rgba(0,0,0,.5) 0 1px,rgba(255,214,150,.09) 1px 2px,transparent 2px 46px);
+  --bg:#1f130b;--ink:#f6ead2;--muted:#cdb48e;--panel:#4b2f1b;--line:rgba(240,205,145,.22);
+  --red:#ff8067;--sky:#8fc4df;--ok:#a5d07c;--sail:#efe2c3;--brass:#dcb35f;--dark:#241509;
+}
+body{background:var(--seams),var(--grain),linear-gradient(#3a2414,#22140a) fixed;background-color:var(--bg)}
+
+/* ---- Seite: Am PC füllt das Spielfeld das ganze Fenster, wie am Handy ---- */
+h1,header button{display:none}                     /* Grafik und Ton stehen in den Optionen */
+body:not(.touch){overflow:hidden}
+body:not(.touch) #stage{position:fixed;inset:0;height:auto;min-height:0;border-radius:0;box-shadow:none}
+body:not(.touch) header{position:fixed;right:14px;bottom:8px;z-index:6;padding:0;margin:0;max-width:calc(50% - 446px);pointer-events:none}
+body:not(.touch) header p{font-size:12.5px;line-height:1.3;text-align:right;color:var(--ink);text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.7)}
+/* Neben dem Hafenfenster schmaler, bei wenig Platz weg: Gold steht auch im Fenster */
+body:not(.touch):has(#stage.docked) header{max-width:calc(50% - 430px)}
+@media(max-width:1160px){body:not(.touch):has(#port:not([hidden])) header{display:none}}
+body>main>#controls{display:none}
+#menuBtn{position:absolute;top:12px;right:12px;z-index:5;min-height:34px;padding:0 8px 0 12px;font-size:13.5px}
+#menuBtn kbd{font-size:11px;padding:1px 6px;min-width:0;border-bottom-width:2px;margin-left:4px}
+body.touch #menuBtn{display:none}
+
+/* ---- Holztafel: Grundlage aller Karten ---- */
+.card,#seaStatus,#guide,#overlay>div,.port-box,#tRudder,#tAim .track,#touchUI button{
+  background:var(--grain),linear-gradient(180deg,#6a4427,#4b2e1a 55%,#3c2413);background-color:#4b2f1b;
+  border:1px solid #1b0e05;backdrop-filter:none;
+  box-shadow:inset 0 1px 0 rgba(255,220,165,.28),inset 0 -2px 3px rgba(0,0,0,.45),0 3px 9px rgba(0,0,0,.45)}
+.card{border-radius:7px;color:var(--ink);text-shadow:0 1px 1px rgba(0,0,0,.7)}
+/* Messingnägel in den Ecken */
+.card::before,#overlay>div::before,.port-box::before{content:"";position:absolute;inset:4px;pointer-events:none;
+  --n:radial-gradient(circle at 40% 35%,#ffe9b0,#c6963f 45%,#5b3b12 75%,transparent 80%);
+  background:var(--n) 0 0/6px 6px,var(--n) 100% 0/6px 6px,var(--n) 0 100%/6px 6px,var(--n) 100% 100%/6px 6px;background-repeat:no-repeat}
+.lbl{color:var(--muted)}
+.val.good{color:var(--ok)}
+
+/* ---- Wind und Seekarte ---- */
+#windCard{width:124px;padding:10px 8px 8px}
+#windCard .lbl{display:none}
+#compass{width:96px;height:96px}
+#compass .rim{fill:#e9d8b0;stroke:var(--brass);stroke-width:5}
+#compass text{fill:#5a3b1d;text-shadow:none}
+#compass #windArrow{fill:#2d6f95;stroke:#173f57;stroke-width:.8}
+#compass #shipNeedle{fill:#8f2e1d;stroke:#3c1008}
+#windTxt{font-size:13px;line-height:1.25}
+#mapCard{left:148px;width:158px;padding:10px}
+#mapCard canvas{border-radius:3px;box-shadow:0 0 0 2px var(--brass),0 0 0 3px #1b0e05}
+#mapCard .lbl{font-size:9.5px;margin-top:6px;white-space:nowrap;letter-spacing:-.01em}
+#seaStatus{border-radius:5px;color:var(--ink);padding:5px 16px;text-shadow:0 1px 1px #000}
+#seaStatus.safe{color:var(--ok)}
+#guide{border-radius:5px;border-color:var(--brass);color:var(--ink);text-shadow:0 1px 1px #000}
+#guide b,.port-tip b{color:#f3cd74}
+
+/* ---- Anzeigebalken: eingelassene Rillen ---- */
+.bar,.port-meter{background:#1f1208;box-shadow:inset 0 1px 3px #000,0 1px 0 rgba(255,220,165,.16);border-radius:3px}
+.bar i,.port-meter i{background:linear-gradient(#86b065,#547f3c);border-radius:3px;box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+.bar.sails i{background:linear-gradient(#c2b189,#8f7d58)}
+.bar.crew i{background:linear-gradient(#cf9a48,#94652a)}
+.bar.water i{background:linear-gradient(#5b9ec4,#2f6b90)}
+.bar span,.port-meter span,.port-meter.ws-store span{color:#fff8e6;text-shadow:0 1px 2px #000,0 0 2px #000}
+.bar.water:has(i[style*="width: 0%"]){display:none}            /* kein Wasser im Schiff: Balken weg */
+
+/* ---- Schiffszustand: eigenes Schiff unten links, das nächste Schiff oben rechts ---- */
+.ship b,.ship.enemy b,.ship.trader b,.ship.pirate b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ship .row{grid-template-columns:32px minmax(0,1fr);align-items:center}
+.diag{width:32px;height:70px;filter:saturate(.62) brightness(.96)}
+.diag .hullBg{fill:#20120a;stroke:var(--brass)}
+.ship .bar span{display:flex;justify-content:space-between;padding:0 6px}
+.ship .bar span b{display:inline;font-size:inherit;color:inherit}
+.status{min-height:0;line-height:1.3}
+.status:empty{display:none}
+#shipsCard{width:226px;padding:12px 14px}
+.ship+.ship{border-top:1px solid rgba(0,0,0,.55);box-shadow:inset 0 1px 0 rgba(255,220,165,.16)}
+body:not(.touch) #shipsCard{display:contents}
+body:not(.touch) #shipsCard::before{content:none}
+body:not(.touch) .ship:not([hidden]){position:absolute;width:186px;margin:0;padding:7px 11px 8px;border-radius:7px;pointer-events:none;color:var(--ink);text-shadow:0 1px 1px rgba(0,0,0,.7);
+  background:var(--grain),linear-gradient(180deg,#6a4427,#4b2e1a 55%,#3c2413);border:1px solid #1b0e05;box-shadow:inset 0 1px 0 rgba(255,220,165,.28),inset 0 -2px 3px rgba(0,0,0,.45),0 3px 9px rgba(0,0,0,.45)}
+body:not(.touch) #pPanel{left:12px;bottom:12px}
+body:not(.touch) #ePanel{right:12px;top:54px}
+body:not(.touch) #stage.docked .ship{display:none}
+body:not(.touch) .ship>b{font-size:13px}
+body:not(.touch) .ship .row{grid-template-columns:22px minmax(0,1fr);gap:9px;margin-top:3px}
+body:not(.touch) .diag{width:22px;height:52px}
+body:not(.touch) .ship .bar{margin-top:3px}
+body:not(.touch) .ship .bar:first-child{margin-top:0}
+
+/* ---- Steuerstand: Breitseiten und Visier, darunter eine Leiste aus Feldern ---- */
+#helmCard{width:max-content;padding:8px 14px 9px;gap:6px 14px;align-items:center;
+  grid-template-columns:104px 1fr 62px 1fr 104px;grid-template-areas:"speed port aim star sail" "speed slots slots slots sail"}
+#helmCard .lbl{font-size:11px;line-height:1.25;white-space:nowrap}
+.h-speed{grid-area:speed}.h-aim{grid-area:aim;text-align:center}.h-sail{grid-area:sail;display:grid;gap:4px}.slots{grid-area:slots}
+#rlPort{grid-area:port}#rlStar{grid-area:star}
+#helmCard .val{font-size:15px;line-height:1.1;white-space:nowrap}
+#speedTxt{font-size:22px!important;color:var(--brass);margin-bottom:3px}
+#helmCard #posTxt{white-space:normal;color:var(--ink)}#helmCard #posTxt.good{color:var(--ok)}#helmCard #posTxt.warn{color:var(--red)}
+#sailPips,#rudder{margin:0}
+#sailPips i,#rudder{background:#1f1208;box-shadow:inset 0 1px 2px #000}
+#sailPips i.on{background:linear-gradient(#f3e8cc,#c4b184)}
+#rudder i{background:linear-gradient(90deg,#f1cf86,#a87a30)}
+.reload .bar{height:9px;margin-top:3px}
+.reload .bar i{background:linear-gradient(#d9a24a,#98662a)}
+.reload.ready .bar i{background:linear-gradient(#9cc777,#5d8b43)}
+.reload .lbl{display:flex;justify-content:space-between;gap:8px}.reload .lbl b{color:var(--ink)}
+
+.slots,.slots>div{display:flex;gap:4px}.slots{gap:14px;justify-content:center}
+.slot{position:relative;width:67px;height:50px;border-radius:5px;border:1px solid #1b0e05;background:rgba(20,10,3,.55);box-shadow:inset 0 1px 3px rgba(0,0,0,.7);overflow:hidden;color:var(--muted);text-align:center}
+.slot>*{position:relative}
+.slot i{position:absolute;inset:auto 0 0 0;height:0;background:rgba(217,162,74,.34)}
+.slot kbd{position:absolute;left:3px;top:3px;min-width:15px;padding:0 3px;border-width:1px;border-radius:3px;font-size:10px;line-height:13px}
+.slot svg{display:block;width:23px;height:23px;margin:7px auto 0;fill:currentColor}
+.slot svg .l{fill:none;stroke:currentColor;stroke-width:2.2}
+.slot b{display:block;font-size:10.5px;line-height:14px;font-weight:600;letter-spacing:-.01em;white-space:nowrap}
+.slot span{position:absolute;right:4px;top:2px;font-size:11px;font-weight:700;line-height:14px;color:var(--ink)}
+.slot.ready{color:var(--ink);border-color:#5d8b43}.slot.ready i{background:rgba(126,176,92,.3)}
+.slot.active{color:#fff3cf;border-color:var(--brass)}.slot.active i{background:rgba(240,199,94,.5)}
+.slot.on{background:linear-gradient(#ecd08d,#bb8d3f);color:var(--dark);border-color:#5b3b12;text-shadow:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.5)}
+.slot.on span{color:var(--dark)}
+.slot.empty{opacity:.75}.slot.empty span{color:var(--red)}
+.slot.on.empty{opacity:1;background:linear-gradient(#b8452f,#7f2817);color:#fff}.slot.on.empty span{color:#fff}
+
+@media(min-width:701px) and (max-width:1150px){body:not(.touch) #stage:not(.docked) #seaStatus{left:318px;transform:none;max-width:calc(100% - 566px)}}
+/* Schmales Fenster: eigenes Schiff über den Steuerstand, Kontozeile weg */
+@media(max-width:1270px){
+  body:not(.touch) #pPanel{bottom:122px}
+  body:not(.touch) header{right:14px;bottom:122px;max-width:260px}
+}
+@media(max-width:700px){
+  #mapCard{left:auto;right:12px;top:54px;width:120px}#windCard{width:104px}
+  body:not(.touch) #ePanel{top:200px}
+  #helmCard{width:calc(100% - 16px);bottom:8px;padding:8px;gap:6px 8px;grid-template-columns:1fr 56px 1fr;grid-template-areas:"speed . sail" "port aim star" "slots slots slots"}
+  .slots{gap:6px;justify-content:space-between}.slots>div{gap:2px;flex:3}.slots>#repChips{flex:2}.slot{width:auto;flex:1;min-width:0}.slot b{font-size:9px}
+  body:not(.touch) #pPanel,body:not(.touch) header{bottom:168px}
+}
+
+/* ---- Optionen (Esc) ---- */
+#options{position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:12px;background:radial-gradient(rgba(16,9,3,.35),rgba(16,9,3,.7))}
+#options[hidden]{display:none}
+.opt-box{position:relative;display:flex;flex-direction:column;width:min(760px,100%);max-height:100%;padding:16px 18px;border-radius:9px;border:1px solid #1b0e05;
+  background:var(--grain),linear-gradient(180deg,#6a4427,#4b2e1a 55%,#3c2413);box-shadow:inset 0 1px 0 rgba(255,220,165,.3),0 14px 44px rgba(0,0,0,.65)}
+.opt-head{display:flex;justify-content:space-between;align-items:center}
+.opt-head h2{margin:0;font:700 26px/1.1 Cinzel,Georgia,serif;color:var(--brass);text-shadow:0 2px 0 #1a0d04}
+.opt-note{margin:4px 0 10px;color:var(--muted);font-size:14px}
+.opt-body{--ink:#33200f;--muted:#6b4f31;--line:rgba(90,58,24,.32);color:var(--ink);background:var(--paper),#ead9b2;border:1px solid #1b0e05;border-radius:4px;padding:12px 16px;overflow:auto;
+  box-shadow:inset 0 0 26px rgba(110,66,20,.4);display:grid;grid-template-columns:1fr auto;gap:14px 28px}
+.opt-body h3{margin:0 0 6px;font:700 15px/1.2 Cinzel,Georgia,serif;color:#7a3b1a}
+.opt-body small{display:block;margin-top:6px;color:var(--muted);font-size:13px;min-height:1.3em}
+.opt-keys{grid-column:1/-1;border-top:1px solid var(--line);padding-top:12px}
+.opt-row{display:flex;flex-wrap:wrap;gap:6px}
+.opt-row button{min-height:38px;padding:0 14px;font-size:14px;background:#d9c394;color:#3a2410;text-shadow:none;border-color:#8b6a3c;box-shadow:inset 0 1px 0 #f6e9c8}
+.opt-row button.on{background:#5b3a20;color:#f8ecd0;border-color:#2c1808;box-shadow:inset 0 1px 3px #000}
+.opt-keys #controls{margin:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:6px 24px;font-size:13.5px;color:var(--ink)}
+.opt-keys #controls div{gap:6px;flex-wrap:wrap}
+.opt-keys kbd{font-size:11.5px;min-width:24px;padding:1px 6px;border-bottom-width:2px}
+.opt-back{align-self:flex-end;margin-top:12px;min-height:42px;padding:0 26px;font-size:16px}
+
+/* ---- Knöpfe ---- */
+button{border-radius:6px;border:1px solid #3a2208;background:linear-gradient(#f0d592,#c99a48 60%,#a97a30);color:var(--dark);text-shadow:0 1px 0 rgba(255,240,200,.5);
+  box-shadow:inset 0 1px 0 rgba(255,250,225,.7),0 2px 4px rgba(0,0,0,.45)}
+button:hover:not(:disabled){filter:brightness(1.08)}
+button:active:not(:disabled){transform:translateY(1px)}
+#menuBtn,.acc-tabs button,.port-tabs button,.port-x,.port-qty button{background:var(--grain),linear-gradient(#6f4829,#4a2d19);color:var(--ink);border:1px solid #1b0e05;text-shadow:0 1px 1px #000;box-shadow:inset 0 1px 0 rgba(255,220,165,.25),0 1px 3px rgba(0,0,0,.4)}
+.acc-link{box-shadow:none;border:0;background:none;text-shadow:none}
+.acc-submit{background:linear-gradient(#f0d592,#c99a48 60%,#a97a30)}
+kbd{background:linear-gradient(#f1e3c2,#cdb88c);color:var(--dark);border-color:#5b4322;text-shadow:none}
+.ability kbd{border-bottom-width:2px}
+
+/* ---- Fenster: Holzrahmen mit Pergament ---- */
+#overlay,#port{background:radial-gradient(rgba(16,9,3,.45),rgba(16,9,3,.78))}
+#overlay>div,.port-box{position:relative;border-radius:9px;box-shadow:inset 0 1px 0 rgba(255,220,165,.3),inset 0 0 0 1px rgba(0,0,0,.4),0 14px 44px rgba(0,0,0,.65)}
+#overlay h2,.port-head h2{color:var(--brass);text-shadow:0 2px 0 #1a0d04}
+.port-box{width:min(820px,100%);padding:16px 18px}
+.port-gold,.acc-gold{color:#f3cd74;text-shadow:0 1px 1px #000}
+.port-x{border-radius:6px}
+.port-tabs{margin-bottom:-1px;gap:4px;padding:0 10px}
+.port-tabs button{border-radius:7px 7px 0 0;color:var(--muted)}
+.port-tabs button.on{background:#ead9b2;color:#3a2410;text-shadow:none;border-color:#1b0e05;border-bottom-color:#ead9b2;box-shadow:inset 0 1px 0 #fff6dc}
+.acc-tabs button.on{border-color:var(--brass);color:var(--brass)}
+.acc-form input{background:#efe1bf;color:#2f1c0b;border-color:#1b0e05;box-shadow:inset 0 1px 3px rgba(60,30,0,.5)}
+.port-body{--ink:#33200f;--muted:#6b4f31;--line:rgba(90,58,24,.32);--ok:#3d6b22;--red:#9c2c17;--sky:#1f5f80;
+  color:var(--ink);background:var(--paper),#ead9b2;border:1px solid #1b0e05;border-radius:4px;padding:12px 16px;box-shadow:inset 0 0 26px rgba(110,66,20,.4)}
+.port-group h3{font-family:Cinzel,Georgia,serif;color:#7a3b1a;font-size:14px;letter-spacing:.05em}
+.port-name em.knapp,.port-board td.dear{color:#8a5206}
+.port-board .here{background:rgba(140,90,30,.16)}
+.port-qty button{background:#d9c394;color:#3a2410;text-shadow:none;border-color:#8b6a3c;box-shadow:inset 0 1px 0 #f6e9c8}
+.port-qty button.on,.port-qty button.on:hover{background:#5b3a20;color:#f8ecd0;border-color:#2c1808;box-shadow:inset 0 1px 3px #000}
+.port-btns button.buy{background:linear-gradient(#f0d592,#c99a48 60%,#a97a30)}
+.port-btns button.sell,.port-foot button.sell{background:linear-gradient(#e7d6ae,#cdb684);color:#3a2410;border:1px solid #8b6a3c}
+.port-foot button.sell{border-color:#1b0e05}
+.port-tip{border-color:var(--brass);border-radius:5px;background:rgba(20,10,3,.45);color:var(--ink)}
+.port-foot{border-top:0}
+.port-foot .port-sail{border-radius:7px;padding:0 34px;font-size:17px}
+.port-msg{background:rgba(20,10,3,.5);border:1px solid #1b0e05;border-radius:4px}
+.port-msg.bad{background:rgba(110,28,12,.55);color:#ffd9cd}
+
+/* ---- Einblendungen ---- */
+#banner{color:#fbeec9;text-shadow:0 2px 0 #3a2008,0 0 16px rgba(0,0,0,.75)}
+#banner small{color:#f0dcb2;text-shadow:0 1px 3px #000}
+#banner.bad{color:#ff9a80}
+
+/* ---- Touch ---- */
+#touchUI button{border-radius:8px;color:var(--ink);text-shadow:0 1px 1px #000}
+#touchUI button.on{background:linear-gradient(#ecd08d,#bb8d3f);color:var(--dark);border-color:#3a2208;text-shadow:none}
+#touchUI button.on small{color:#4a2e12}
+#touchUI button.busy{background:linear-gradient(#9cc6dc,#5f95b2);text-shadow:none}
+.tFire{background:radial-gradient(circle,#6a4427,#38210f 56%,#140a03 59%,transparent 60%),conic-gradient(#d9a24a calc(var(--p) * 1turn),rgba(20,10,3,.7) 0) !important;border:2px solid #1b0e05 !important}
+.tFire.ready{background:radial-gradient(circle,#5d6b30,#2f3d17 56%,#140a03 59%,transparent 60%),conic-gradient(#e8c06a 1turn,#e8c06a 0) !important;border-color:#1b0e05 !important}
+.tFire b{font-size:12.5px}
+#tRudder b{background:radial-gradient(circle at 40% 35%,#ffe9b0,#c6963f 55%,#7a5119);border-color:#3a2208}
+#tRudder.held b{background:radial-gradient(circle at 40% 35%,#fff3cc,#dcb05a 55%,#8a5f22)}
+#tRudder i{background:var(--sail)}
+#tRudder em:nth-child(2){display:none}
+#tAim i{background:linear-gradient(#f0d592,#a97a30);box-shadow:0 0 0 1px #1b0e05}
+@media(max-width:560px),(max-height:500px){.port-box{padding:10px 12px;border-radius:0}.port-box::before{display:none}.port-body{padding:8px 10px}.port-tabs{padding:0 4px}}
+@media(max-height:500px){.port-tabs{margin-bottom:-1px}}
+
+/* Handy: Statuszeile unten über die Fahrtanzeige, damit oben nichts übereinander liegt */
+body.touch #seaStatus{top:auto;bottom:calc(58px + env(safe-area-inset-bottom));font-size:12px;padding:3px 10px;max-width:calc(100% - 500px)}
+@media(orientation:landscape){
+  body.touch #mapCard{top:calc(8px + env(safe-area-inset-top));left:calc(104px + env(safe-area-inset-left))}
+  #tTop{left:calc(204px + env(safe-area-inset-left));right:calc(160px + env(safe-area-inset-right));transform:none;width:auto;max-width:none}
+  body.touch #seaStatus{white-space:normal;text-align:center;width:max-content}
+  body.touch #guide{left:calc(50% + 16px);top:auto;bottom:calc(106px + env(safe-area-inset-bottom));max-width:calc(100% - 500px);padding:4px 10px;line-height:1.25}
+}
+@media(orientation:portrait){
+  body.touch #seaStatus{bottom:calc(402px + env(safe-area-inset-bottom));max-width:calc(100% - 20px)}
+  body.touch #guide{top:auto;bottom:calc(315px + env(safe-area-inset-bottom));padding:4px 10px;line-height:1.25}
+}

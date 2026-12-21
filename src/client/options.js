@@ -1,0 +1,89 @@
+// =====================================================================
+// OPTIONEN (Esc): Grafikstufe, Ton, Vollbild und die Liste der Tasten.
+// So bleibt das Spielfeld frei. Die Tastenliste steht als #controls in der
+// HTML-Seite, weil sie sich je Seite unterscheidet, und zieht hierher um.
+// =====================================================================
+
+import { LEVELS, ORDER, saveChoice } from './quality.js';
+
+const HINTS = {
+  auto: 'Passt sich an: Ruckelt es, wird die Grafik von selbst einfacher.',
+  niedrig: 'Am flüssigsten, für ältere Geräte.',
+  mittel: 'Schatten und feinere Wellen, für Laptops.',
+  hoch: 'Alles an, auch Spiegelungen. Für PCs mit Grafikkarte.',
+};
+
+/**
+ * stage: Spielfeld, renderer: für die Grafikstufe, isMuted/toggleMute: Ton,
+ * note: Satz unter der Überschrift, onOpen/onClose: z. B. Pause im Einzelspieler
+ */
+export function createOptions(stage, { renderer, isMuted, toggleMute, note = '', onOpen, onClose }) {
+  const box = document.createElement('div');
+  box.id = 'options'; box.hidden = true;
+  box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Optionen');
+  box.innerHTML = `<div class="opt-box">
+    <div class="opt-head"><h2>Optionen</h2><button type="button" class="port-x" data-close aria-label="Schließen">✕</button></div>
+    <p class="opt-note"></p>
+    <div class="opt-body">
+      <section class="opt-gfx"><h3>Grafik</h3><div class="opt-row">${ORDER.map(k =>
+        `<button type="button" data-gfx="${k}">${LEVELS[k]?.label ?? 'Auto'}</button>`).join('')}</div><small></small></section>
+      <section><h3>Ton und Bild</h3><div class="opt-row"><button type="button" data-mute></button><button type="button" data-full></button></div></section>
+      <section class="opt-keys"><h3>Steuerung</h3></section>
+    </div>
+    <button type="button" class="opt-back" data-close>Zurück ins Spiel</button></div>`;
+  box.querySelector('.opt-note').textContent = note;
+  const keys = document.getElementById('controls');
+  if (keys) box.querySelector('.opt-keys').append(keys);
+  stage.append(box);
+
+  const btn = document.createElement('button');
+  btn.id = 'menuBtn'; btn.type = 'button';
+  btn.innerHTML = 'Optionen <kbd>Esc</kbd>';
+  stage.append(btn);
+
+  const mute = box.querySelector('[data-mute]'), full = box.querySelector('[data-full]'), hint = box.querySelector('.opt-gfx small');
+  if (!renderer.setQuality) box.querySelector('.opt-gfx').hidden = true;      // 2D-Ansicht kennt keine Stufen
+  if (!document.fullscreenEnabled) full.hidden = true;
+
+  function refresh() {
+    const q = renderer.quality;
+    if (q) {
+      for (const b of box.querySelectorAll('[data-gfx]')) {
+        const on = b.dataset.gfx === q.choice;
+        b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+      }
+      hint.textContent = HINTS[q.choice] + (q.auto ? ` Gerade: ${q.label}.` : '');
+    }
+    mute.textContent = isMuted() ? 'Ton ist aus' : 'Ton ist an';
+    mute.classList.toggle('on', !isMuted()); mute.setAttribute('aria-pressed', String(!isMuted()));
+    full.textContent = document.fullscreenElement ? 'Vollbild beenden' : 'Vollbild';
+    full.classList.toggle('on', !!document.fullscreenElement);
+  }
+  // Senkt die Automatik die Stufe, erfahren es der Grafik-Knopf und dieses Fenster
+  const before = renderer.onQuality;
+  renderer.onQuality = () => { before?.(); refresh(); };
+  document.addEventListener('fullscreenchange', refresh);
+
+  function open() {
+    if (!box.hidden) return;
+    box.hidden = false; refresh(); onOpen?.();
+    box.querySelector('.opt-back').focus({ preventScroll: true });
+  }
+  function close() {
+    if (box.hidden) return;
+    box.hidden = true; document.activeElement?.blur?.(); onClose?.();
+  }
+  const toggle = () => (box.hidden ? open() : close());
+
+  btn.addEventListener('click', () => { btn.blur(); open(); });
+  box.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (e.target === box || b?.hasAttribute('data-close')) return close();
+    if (!b) return;
+    if (b.dataset.gfx) { saveChoice(b.dataset.gfx); renderer.setQuality(b.dataset.gfx); renderer.onQuality(); }
+    else if (b === mute) toggleMute();
+    else if (b === full) (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+    refresh();
+  });
+  return { open, close, toggle, refresh, get isOpen() { return !box.hidden; } };
+}

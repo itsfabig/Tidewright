@@ -46,25 +46,46 @@ export function createHUD() {
   buildShip('p', 'Deine Fregatte', false);
   buildShip('e', 'Feindliche Fregatte', true);
 
-  const ABILITY_KEYS = { sprint: 'X', turn: 'V', double: 'B' };
-  $('abilities').innerHTML = Object.entries(C.abilities)
-    .map(([k, a]) => `<div class="ability"><i></i><kbd>${ABILITY_KEYS[k]}</kbd><b>${a.label}</b><span></span></div>`).join('');
+  // Steuerstand: Fahrt, beide Breitseiten mit Visier, Segel und Ruder, darunter eine Leiste
+  // aus Feldern. Jedes Feld zeigt Taste, Bild, Name und Vorrat oder Wartezeit.
+  const ICONS = {
+    round: '<circle cx="12" cy="12" r="6.5"/>',
+    chain: '<circle cx="5.5" cy="17" r="4"/><circle cx="18.5" cy="7" r="4"/><path class="l" d="M8.5 14.6l7-5.2" stroke-dasharray="2.6 1.6"/>',
+    grape: '<circle cx="12" cy="6" r="2.7"/><circle cx="6.5" cy="11" r="2.7"/><circle cx="17.5" cy="11" r="2.7"/><circle cx="9" cy="17.5" r="2.7"/><circle cx="15" cy="17.5" r="2.7"/>',
+    sprint: '<path d="M11 2v15H3.5C8 13 10 8 11 2zM13 5c4 3 6.5 7 7 12h-7z"/><path class="l" d="M3 20.5h18"/>',
+    turn: '<path class="l" d="M5 20c0-9 4-13 12-13"/><path d="M14.5 2l7 5-7 5z"/>',
+    double: '<circle cx="8" cy="8" r="5.5"/><circle cx="16" cy="16" r="5.5"/>',
+    hull: '<path d="M2 11h20l-3.5 8h-13z"/><path class="l" d="M12 9V3M9 6h6"/>',
+    rig: '<path d="M11 3v13H3.5z"/><path d="M13 6l7.5 10H13z"/><path class="l" d="M12 2v19"/>',
+  };
+  const slot = (kind, key, tip) => `<div class="slot" data-k="${kind}" title="${tip}"><i></i><kbd>${key}</kbd><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[kind]}</svg><b></b><span></span></div>`;
+  $('helmCard').innerHTML = `
+    <div class="h-speed"><div class="val" id="speedTxt"></div><div class="lbl" id="posTxt"></div></div>
+    <div class="reload" id="rlPort"><div class="lbl"><b>Backbord</b> <span></span></div><div class="bar"><i></i></div></div>
+    <div class="h-aim" title="Schussweite, mit der Maus einstellen"><div class="val" id="aimTxt"></div><div class="lbl">Visier</div></div>
+    <div class="reload" id="rlStar"><div class="lbl"><b>Steuerbord</b> <span></span></div><div class="bar"><i></i></div></div>
+    <div class="h-sail"><div class="lbl" id="sailTxt"></div><div id="sailPips"><i></i><i></i></div><div class="lbl">Ruder</div><div id="rudder"><i></i></div></div>
+    <div class="slots">
+      <div id="ammoChips" aria-label="Munition">${slot('round', 1, 'Rundkugel: gegen den Rumpf')}${slot('chain', 2, 'Kettenkugel: gegen Segel und Masten')}${slot('grape', 3, 'Kartätsche: gegen die Mannschaft')}</div>
+      <div id="abilities" aria-label="Fähigkeiten">${slot('sprint', 'X', 'Vollzeug: kurzer Sprint')}${slot('turn', 'V', 'Hartruder: sehr enge Kurve, kostet Fahrt')}${slot('double', 'B', 'Doppelladung: nächste Breitseite trifft härter')}</div>
+      <div id="repChips" aria-label="Reparatur">${slot('hull', 'F', 'Rumpf reparieren')}${slot('rig', 'G', 'Takelage reparieren')}</div>
+    </div>`;
+  const parts = box => ({ box, fill: box.querySelector('i'), name: box.querySelector('b'), txt: box.querySelector('span') });
+  const slots = id => [...$(id).children].map(parts);
 
   const el = {
-    abilities: Object.keys(C.abilities).map((k, i) => {
-      const box = $('abilities').children[i];
-      return { k, box, fill: box.querySelector('i'), txt: box.querySelector('span') };
-    }),
+    abilities: slots('abilities').map((s, i) => ({ k: Object.keys(C.abilities)[i], ...s })),
     wind: $('windArrow'), needle: $('shipNeedle'), windTxt: $('windTxt'),
     speed: $('speedTxt'), pos: $('posTxt'), sailTxt: $('sailTxt'), pips: $('sailPips').children,
     rudder: $('rudder').firstElementChild,
     rl: { port: $('rlPort'), starboard: $('rlStar') },
-    ammo: $('ammoChips').children, rep: $('repChips').children, aim: $('aimTxt'),
+    ammo: slots('ammoChips'), rep: slots('repChips'), aim: $('aimTxt'),
   };
+  for (const { k, name } of el.abilities) name.textContent = C.abilities[k].label;
 
-  function bar(id, value, max, label) {
+  function bar(id, value, max, label, shown) {
     $(id).style.width = Math.max(0, Math.min(100, 100 * value / max)) + '%';
-    set($(id + 'T'), 'textContent', label);
+    set($(id + 'T'), 'innerHTML', `${label}<b>${shown}</b>`);
   }
 
   /** Vorsatz und Name fürs eigene Schiff, z. B. „Deine Brigg“ */
@@ -73,10 +94,10 @@ export function createHUD() {
   function shipPanel(prefix, s) {
     for (const z in ZONES) $(`${prefix}z_${z}`).style.fill = zoneColor(s.armor[z].hp / s.armor[z].max);
     s.masts.forEach((m, i) => { $(`${prefix}m${i}`).style.fill = m.up ? '#f4efe2' : '#3a2a20'; });
-    bar(prefix + 'Str', s.structure, s.structureMax, `Struktur ${Math.max(0, Math.ceil(s.structure))}`);
-    bar(prefix + 'Sail', s.sails, s.sailsMax, `Segel ${Math.round(100 * s.sails / s.sailsMax)} %`);
-    bar(prefix + 'Crew', s.crew, s.crewMax, `Mannschaft ${Math.ceil(s.crew)}`);
-    bar(prefix + 'Wat', s.water, C.ship.waterMax, `Wasser ${Math.round(s.water)} %`);
+    bar(prefix + 'Str', s.structure, s.structureMax, 'Rumpf', Math.max(0, Math.ceil(s.structure)));
+    bar(prefix + 'Sail', s.sails, s.sailsMax, 'Segel', `${Math.round(100 * s.sails / s.sailsMax)} %`);
+    bar(prefix + 'Crew', s.crew, s.crewMax, 'Mannschaft', Math.ceil(s.crew));
+    bar(prefix + 'Wat', s.water, C.ship.waterMax, 'Wasser', `${Math.round(s.water)} %`);
     const st = [];
     if (s.tier) st.push(`Stufe ${TIER[s.tier]} von IV, ${s.bounty} Gold Kopfgeld`);
     if (!s.alive) st.push(`<b>${s.cause}</b>`);
@@ -114,27 +135,30 @@ export function createHUD() {
       set(node.querySelector('span'), 'textContent', `${guns}/${p.guns[side].length} · ` + (r === 0 ? 'bereit' : `${fmt(r)} s`));
     }
     ['round', 'chain', 'grape'].forEach((a, i) => {
-      const chip = el.ammo[i], stock = p.ammoStock?.[a];
-      chip.classList.toggle('on', p.ammo === a);
+      const { box, name, txt } = el.ammo[i], stock = p.ammoStock?.[a];
+      box.classList.toggle('on', p.ammo === a);
       // Mit Konto ist die Munition begrenzt: Vorrat anzeigen, leer = rot
-      chip.classList.toggle('empty', stock === 0);
-      set(chip, 'textContent', AMMO_SHORT[a] + (stock != null ? ` ${stock}` : ''));
+      box.classList.toggle('empty', stock === 0);
+      set(name, 'textContent', AMMO_SHORT[a]);
+      set(txt, 'textContent', stock != null ? String(stock) : '');
     });
     ['hull', 'rig'].forEach((k, i) => {
-      const r = p.repair[k], chip = el.rep[i];
-      chip.classList.toggle('busy', r.t > 0);
-      chip.classList.toggle('on', r.t === 0 && r.cd === 0 && r.charges > 0);
-      set(chip, 'textContent', (k === 'hull' ? 'Rumpf' : 'Takelage') + ' ' +
-        (r.t > 0 ? `${Math.ceil(r.t)} s` : r.cd > 0 ? `${Math.ceil(r.cd)} s` : `×${r.charges}`));
+      const r = p.repair[k], { box, fill, name, txt } = el.rep[i];
+      box.classList.toggle('active', r.t > 0);
+      box.classList.toggle('ready', r.t === 0 && r.cd === 0 && r.charges > 0);
+      box.classList.toggle('empty', r.charges === 0 && r.t === 0);
+      fill.style.height = (r.t > 0 ? 100 * (1 - r.t / C.ship.repair[k].time) : r.cd > 0 ? 100 * (1 - r.cd / C.ship.repair[k].cooldown) : 0) + '%';
+      set(name, 'textContent', k === 'hull' ? 'Rumpf' : 'Takelage');
+      set(txt, 'textContent', r.t > 0 ? `${Math.ceil(r.t)} s` : r.cd > 0 ? `${Math.ceil(r.cd)} s` : `×${r.charges}`);
     });
     for (const { k, box, fill, txt } of el.abilities) {
       const a = p.abilities[k], c = C.abilities[k];
       box.classList.toggle('active', a.t > 0);
       box.classList.toggle('ready', a.t === 0 && a.cd === 0);
-      fill.style.width = (100 * (a.t > 0 ? a.t / c.time : 1 - a.cd / c.cooldown)) + '%';
-      set(txt, 'textContent', a.t > 0 ? `${Math.ceil(a.t)} s` : a.cd > 0 ? `${Math.ceil(a.cd)} s` : 'bereit');
+      fill.style.height = (100 * (a.t > 0 ? a.t / c.time : 1 - a.cd / c.cooldown)) + '%';
+      set(txt, 'textContent', a.t > 0 ? `${Math.ceil(a.t)} s` : a.cd > 0 ? `${Math.ceil(a.cd)} s` : '');
     }
-    set(el.aim, 'textContent', `${Math.round(Sim.predictImpact(p, 'starboard').range)} m · ${fmt(p.elev.starboard * 180 / Math.PI)}°`);
+    set(el.aim, 'textContent', `${Math.round(Sim.predictImpact(p, 'starboard').range)} m`);
 
     shipPanel('p', p);
     if (!p.ghost) set($('pName'), 'textContent', yours(p.hull));

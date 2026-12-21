@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { paint, seeded, fbm, clamp01, noiseTexture } from './common.js';
-import { SWELL_GLSL } from './water.js';
+import { SWELL_GLSL } from './sea.js';
 
 const MAX = 1400, MAX_RINGS = 160, MAX_WAKE = 110;
 
@@ -72,7 +72,7 @@ export function createEffects(scene) {
   // Schaumringe und -flecken auf dem Wasser
   const rgeo = new THREE.InstancedBufferGeometry(); rgeo.index = quad.index; rgeo.attributes.position = quad.attributes.position; rgeo.attributes.uv = quad.attributes.uv;
   const rA = mk(MAX_RINGS, 4), rB = mk(MAX_RINGS, 2); rgeo.setAttribute('aRing', rA); rgeo.setAttribute('aKind', rB); rgeo.instanceCount = 0;
-  const water = { uTime: { value: 0 }, uAmp: { value: 1 }, uWind: { value: new THREE.Vector2(1, 0) }, uNoise: { value: noiseTexture() } };
+  const water = { uTime: { value: 0 }, uAmp: { value: 1 }, uNoise: { value: noiseTexture() } };
   const rmat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: water,
     vertexShader: /* glsl */`
@@ -170,9 +170,9 @@ export function createEffects(scene) {
       rgeo.instanceCount = r; rA.needsUpdate = rB.needsUpdate = true;
       mesh.visible = n > 0; rings.visible = r > 0;
     },
-    /** Kielwasser fortschreiben. L = Schiffslänge, wait = Abstand der Stützpunkte in Sekunden */
-    wake(state, L, wait, wind, amp) {
-      water.uTime.value = state.time; water.uAmp.value = amp; water.uWind.value.set(wind.x, wind.y);
+    /** Kielwasser fortschreiben. L = Schiffslänge, wait = Abstand der Stützpunkte in Sekunden, time = Zeit der Wellen */
+    wake(state, L, wait, time, amp) {
+      water.uTime.value = time; water.uAmp.value = amp;
       if (!(state.time - lastWake < wait && lastWake <= state.time)) {
         lastWake = state.time;
         for (const s of state.ships) {

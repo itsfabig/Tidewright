@@ -21,7 +21,7 @@ Für den Einzelspieler werden keine Pakete installiert, `npm install` ist nicht 
 
 **2D-Ansicht:** Mit `?2d` hinter der Adresse (z. B. `http://localhost:8080/?2d`, auch im Mehrspieler) läuft der alte 2D-Renderer. Er springt auch automatisch ein, wenn der Browser kein WebGL 2 kann oder Three.js nicht lädt.
 
-**Grafikqualität:** Der Knopf *Grafik* oben rechts (auf dem Handy *Gfx* in der Leiste) wechselt zwischen *Auto*, *Niedrig*, *Mittel* und *Hoch*. *Auto* schätzt, was das Gerät schafft, und senkt die Auflösung von selbst, wenn es ruckelt. Reicht das nicht, geht *Auto* eine Stufe tiefer. *Hoch* bringt volle Auflösung, feine Schatten und Spiegelungen im Wasser, *Mittel* einfachere Schatten, *Niedrig* hält ältere Handys flüssig. Die Wahl merkt sich der Browser, mit `?grafik=niedrig` in der Adresse lässt sie sich erzwingen. Die Kantenglättung ändert sich erst nach dem Neuladen.
+**Grafikqualität:** Das Optionsfenster (`Esc` oder Knopf oben rechts, auf dem Handy *Gfx* in der Leiste) wechselt zwischen *Auto*, *Niedrig*, *Mittel* und *Hoch*. *Auto* schätzt, was das Gerät schafft, und senkt die Auflösung von selbst, wenn es ruckelt. Reicht das nicht, geht *Auto* eine Stufe tiefer. *Hoch* bringt volle Auflösung, feine Schatten und Spiegelungen im Wasser, *Mittel* einfachere Schatten, *Niedrig* hält ältere Handys flüssig. Die Wahl merkt sich der Browser, mit `?grafik=niedrig` in der Adresse lässt sie sich erzwingen. Die Kantenglättung ändert sich erst nach dem Neuladen.
 
 **Variante B: mit Python**
 
@@ -142,6 +142,7 @@ Kurz: Supabase-Projekt anlegen, `supabase/migrations/*.sql` der Reihe nach im SQ
 | `Umschalt` + Mausrad | Kamera neigen |
 | Mittlere Maustaste oder `Umschalt` + Linksklick ziehen | Kamera drehen und neigen |
 | `C` | Kamera zurücksetzen |
+| `Esc` | Optionen: Grafik, Ton, Vollbild und alle Tasten |
 | `P` · `R` · `M` | Pause · Neustart · Ton (Pause und Neustart nur im Einzelspieler) |
 
 ### Touch (Handy und Tablet)
@@ -200,6 +201,7 @@ src/
       noise.js          Zufall und Rauschen (ohne Three.js, auch für Tests)
       water.js          Meer, Himmel, Wolkenschatten, Spiegelung
       coast.js          Küstenlinie, Berge und Baugrund aus den Kreisen der Seekarte
+      sea.js            Seegang: Richtung und Form der großen Wellen
       nature.js         Boden, Bäume, Palmen
       town.js           Hafenstädte, je Insel mit eigenen Bauten
       ship3d.js         Schiffsmodell nach Maßen, Segel im Shader
@@ -213,8 +215,10 @@ src/
     renderer2d.js       Canvas-2D-Darstellung (Rückfall und ?2d)
     feedback.js         Ergebnis jeder eigenen Breitseite und Bereit-Töne
     hud.js              DOM-Anzeigen: Kompass, Schiffszustand, Steuerstand
+    options.js          Optionsfenster (Esc): Grafikstufe, Ton, Vollbild, Tastenliste
     sound.js            Synthetische Geräusche per Web Audio
     style.css           Layout und HUD-Styles
+    holz.css            Holz- und Pergamentlook für HUD, Hafen und Menüs, liegt über style.css
 server/
   index.mjs             Mehrspieler-Server: HTTP + WebSocket, Hafen-Aktionen, Snapshots, Speichern
   world.mjs             Offene Welt: Schiffe kommen und gehen, Anlegen, Schutzzonen, Beute, Interessengebiete
