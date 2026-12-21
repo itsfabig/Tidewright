@@ -1,10 +1,11 @@
 // =====================================================================
-// OPTIONEN (Esc): Grafikstufe, Ton, Vollbild und die Liste der Tasten.
+// OPTIONEN (Esc): Kamera, Grafikstufe, Ton, Vollbild und die Liste der Tasten.
 // So bleibt das Spielfeld frei. Die Tastenliste steht als #controls in der
 // HTML-Seite, weil sie sich je Seite unterscheidet, und zieht hierher um.
 // =====================================================================
 
 import { LEVELS, ORDER, saveChoice } from './quality.js';
+import { VIEWS } from './view.js';
 
 const HINTS = {
   auto: 'Passt sich an: Ruckelt es, wird die Grafik von selbst einfacher.',
@@ -25,6 +26,8 @@ export function createOptions(stage, { renderer, isMuted, toggleMute, note = '',
     <div class="opt-head"><h2>Optionen</h2><button type="button" class="port-x" data-close aria-label="Schließen">✕</button></div>
     <p class="opt-note"></p>
     <div class="opt-body">
+      <section class="opt-cam"><h3>Kamera</h3><div class="opt-row">${Object.entries(VIEWS).map(([k, label]) =>
+        `<button type="button" data-view="${k}">${label}</button>`).join('')}</div><small></small></section>
       <section class="opt-gfx"><h3>Grafik</h3><div class="opt-row">${ORDER.map(k =>
         `<button type="button" data-gfx="${k}">${LEVELS[k]?.label ?? 'Auto'}</button>`).join('')}</div><small></small></section>
       <section><h3>Ton und Bild</h3><div class="opt-row"><button type="button" data-mute></button><button type="button" data-full></button></div></section>
@@ -41,11 +44,19 @@ export function createOptions(stage, { renderer, isMuted, toggleMute, note = '',
   btn.innerHTML = 'Optionen <kbd>Esc</kbd>';
   stage.append(btn);
 
-  const mute = box.querySelector('[data-mute]'), full = box.querySelector('[data-full]'), hint = box.querySelector('.opt-gfx small');
+  const mute = box.querySelector('[data-mute]'), full = box.querySelector('[data-full]'), hint = box.querySelector('.opt-gfx small'), camHint = box.querySelector('.opt-cam small');
+  if (!renderer.setView) box.querySelector('.opt-cam').hidden = true;
   if (!renderer.setQuality) box.querySelector('.opt-gfx').hidden = true;      // 2D-Ansicht kennt keine Stufen
   if (!document.fullscreenEnabled) full.hidden = true;
 
   function refresh() {
+    for (const b of box.querySelectorAll('[data-view]')) {
+      const on = b.dataset.view === renderer.view;
+      b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+    }
+    camHint.textContent = renderer.view === 'hinten'
+      ? (document.body.classList.contains('touch') ? 'Übers Meer wischen: umsehen und zielen.' : 'Maus zur Seite: Blick auf die Breitseite.')
+      : 'Schräg von oben, Norden ist oben.';
     const q = renderer.quality;
     if (q) {
       for (const b of box.querySelectorAll('[data-gfx]')) {
@@ -62,6 +73,7 @@ export function createOptions(stage, { renderer, isMuted, toggleMute, note = '',
   // Senkt die Automatik die Stufe, erfahren es der Grafik-Knopf und dieses Fenster
   const before = renderer.onQuality;
   renderer.onQuality = () => { before?.(); refresh(); };
+  renderer.onView = refresh;
   document.addEventListener('fullscreenchange', refresh);
 
   function open() {
@@ -80,7 +92,8 @@ export function createOptions(stage, { renderer, isMuted, toggleMute, note = '',
     const b = e.target.closest('button');
     if (e.target === box || b?.hasAttribute('data-close')) return close();
     if (!b) return;
-    if (b.dataset.gfx) { saveChoice(b.dataset.gfx); renderer.setQuality(b.dataset.gfx); renderer.onQuality(); }
+    if (b.dataset.view) renderer.setView(b.dataset.view);
+    else if (b.dataset.gfx) { saveChoice(b.dataset.gfx); renderer.setQuality(b.dataset.gfx); renderer.onQuality(); }
     else if (b === mute) toggleMute();
     else if (b === full) (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
     refresh();

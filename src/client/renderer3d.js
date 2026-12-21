@@ -1,5 +1,5 @@
 // =====================================================================
-// RENDERER 3D (Three.js): schräge Draufsicht wie bei Port Royale.
+// RENDERER 3D (Three.js): Blick von hinten aufs Schiff oder schräge Draufsicht.
 // Liest den Sim-State nur und ändert ihn nie. Erfüllt dieselbe
 // Schnittstelle wie der 2D-Renderer:
 //   resize()                     Größe des Ausgabeelements neu lesen
@@ -7,6 +7,7 @@
 //   render(state, frameDt, live) einen Frame zeichnen
 //   screenToWorld(px, py)        Bildschirm- in Weltkoordinaten (für das Visier)
 //   camera.zoomBy/orbit/reset    Kamera per Touch-Geste steuern (touch.js)
+//   setView(view)                Ansicht wechseln: 'hinten' oder 'oben' (view.js)
 //   setQuality(choice)           Grafikstufe wechseln (quality.js), quality = aktuelle Stufe
 //   setSelected(id)              Beobachter-Modus: dieses Schiff hervorheben
 //
@@ -28,6 +29,8 @@
 //   Umschalt + Mausrad         Neigen
 //   Mittlere Maustaste ziehen  Drehen und Neigen (alternativ Umschalt + Linksklick ziehen)
 //   C                          Kamera zurücksetzen
+//   K                          Ansicht wechseln: hinter dem Schiff / von oben
+//   Maus nach links/rechts     nur hinter dem Schiff: Blick zur Seite
 //   Touch: zwei Finger spreizen Zoom, zwei Finger ziehen Drehen und Neigen
 // =====================================================================
 
@@ -39,6 +42,7 @@ import { SUN } from './gfx/common.js';
 import { createIslandShape } from './gfx/coast.js';
 import { createWater, coastTexture, createSky, createReflection, skyEnvironment, SKY_COLORS } from './gfx/water.js';
 import { swellAt } from './gfx/sea.js';
+import { CHASE, VIEWS, savedView, saveView, glanceFor, chasePose } from './view.js';
 import { createShipyard, dimsOf, outlineGeometry } from './gfx/ship3d.js';
 import { createEffects } from './gfx/effects.js';
 
@@ -288,7 +292,7 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
       const a = aims[side];
       a.line.visible = a.ring.visible = s.alive && !s.ghost;
       if (!a.line.visible) continue;
-      const imp = Sim.predictImpact(s, side);
+      const imp = a.imp = Sim.predictImpact(s, side);
       const sg = side === 'starboard' ? 1 : -1;
       const ox = s.x + Math.cos(s.heading) * sg * B / 2, oy = s.y + Math.sin(s.heading) * sg * B / 2;
       const p = a.line.geometry.attributes.position;
@@ -452,16 +456,35 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
   }
 
   // ---- Kamera ----------------------------------------------------------
-  const cam = { yaw: 0, tilt: CAM.tilt, dist: CAM.dist };
-  const goal = { ...cam };
-  const resetCam = () => Object.assign(goal, { yaw: 0, tilt: CAM.tilt, dist: CAM.dist });
+  // Zwei Ansichten (view.js), jede mit eigener Einstellung. now folgt goal weich.
+  const rig = lim => ({ lim, now: { yaw: 0, tilt: lim.tilt, dist: lim.dist }, goal: { yaw: 0, tilt: lim.tilt, dist: lim.dist } });
+  const rigs = { oben: rig(CAM), hinten: rig(CHASE) };
+  let view = observer ? 'oben' : savedView();
+  const cam = { yaw: 0, tilt: CAM.tilt, dist: CAM.dist };          // was gerade wirklich zu sehen ist
+  let blend = 0, behind = null, glance = 0, glanceGoal = 0, lift = 0; // blend: 0 = von oben, 1 = hinter dem Schiff
+  const zoomTo = d => { const { goal, lim } = rigs[view]; goal.dist = Sim.clamp(d, lim.minDist, lim.maxDist); };
+  const tiltTo = t => { const { goal, lim } = rigs[view]; goal.tilt = Sim.clamp(t, lim.minTilt, lim.maxTilt); };
+  /** Drehen und Neigen von Hand: folgt direkt, ohne Nachziehen */
+  function orbit(dx, dy) {
+    const { goal, now } = rigs[view];
+    goal.yaw = Sim.wrap(goal.yaw - dx * 0.006); tiltTo(goal.tilt + dy * 0.005);
+    now.yaw = goal.yaw; now.tilt = goal.tilt;
+  }
+  function resetCam() {
+    const { goal, now, lim } = rigs[view];
+    now.yaw = Sim.wrap(now.yaw); Object.assign(goal, { yaw: 0, tilt: lim.tilt, dist: lim.dist });
+  }
+  function setView(v) {
+    if (observer || !(v in VIEWS)) return;
+    view = v; saveView(v); api.onView?.();
+  }
   let drag = null;
 
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
-    const d = e.deltaY || e.deltaX;
-    if (e.shiftKey) goal.tilt = Sim.clamp(goal.tilt + (d > 0 ? 3 : -3) * DEG, CAM.minTilt, CAM.maxTilt);
-    else goal.dist = Sim.clamp(goal.dist * (d > 0 ? 1.12 : 1 / 1.12), CAM.minDist, CAM.maxDist);
+    const d = e.deltaY || e.deltaX, { goal } = rigs[view];
+    if (e.shiftKey) tiltTo(goal.tilt + (d > 0 ? 3 : -3) * DEG);
+    else zoomTo(goal.dist * (d > 0 ? 1.12 : 1 / 1.12));
   }, { passive: false });
   // Kamera ziehen: mittlere Maustaste oder Umschalt + Linksklick. Läuft in der
   // Capture-Phase am Fenster, damit der Klick nicht zusätzlich eine Breitseite auslöst.
@@ -473,9 +496,7 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
   }, { capture: true });
   addEventListener('pointermove', e => {
     if (!drag || e.pointerId !== drag.id) return;
-    goal.yaw -= (e.clientX - drag.x) * 0.006;
-    goal.tilt = Sim.clamp(goal.tilt + (e.clientY - drag.y) * 0.005, CAM.minTilt, CAM.maxTilt);
-    cam.yaw = goal.yaw; cam.tilt = goal.tilt;                         // beim Ziehen direkt folgen
+    orbit(e.clientX - drag.x, e.clientY - drag.y);
     drag.x = e.clientX; drag.y = e.clientY;
   });
   const endDrag = e => { if (drag && e.pointerId === drag.id) drag = null; };
@@ -483,45 +504,77 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
   addEventListener('pointercancel', endDrag);
   canvas.addEventListener('auxclick', e => e.preventDefault());
   if (observer) canvas.addEventListener('contextmenu', e => e.preventDefault());
-  addEventListener('keydown', e => { if (e.code === 'KeyC' && !e.repeat) resetCam(); });
+  // Verfolger-Kamera: Der Blick folgt der Maus zur Seite
+  canvas.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'touch' && !drag) glanceGoal = glanceFor(e.offsetX / (W || 1) * 2 - 1);
+    else if (e.pointerType === 'touch') glanceGoal = 0;
+  });
+  canvas.addEventListener('pointerleave', () => { glanceGoal = 0; });
+  addEventListener('keydown', e => {
+    if (e.repeat || e.target.matches?.('input, textarea, select')) return;
+    if (e.code === 'KeyC') resetCam();
+    if (e.code === 'KeyK') setView(view === 'hinten' ? 'oben' : 'hinten');
+  });
 
   // Für die Touch-Steuerung (touch.js): Pinch-Zoom und Drehen mit zwei Fingern
   const camera3d = {
-    zoomBy(f) { goal.dist = Sim.clamp(goal.dist / f, CAM.minDist, CAM.maxDist); cam.dist = goal.dist; },
-    orbit(dx, dy) {
-      goal.yaw -= dx * 0.006;
-      goal.tilt = Sim.clamp(goal.tilt + dy * 0.005, CAM.minTilt, CAM.maxTilt);
-      cam.yaw = goal.yaw; cam.tilt = goal.tilt;
-    },
+    zoomBy(f) { zoomTo(rigs[view].goal.dist / f); rigs[view].now.dist = rigs[view].goal.dist; },
+    orbit,
     reset: resetCam,
     get yaw() { return cam.yaw; },
     get dist() { return cam.dist; },
+    /** Verfolger-Kamera: Wischen mit einem Finger schaut sich um */
+    get chase() { return view === 'hinten'; },
     /** Beobachter: Zoom direkt setzen (z. B. ganze Karte zeigen) */
-    setDist(d) { goal.dist = Sim.clamp(d, CAM.minDist, CAM.maxDist); },
+    setDist: zoomTo,
   };
 
   const target = new THREE.Vector3();
+  const mix = (a, b, t) => a + (b - a) * t;
   function placeCamera(player, dt) {
     const k = 1 - Math.exp(-dt * 10);
-    cam.dist += (goal.dist - cam.dist) * k;
-    cam.tilt += (goal.tilt - cam.tilt) * k;
-    cam.yaw += (goal.yaw - cam.yaw) * k;
-    // Nah am Schiff senkt sich die Kamera Richtung Horizont (Kapitänsblick)
-    const close = smooth(420, CAM.minDist, cam.dist);
-    const tilt = cam.tilt + (Math.min(cam.tilt, CAM.closeTilt) - cam.tilt) * close;
-    const look = player.alive ? 3 : 0;
-    target.set(player.x + Math.sin(player.heading) * player.speed * look, close * 8,
+    for (const { now, goal } of Object.values(rigs)) for (const q in now) now[q] += (goal[q] - now[q]) * k;
+    // Im Hafen (Platzhalter statt Schiff) immer von oben, beim Auslaufen schwenkt die Kamera hinter das Schiff
+    const chase = view === 'hinten' && !player.ghost;
+    blend += ((chase ? 1 : 0) - blend) * (1 - Math.exp(-dt * 2.6));
+    if (Math.abs((chase ? 1 : 0) - blend) < 0.002) blend = chase ? 1 : 0;
+    if (behind == null || blend === 0) behind = player.heading;
+    behind += Sim.wrap(player.heading - behind) * (1 - Math.exp(-dt * 3));
+    glance += (glanceGoal - glance) * (1 - Math.exp(-dt * 5));
+
+    const top = rigs.oben.now, back = rigs.hinten.now;
+    // Von oben: nah am Schiff senkt sich die Kamera Richtung Horizont (Kapitänsblick)
+    const close = smooth(420, CAM.minDist, top.dist);
+    const topTilt = top.tilt + (Math.min(top.tilt, CAM.closeTilt) - top.tilt) * close;
+    const offset = glance - back.yaw, pose = chasePose({ offset, tilt: back.tilt, dist: back.dist, touch: document.body.classList.contains('touch'), portrait: H > W });
+    cam.yaw = top.yaw + Sim.wrap(-(behind + offset) - top.yaw) * blend;
+    cam.dist = mix(top.dist, pose.dist, blend);
+    const tilt = cam.tilt = mix(topTilt, pose.tilt, blend), pitch = mix(topTilt, pose.pitch, blend);
+
+    const look = (player.alive ? 3 : 0) * (1 - blend);
+    target.set(player.x + Math.sin(player.heading) * player.speed * look, mix(close * 8, CHASE.pivot, blend),
       player.y - Math.cos(player.heading) * player.speed * look);
     const sh = trauma * trauma * 16 * (cam.dist / CAM.dist);
     const jx = sh * (Math.random() * 2 - 1), jz = sh * (Math.random() * 2 - 1);
-    const hz = Math.cos(tilt) * cam.dist;
-    camera.position.set(target.x + Math.sin(cam.yaw) * hz + jx, target.y + Math.sin(tilt) * cam.dist, target.z + Math.cos(cam.yaw) * hz + jz);
-    camera.lookAt(target.x + jx, target.y, target.z + jz);
+    const hz = Math.cos(tilt) * cam.dist, sin = Math.sin(cam.yaw), cos = Math.cos(cam.yaw);
+    camera.position.set(target.x + sin * hz + jx, target.y + Math.sin(tilt) * cam.dist, target.z + cos * hz + jz);
+    // Nicht in Hügel, Häuser oder Bäume geraten
+    let need = 0;
+    if (blend > 0) for (const s of shapes) {
+      const { x, z } = camera.position, b = s.box;
+      if (x > b.x0 && x < b.x1 && z > b.y0 && z < b.y1) need = Math.max(need, s.height(x, z) + 24 * smooth(20, -30, s.coast(x, z)) - camera.position.y);
+    }
+    lift += (need - lift) * (1 - Math.exp(-dt * 4));
+    camera.position.y += lift * blend;
+    camera.lookAt(camera.position.x - sin * Math.cos(pitch), camera.position.y - Math.sin(pitch), camera.position.z - cos * Math.cos(pitch));
+    // Der dunkle Kartenrand wäre bei flachem Blick ein schwarzer Strich vor dem Horizont
+    if (edgeGroup) edgeGroup.visible = blend < 0.5;
+    camera.fov = mix(CAM.fov, CHASE.fov, blend);
     camera.near = Math.max(1, cam.dist * 0.04);
-    camera.far = cam.dist * 12 + 4000;
+    camera.far = Math.max(cam.dist * 12 + 4000, 9000 * blend);
     camera.updateProjectionMatrix();
-    scene.fog.near = cam.dist * 2.2; scene.fog.far = cam.dist * 8 + 2000;
-    const near = Math.max(260, cam.dist * 1.5);          // so weit reicht das feine Gitter
+    scene.fog.near = mix(cam.dist * 2.2, 1100, blend); scene.fog.far = mix(cam.dist * 8 + 2000, 6500, blend);
+    const near = Math.max(260, cam.dist * 1.5, 600 * blend);          // so weit reicht das feine Gitter
     water.mat.uniforms.uCenter.value.set(target.x, target.z); water.mat.uniforms.uSpan.value.set(near, Math.max(20000, cam.dist * 9));
     amp = 1 - smooth(700, 1500, cam.dist);
     water.mat.uniforms.uAmp.value = amp;
@@ -529,7 +582,7 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
     skyDome.scale.setScalar(camera.far * 0.9);
     // Schattenkamera folgt dem Blickpunkt, Größe passend zum Zoom
     if (Q.shadows) {
-      const r = Sim.clamp(cam.dist * 0.95, 160, 2200);
+      const r = Sim.clamp(cam.dist * 0.95, 160 + 200 * blend, 2200);
       const sc = sun.shadow.camera;
       if (Math.abs(sc.right - r) > 20) { sc.left = sc.bottom = -r; sc.right = sc.top = r; sc.updateProjectionMatrix(); }
       sun.target.position.set(target.x, 0, target.z);
@@ -578,11 +631,24 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
         if (s.id === 'player' || s.ghost || (!s.alive && !s.struck)) continue;
         const p = toScreen(s.x, 48, s.y);
         if (p.behind || p.x < 0 || p.x > W || p.y < 0 || p.y > H) continue;
+        const far = Math.hypot(s.x - player.x, s.y - player.y);
+        if (blend > 0.5 && far > 1600) continue;             // am Horizont stünden sonst alle Namen übereinander
         if (observer) drawMarker(s, p);
-        const label = s.struck ? `${s.name} · ergeben` : s.name;
+        const label = (s.struck ? `${s.name} · ergeben` : s.name) + (blend > 0.5 && s === enemy && s.alive ? ` · ${Math.round(far)} m` : '');
         ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(6,42,51,.85)'; ctx.strokeText(label, p.x, p.y);
         ctx.fillStyle = TEAM_COLOR[s.team] ?? '#fff'; ctx.fillText(label, p.x, p.y);
       }
+    }
+    // Flacher Blick: Der Zielkreis auf dem Wasser ist kaum zu sehen, darum steht die Schussweite darüber
+    if (blend > 0.5 && player.alive && !player.ghost) for (const side of ['port', 'starboard']) {
+      const { imp } = aims[side], p = imp && toScreen(imp.x, 2, imp.y);
+      if (!p || p.behind || p.x < 0 || p.x > W || p.y < 0 || p.y > H) continue;
+      ctx.globalAlpha = player.reload[side] === 0 ? 1 : 0.45;
+      ctx.fillStyle = '#fff3c4'; ctx.strokeStyle = 'rgba(6,42,51,.9)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(p.x, p.y - 3); ctx.lineTo(p.x - 7, p.y - 15); ctx.lineTo(p.x + 7, p.y - 15); ctx.closePath(); ctx.stroke(); ctx.fill();
+      ctx.font = '700 13px Barlow, sans-serif';
+      const text = `${Math.round(imp.range)} m`; ctx.strokeText(text, p.x, p.y - 20); ctx.fillText(text, p.x, p.y - 20);
+      ctx.globalAlpha = 1;
     }
     for (const t of texts) {
       const p = toScreen(t.x, t.h, t.y);
@@ -706,6 +772,8 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
   const api = {
     resize, onEvents, render, screenToWorld, setMap, setQuality, get quality() { return Q; }, camera: camera3d,
     setSelected(id) { selected = id; },
+    setView, get view() { return observer ? null : view; },
+    onView: null,                          // wird gerufen, wenn die Ansicht wechselt
     onQuality: null,                       // wird gerufen, wenn die Automatik die Stufe senkt
     debugInfo: () => ({ calls: gl.info.render.calls, triangles: gl.info.render.triangles, programs: gl.info.programs.length }),
   };
