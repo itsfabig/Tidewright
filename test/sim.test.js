@@ -88,3 +88,81 @@ test('KI-Duell richtet Schaden an', () => {
   const damaged = state.ships.some(s => s.structure < s.structureMax || s.sails < s.sailsMax);
   assert.ok(damaged);
 });
+
+test('KI-Duelle dauern im Mittel 1 bis 3 Minuten und bleiben nicht hängen', () => {
+  const times = [];
+  for (let k = 0; k < 15; k++) {
+    const state = Sim.createState(100 + k * 7919);
+    const [a, b] = state.ships;
+    a.heading = k; b.heading = k * 2.3;                  // aus verschiedenen Kursen aufeinandertreffen
+    while (!state.result && state.time < 400) {
+      Sim.step(state, { player: Sim.think(state, 'player', 'enemy', STEP), enemy: Sim.think(state, 'enemy', 'player', STEP) }, STEP);
+    }
+    times.push(state.time);
+  }
+  times.sort((x, y) => x - y);
+  assert.ok(times[7] > 40 && times[7] < 180, `mittlere Dauer ${times[7].toFixed(0)} s`);
+  assert.ok(times.filter(t => t >= 400).length <= 1, `${times.filter(t => t >= 400).length} Duelle ohne Ende`);
+});
+
+/** Schiff mit Fahrt bei halbem Wind, Gegner weit weg */
+function sailing() {
+  const state = Sim.createState(1);
+  const [p, e] = state.ships;
+  e.x = e.y = 200; p.x = p.y = 2000;
+  p.heading = state.wind.from + 115 * Sim.DEG;
+  for (let i = 0; i < 20 / STEP; i++) Sim.step(state, { player: { rudder: 0, sailSet: 1 } }, STEP);
+  return { state, p };
+}
+
+test('Vollzeug macht kurz schneller und muss danach abklingen', () => {
+  const { state, p } = sailing(), before = p.speed;
+  assert.ok(Sim.sailsFull(p, state.wind));
+  assert.ok(Sim.step(state, { player: { ability: 'sprint' } }, STEP).some(e => e.type === 'ability' && e.kind === 'sprint'));
+  for (let i = 0; i < 4 / STEP; i++) Sim.step(state, {}, STEP);
+  assert.ok(p.speed > before * 1.2, `${before.toFixed(1)} -> ${p.speed.toFixed(1)}`);
+  for (let i = 0; i < 5 / STEP; i++) Sim.step(state, {}, STEP);
+  assert.equal(p.abilities.sprint.t, 0);
+  assert.ok(p.abilities.sprint.cd > 0);
+  assert.equal(Sim.step(state, { player: { ability: 'sprint' } }, STEP).filter(e => e.type === 'ability').length, 0);
+});
+
+test('Hartruder dreht deutlich weiter als normales Ruder', () => {
+  const turn = ability => {
+    const { state, p } = sailing(), h = p.heading;
+    Sim.step(state, { player: { rudder: 1, ability } }, STEP);
+    for (let i = 0; i < 2 / STEP; i++) Sim.step(state, { player: { rudder: 1 } }, STEP);
+    return Sim.wrap(p.heading - h);
+  };
+  assert.ok(turn('turn') > turn(null) * 1.3);
+});
+
+test('Doppelladung gilt für genau eine Breitseite und trifft härter', () => {
+  const salvo = double => {
+    const state = Sim.createState(5);
+    const [p, e] = state.ships;
+    p.x = p.y = 2000; p.heading = 0; e.x = 2080; e.y = 2000; e.heading = 0;
+    p.speed = e.speed = p.sail = p.sailTarget = e.sail = e.sailTarget = 0;
+    let dmg = 0;
+    if (double) Sim.step(state, { player: { ability: 'double', aimRange: 80 } }, STEP);
+    for (let i = 0; i < 2 / STEP; i++) {
+      const ev = Sim.step(state, { player: { fire: i === 1 ? 'starboard' : null, aimRange: 80 } }, STEP);
+      for (const x of ev) if (x.type === 'hit') dmg += x.dmg;
+    }
+    return { dmg, p };
+  };
+  const a = salvo(false), b = salvo(true);
+  assert.ok(a.dmg > 0 && b.dmg > a.dmg * 1.3, `${a.dmg.toFixed(0)} -> ${b.dmg.toFixed(0)}`);
+  assert.equal(b.p.abilities.double.t, 0);
+  assert.ok(b.p.abilities.double.cd > 0);
+});
+
+test('Rückmeldung zur Breitseite: Treffer, Fehlschuss zu kurz und zu weit', async () => {
+  const { salvoText } = await import('../src/client/feedback.js');
+  const base = { guns: 8, hits: 0, bounced: 0, rig: 0, dmg: 0, crew: 0, rake: false, double: false, aim: 200, dist: 210 };
+  assert.equal(salvoText({ ...base, hits: 6, dmg: 142.4 }).title, '6 von 8 Kugeln treffen, 142 Schaden');
+  assert.match(salvoText({ ...base, dist: 300 }).sub, /Zu kurz/);
+  assert.match(salvoText({ ...base, dist: 120 }).sub, /Zu weit/);
+  assert.match(salvoText({ ...base, dist: 600, reach: 430 }).sub, /Außer Reichweite/);
+  assert.equal(salvoText(base).sub, '');
+});

@@ -24,7 +24,7 @@ export const CONFIG = {
     sailRate: 0.9,           // Segelfläche pro Sekunde (bei voller Mannschaft)
     heelMax: 5 * DEG,        // maximale Krängung
     heelAim: 0.35,           // so stark wirkt die Krängung auf die Rohrerhöhung
-    structure: 100,          // Rumpfstruktur: 0 = Schiff bricht auseinander
+    structure: 260,          // Rumpfstruktur: 0 = Schiff bricht auseinander
     // Panzerung je Zone: Trefferpunkte und Holzdicke (gegen Durchschlag)
     armor: {
       bow: { hp: 80, thick: 52 }, stern: { hp: 45, thick: 26 },
@@ -50,6 +50,15 @@ export const CONFIG = {
       hull: { time: 12, cooldown: 60, charges: 3 },
       rig: { time: 10, cooldown: 50, charges: 3 },
     },
+  },
+  // Aktive Fähigkeiten: time = Wirkdauer in s, cooldown = Abklingzeit danach in s
+  abilities: {
+    // Vollzeug: jeder Fetzen Tuch an die Rahen, kurzer Sprint zum Einholen oder Fliehen
+    sprint: { label: 'Vollzeug', time: 8, cooldown: 40, speed: 1.35, accel: 2 },
+    // Hartruder: sehr enge Kurve, kostet aber Fahrt
+    turn: { label: 'Hartruder', time: 3.5, cooldown: 25, turn: 1.9, drag: 0.3 },
+    // Doppelladung: die nächste Breitseite trifft härter, schlägt auf Distanz aber schlechter durch
+    double: { label: 'Doppelladung', time: 12, cooldown: 35, dmg: 1.6, pen: 0.85 },
   },
   // Munitionsarten: Gegenstand in der Datenbank (item_types), Durchschlag, Schaden an Panzer/Struktur, Takelage, Masten,
   // Mannschaft, Reichweite (Anteil) und Streuung

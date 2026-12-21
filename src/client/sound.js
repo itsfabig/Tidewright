@@ -86,6 +86,9 @@ export function createSound() {
         burst({ dur: 0.25, f0: 4000, f1: 600, type: 'highpass', vol: 0.5 * near, pan });
         burst({ dur: 1.6, f0: 900, f1: 80, vol: 0.5 * near, pan, delay: 0.5 });
         thump({ dur: 0.8, f0: 80, f1: 30, vol: 0.6 * near, pan, delay: 0.55 });
+      } else if (e.type === 'ability') {
+        if (e.kind === 'double') thump({ dur: 0.18, f0: 300, f1: 120, vol: 0.2 * near, pan, type: 'square' });
+        else burst({ dur: e.kind === 'sprint' ? 0.9 : 0.5, f0: 500, f1: e.kind === 'sprint' ? 2200 : 900, type: 'bandpass', q: 1.5, vol: 0.3 * near, pan });
       } else if (e.type === 'repairStart') {
         for (let i = 0; i < 4; i++) thump({ dur: 0.07, f0: 900, f1: 600, vol: 0.08 * near, pan, type: 'square', delay: i * 0.22 });
       } else if (e.type === 'sunk' || e.type === 'struck') {
@@ -96,10 +99,18 @@ export function createSound() {
     }
   }
 
+  /** Kurze Signale nur für den Spieler: Breitseite geladen, Fähigkeit wieder bereit, eigener Treffer */
+  function cue(name) {
+    if (!ac || muted || ac.state !== 'running') return;
+    if (name === 'loaded') { thump({ dur: 0.07, f0: 420, f1: 260, vol: 0.12, type: 'square' }); thump({ dur: 0.09, f0: 620, f1: 420, vol: 0.1, type: 'square', delay: 0.08 }); }
+    else if (name === 'ability') [880, 1320].forEach((f, i) => thump({ dur: 0.25, f0: f, f1: f, vol: 0.06, type: 'triangle', delay: i * 0.07 }));
+    else if (name === 'hit') thump({ dur: 0.09, f0: 1250, f1: 1100, vol: 0.09, type: 'triangle' });
+  }
+
   function toggle() {
     muted = !muted;
     if (master) master.gain.value = muted ? 0 : 0.6;
     return muted;
   }
-  return { init, play, toggle };
+  return { init, play, cue, toggle };
 }

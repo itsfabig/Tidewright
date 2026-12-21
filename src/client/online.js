@@ -21,6 +21,7 @@ import { createSound } from './sound.js';
 import { createRenderer } from './renderer.js';
 import { setupQualityButton } from './quality.js';
 import { createHUD } from './hud.js';
+import { createFeedback } from './feedback.js';
 import { createTouch } from './touch.js';
 import { connect, defaultUrl, toWorldView } from './net.js';
 import { createAccount } from './account.js';
@@ -36,6 +37,7 @@ const canvas = $('view'), stage = $('stage');
 const Input = createInput(canvas);
 const Sound = createSound();
 const HUD = createHUD();
+const Feedback = createFeedback($('stage'), Sound);
 const renderer = await createRenderer(canvas, { banner: $('banner'), vignette: $('vignette') });
 setupQualityButton($('gfxBtn'), renderer);
 renderer.setMap?.(MAP);
@@ -127,6 +129,7 @@ function applySnapshot(msg) {
   worldBanners(events);
   renderer.onEvents(events, state);
   Sound.play(events, state);
+  Feedback.onEvents(events, state);
 }
 
 /** Ereignisse der offenen Welt, die nur der Browser ankündigt */
@@ -239,7 +242,7 @@ Input.on('mute', toggleMute);
 /** Eigenes Kommando an den Server schicken (Einmal-Aktionen sofort) */
 function sendInput(cmd, dt) {
   sinceSend += dt;
-  const oneShot = cmd.fire || cmd.ammo || cmd.repair || cmd.sailSet != null;
+  const oneShot = cmd.fire || cmd.ammo || cmd.repair || cmd.ability || cmd.sailSet != null;
   if (!oneShot && cmd.rudder === lastRudder && sinceSend < SEND_INTERVAL) return;
   net.send({ type: 'input', cmd });
   sinceSend = 0; lastRudder = cmd.rudder;
@@ -265,7 +268,7 @@ function frame(now) {
       acc -= STEP;
     }
     renderer.render(state, dt, true);
-    if (me) HUD.update(state);
+    if (me) { HUD.update(state); Feedback.update(state); }
     Touch.update(state);
     minimap.update(state);
     updateSea(player);

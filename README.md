@@ -128,6 +128,9 @@ Kurz: Supabase-Projekt anlegen, `supabase/migrations/*.sql` der Reihe nach im SQ
 | Rechtsklick oder `E` | Steuerbord feuern |
 | Maus | Visier: Abstand des Zeigers zum Schiff = Schussweite |
 | `1` `2` `3` | Rundkugel / Kettenkugel / Kartätsche |
+| `X` | Vollzeug: 8 s lang 35 % schneller, danach 40 s Abklingzeit |
+| `V` | Hartruder: 3,5 s lang sehr enge Kurve, kostet Fahrt, danach 25 s Abklingzeit |
+| `B` | Doppelladung: die nächste Breitseite macht 60 % mehr Schaden, schlägt auf Distanz aber schlechter durch, danach 35 s Abklingzeit |
 | `F` / `G` | Rumpf / Takelage reparieren |
 | Mausrad | Zoom (ganz nah senkt sich die Kamera Richtung Horizont) |
 | `Umschalt` + Mausrad | Kamera neigen |
@@ -143,6 +146,7 @@ Auf Touch-Geräten blendet das Spiel eigene Bedienelemente ein und füllt den ga
 | --- | --- |
 | Ruder-Feld unten links | Finger nach links oder rechts ziehen, loslassen = Ruder mittschiffs |
 | Runde Knöpfe *Backbord* / *Steuerbord* | Breitseite feuern, der Ring zeigt das Nachladen |
+| *Sprint* / *Wende* / *Doppel* | Fähigkeiten: Vollzeug, Hartruder, Doppelladung |
 | ▲ / ▼ | Segel setzen / reffen |
 | Visier-Regler | nach oben schieben = weiter schießen |
 | Tippen oder Wischen aufs Meer | Abstand zum Schiff wird die Schussweite |
@@ -199,6 +203,7 @@ src/
     renderer3d.js       Three.js-Darstellung: schräge Draufsicht, zoom-, neig- und drehbare Kamera
     quality.js          Grafik-Qualitätsstufen und automatische Auflösung
     renderer2d.js       Canvas-2D-Darstellung (Rückfall und ?2d)
+    feedback.js         Ergebnis jeder eigenen Breitseite und Bereit-Töne
     hud.js              DOM-Anzeigen: Kompass, Schiffszustand, Steuerstand
     sound.js            Synthetische Geräusche per Web Audio
     style.css           Layout und HUD-Styles
