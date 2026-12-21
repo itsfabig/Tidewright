@@ -140,9 +140,22 @@ Für die offene Welt (fünf Häfen, Laderaum, Inselwirtschaft) braucht die Daten
 
 Die Reihenfolge ist wichtig: Migration 1, 2, 3, dann 4. Falls du eine ältere Migration noch einmal ausführst, danach auch alle späteren noch einmal ausführen.
 
+## Migration 5 einspielen: neue Waren und Werkstätten
+
+Für die 24 Waren in drei Produktionsketten und die eigene Werkstatt braucht die Datenbank eine fünfte Migration. Spieler, Schiffe und Gold bleiben erhalten.
+
+1. Neueste Dateien holen (**Fetch origin** bzw. **Pull origin**).
+2. Inhalt von `supabase/migrations/20261223000000_werkstaetten.sql` komplett kopieren.
+3. Im Supabase-Dashboard **SQL Editor** → **New query**, einfügen, **Run**.
+4. Unten sollte **Success. No rows returned** stehen.
+5. Kontrolle im **Table Editor**: `item_types` hat jetzt 24 Zeilen, und es gibt die neue Tabelle `workshops` (noch leer).
+6. Den Spielserver neu starten.
+
+Ohne diese Migration läuft das Spiel weiter, aber angemeldete Spieler können die neuen Waren nicht kaufen und keine Werkstatt bauen (Meldung „Der Hafen ist noch nicht eingerichtet“).
+
 ### So spielt sich die offene Welt
 
-- **Fünf Inseln** mit eigenem Charakter: Port Royal (Hauptstadt, Rum und Proviant), Eichenholm (Holz, Planken, Hanf), Eisenfels (Eisen und Kugeln), Zuckerbucht (Zucker, Tabak, Getreide) und Fischerhuk (Fisch, Getreide, Segeltuch). Von Rand zu Rand segelt man etwa 5 bis 10 Minuten.
+- **Fünf Inseln** mit eigenem Charakter: Port Royal (Hauptstadt: Rum, Zigarren, Kleidung, Proviant), Eichenholm (Holz, Planken, Hanf, Rumpfteile), Eisenfels (Erz, Eisen, Kanonen, Werkzeug, Kugeln), Zuckerbucht (Zucker, Tabak, Baumwolle, Getreide) und Fischerhuk (Fisch, Getreide, Segeltuch, Tuch). Von Rand zu Rand segelt man etwa 5 bis 10 Minuten.
 - **Echte Lager:** Jede Insel hat Bestände, die sie selbst herstellt und verbraucht. Der Preis ergibt sich aus dem Bestand. Waren kommen nur an, wenn Schiffe sie hinbringen. Werden Händler auf einer Route abgefangen, steigt am Ziel der Preis.
 - **Bevölkerung:** Fisch und Getreide sind Grundbedarf, Zucker, Rum und Tabak Luxus. Satte Inseln wachsen, hungernde schrumpfen (mit Ober- und Untergrenze). Den Zustand zeigt das Hafenfenster.
 - **Anlegen und Ablegen** passiert in der Welt: Segle in die Hafeneinfahrt (der kleine innere Ring), dann öffnet sich das Hafenfenster. **Auslaufen** setzt dich vor den Hafen.

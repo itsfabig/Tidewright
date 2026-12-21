@@ -1,5 +1,5 @@
 // =====================================================================
-// HAFEN im Browser: Markt, Werft und Ausrüstung (nur mit Konto).
+// HAFEN im Browser: Markt, Preise, Werkstatt, Werft und Ausrüstung.
 //
 // Der Browser rechnet hier nichts Verbindliches. Er zeigt an, was der
 // Server meldet, und schickt Wünsche ({ type: 'port', action, ... }).
@@ -12,6 +12,8 @@
 import {
   PORT_RULES, buyTotal, sellTotal, provisionsNeeded, minCrew, repairMaterial, seaworthiness,
 } from '../port/rules.js';
+import { GOODS } from '../config/wirtschaft.js';
+import * as WS from '../craft/workshop.js';
 
 const fmt = n => Number(n).toLocaleString('de-DE');
 const el = (tag, props = {}, ...kids) => {
@@ -24,7 +26,16 @@ const CATEGORY = {
   nahrung: 'Nahrung', rohstoff: 'Rohstoffe', bauteil: 'Bauteile', handelsware: 'Handelswaren', munition: 'Munition', proviant: 'Proviant',
 };
 const CARGO = new Set(['nahrung', 'rohstoff', 'bauteil', 'handelsware']);
-const TABS = [['market', 'Markt'], ['board', 'Preise'], ['yard', 'Werft'], ['equip', 'Ausrüstung']];
+const TABS = [['market', 'Markt'], ['board', 'Preise'], ['workshop', 'Werkstatt'], ['yard', 'Werft'], ['equip', 'Ausrüstung']];
+
+/** Restzeit als Text: 45 s, 3:05 min, 2 h 10 min */
+export function fmtLeft(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} min`;
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
 
 /**
  * root: leeres Element im Spielfeld, wird zum Hafen-Fenster.
@@ -34,6 +45,7 @@ const TABS = [['market', 'Markt'], ['board', 'Preise'], ['yard', 'Werft'], ['equ
 export function createPort(root, { send, onSail, onClose }) {
   let data = null;               // { profile, port, market }
   let tab = 'market', qty = 10, busy = false, message = '', bad = false, sailing = false;
+  let batches = 5, clockOffset = 0, refreshAsked = false;
 
   root.id = 'port';
   root.hidden = true;
@@ -134,6 +146,135 @@ export function createPort(root, { send, onSail, onClose }) {
     ];
   }
 
+  // ---------------------------------------------------------------- Werkstatt
+  const serverNow = () => Date.now() + clockOffset;
+  const have = item => count(item, 'port') + count(item, 'ship');
+  const goodName = item => GOODS[item]?.name ?? item;
+  const itemsText = items => Object.entries(items).map(([i, n]) => `${n} ${goodName(i)}`).join(' + ');
+  /** Countdown-Text, den tick() jede Sekunde auffrischt */
+  const withData = (e, d) => { Object.assign(e.dataset, d); return e; };
+  const left = (until, prefix = '') => withData(el('span', { className: 'ws-left' }, prefix + fmtLeft(until - serverNow())), { until: String(until), prefix });
+  const timeBar = (started, until) => withData(el('div', { className: 'port-meter ws-bar' },
+    el('i', { style: `width:${Math.min(100, 100 * (serverNow() - started) / Math.max(1, until - started))}%` })), { from: String(started), until: String(until) });
+
+  function workshopView() {
+    const w = data.workshop;
+    if (!w) return [el('p', { className: 'port-hint' }, 'Werkstatt wird geladen …')];
+    const intro = el('p', { className: 'port-hint port-intro' },
+      'In deiner Werkstatt machst du aus Rohstoffen wertvollere Waren. Die Eingänge kommen aus deinem Hafenlager und dem Laderaum, ',
+      'fertige Ware wartet im Werkstattlager. Ausbauten dauern lange, lohnen sich aber.');
+    if (w.unavailable) return [intro, el('p', { className: 'port-why' }, w.unavailable)];
+    if (!w.exists) {
+      return [intro, el('section', { className: 'port-group' },
+        el('h3', {}, 'Eigene Werkstatt'),
+        el('p', { className: 'port-hint' }, `Du hast noch keine Werkstatt. Jeder Kapitän kann eine bauen, in einem Hafen seiner Wahl. Wähle mit Bedacht: Rohstoffe müssen dorthin, Ware von dort weg.`),
+        el('div', { className: 'port-btns wide' },
+          btn(`Hier in ${data.port?.name ?? 'diesem Hafen'} bauen (${fmt(w.buildGold)} G)`, () => act({ action: 'ws_build' }), { disabled: gold() < w.buildGold, cls: 'buy' })))];
+    }
+    const ws = w.data, fx = w.effects, here = ws.port === data.port?.id;
+    const status = [
+      el('section', { className: 'port-group' },
+        el('h3', {}, `Deine Werkstatt in ${w.portName}`),
+        el('p', { className: 'port-hint' },
+          `Werkbänke Stufe ${ws.levels.werkbank} (${fx.slots} ${fx.slots === 1 ? 'Auftrag' : 'Aufträge'} gleichzeitig, Tempo ${Math.round(100 / fx.speed)} %) · `,
+          `Lager Stufe ${ws.levels.lager} · Handwerke Stufe ${ws.levels.handwerk}`),
+        Object.assign(meter(w.used, fx.capacity, `Werkstattlager ${fmt(w.used)} von ${fmt(fx.capacity)} belegt`), { className: 'port-meter ws-store' }),
+        !here ? el('p', { className: 'port-why' }, `Du liegst in ${data.port?.name}. Segle nach ${w.portName}, um Aufträge zu starten oder Ware abzuholen.`) : null),
+      el('section', { className: 'port-group' },
+        el('h3', {}, 'Laufende Aufträge'),
+        ws.jobs.length ? ws.jobs.map(j => el('div', { className: 'port-row' },
+          el('div', { className: 'port-name' },
+            el('b', {}, `${fmt(j.qty)} ${goodName(j.item)}`),
+            el('small', {}, left(j.until, 'fertig in '))),
+          timeBar(j.started, j.until)))
+          : el('p', { className: 'port-hint' }, `Keine. ${fx.slots === 1 ? 'Die Werkbank ist frei.' : `Alle ${fx.slots} Werkbänke sind frei.`}`)),
+      el('section', { className: 'port-group' },
+        el('h3', {}, 'Werkstattlager'),
+        Object.keys(ws.store).length ? Object.entries(ws.store).map(([item, n]) => {
+          const cargo = CARGO.has(GOODS[item]?.category), room = cargoCap() - cargoAboard();
+          return el('div', { className: 'port-row' },
+            el('div', { className: 'port-name' }, el('b', {}, `${fmt(n)} ${goodName(item)}`),
+              el('small', {}, `Markt hier: ${market(item)?.stock > 0 ? fmt(buyTotal(market(item), 1)) + ' G' : '–'}`)),
+            el('div', { className: 'port-btns' },
+              btn('Ins Hafenlager', () => act({ action: 'ws_collect', item, qty: n, place: 'store' }), { disabled: !here }),
+              cargo ? btn(room >= n ? 'In den Laderaum' : `${Math.max(0, room)} in den Laderaum`, () => act({ action: 'ws_collect', item, qty: n, place: 'hold' }), { disabled: !here || room <= 0, cls: 'buy' }) : null));
+        }) : el('p', { className: 'port-hint' }, 'Leer.')),
+    ];
+    if (!here) return [intro, status, upgradeView(w, false)];
+
+    const free = fx.capacity - w.used, slotsFree = ws.jobs.length < fx.slots;
+    const pick = el('div', { className: 'port-qty', role: 'group', ariaLabel: 'Durchgänge' },
+      el('span', {}, 'Durchgänge'),
+      [1, 5, 10, 25].map(n => el('button', {
+        type: 'button', className: batches === n ? 'on' : '', ariaPressed: String(batches === n),
+        onclick: () => { batches = n; render(); },
+      }, String(n))));
+    const tiers = [1, 2, 3].map(tier => el('section', { className: 'port-group' },
+      el('h3', {}, `Rezepte Stufe ${tier}${tier > fx.tier ? ` (ab Handwerke Stufe ${tier})` : ''}`),
+      Object.entries(WS.RECIPES).filter(([, r]) => r.tier === tier).map(([item, r]) => {
+        const inputs = WS.craftInputs(item, batches), out = r.out * batches;
+        const missing = Object.entries(inputs).filter(([i, n]) => have(i) < n);
+        const dur = WS.craftDuration(ws, item, batches, w.timeScale);
+        const m = WS.recipeMargin(item);
+        const why = tier > fx.tier ? 'gesperrt' : !slotsFree ? 'Werkbank belegt' : out > free ? 'Lager zu voll' : missing.length ? 'Zutaten fehlen' : null;
+        return el('div', { className: 'port-row' + (tier > fx.tier ? ' ws-locked' : '') },
+          el('div', { className: 'port-name' },
+            el('b', {}, `${fmt(out)} ${goodName(item)}`, el('em', { className: 'made' }, ` · ${r.craft}`)),
+            el('small', {}, 'aus ', Object.entries(inputs).map(([i, n], k) => [k ? ' + ' : '',
+              el('span', { className: have(i) < n ? 'ws-miss' : '' }, `${n} ${goodName(i)} (${fmt(have(i))})`)])),
+            el('small', {}, `Wert zum Grundpreis ${fmt(m.value)} G statt ${fmt(m.cost)} G pro Durchgang`)),
+          el('div', { className: 'port-btns' },
+            btn(why ?? `Herstellen · ${fmtLeft(dur)}`, () => act({ action: 'ws_craft', item, batches }), { disabled: !!why, cls: 'buy' })));
+      })));
+    return [intro, status, pick, tiers, upgradeView(w, true)];
+  }
+
+  function upgradeView(w, here) {
+    const ws = w.data, up = ws.upgrade;
+    return el('section', { className: 'port-group' },
+      el('h3', {}, 'Ausbau'),
+      up ? el('div', { className: 'port-row' },
+        el('div', { className: 'port-name' },
+          el('b', {}, `${WS.WORKSHOP.branches[up.branch].name} auf Stufe ${up.to}`),
+          el('small', {}, left(up.until, 'fertig in '))))
+        : el('p', { className: 'port-hint' }, 'Es kann immer nur ein Zweig gleichzeitig ausgebaut werden. Material kommt aus Hafenlager und Laderaum.'),
+      WS.BRANCHES.map(b => {
+        const def = WS.WORKSHOP.branches[b], lv = WS.nextLevel(ws, b);
+        if (!lv) return el('div', { className: 'port-row' }, el('div', { className: 'port-name' }, el('b', {}, `${def.name}: Stufe ${ws.levels[b]}`), el('small', {}, 'voll ausgebaut')));
+        const missing = Object.entries(lv.items ?? {}).filter(([i, n]) => have(i) < n);
+        const gain = b === 'werkbank' ? `${lv.slots} ${lv.slots === 1 ? 'Auftrag' : 'Aufträge'}, Tempo ${Math.round(100 / lv.speed)} %`
+          : b === 'lager' ? `${fmt(lv.capacity)} Plätze` : `Rezepte bis Stufe ${lv.tier}`;
+        const why = !here ? 'nur vor Ort' : up ? 'Ausbau läuft' : lv.gold > gold() ? 'zu wenig Gold' : missing.length ? 'Material fehlt' : null;
+        return el('div', { className: 'port-row' },
+          el('div', { className: 'port-name' },
+            el('b', {}, `${def.name}: Stufe ${ws.levels[b]} → ${ws.levels[b] + 1}`),
+            el('small', {}, `${def.about}. Dann: ${gain}.`),
+            el('small', {}, `${fmt(lv.gold)} G + `, Object.entries(lv.items ?? {}).map(([i, n], k) => [k ? ', ' : '',
+              el('span', { className: have(i) < n ? 'ws-miss' : '' }, `${n} ${goodName(i)} (${fmt(have(i))})`)]),
+              ` · Bauzeit ${fmtLeft(lv.minutes * 60000 / w.timeScale)}`)),
+          el('div', { className: 'port-btns' },
+            btn(why ?? 'Ausbauen', () => act({ action: 'ws_upgrade', branch: b }), { disabled: !!why, cls: 'buy' })));
+      }));
+  }
+
+  /** Countdowns jede Sekunde auffrischen. Läuft ein Timer ab, holt der Browser den neuen Stand. */
+  function tick() {
+    if (root.hidden || tab !== 'workshop' || !data?.workshop?.exists) return;
+    const now = serverNow();
+    let expired = false;
+    for (const e of root.querySelectorAll('.ws-left')) {
+      const until = Number(e.dataset.until);
+      e.textContent = (e.dataset.prefix || '') + fmtLeft(until - now);
+      if (until <= now) expired = true;
+    }
+    for (const e of root.querySelectorAll('.ws-bar')) {
+      const a = Number(e.dataset.from), b = Number(e.dataset.until);
+      e.firstChild.style.width = `${Math.min(100, 100 * (now - a) / Math.max(1, b - a))}%`;
+    }
+    if (expired && !busy && !refreshAsked) { refreshAsked = true; busy = true; send({ type: 'port', action: 'view' }); }
+  }
+  setInterval(tick, 1000);
+
   // ---------------------------------------------------------------- Werft
   function yardView() {
     const s = ship();
@@ -229,7 +370,8 @@ export function createPort(root, { send, onSail, onClose }) {
     const why = seaworthiness(s, count('proviant', 'ship'));
     const poor = gold() < PORT_RULES.aidGoldLimit && why.length > 0;
     const body = el('div', { className: 'port-body' },
-      tab === 'market' ? marketView() : tab === 'board' ? boardView() : tab === 'yard' ? yardView() : equipView());
+      tab === 'market' ? marketView() : tab === 'board' ? boardView() : tab === 'workshop' ? workshopView()
+        : tab === 'yard' ? yardView() : equipView());
     root.append(el('div', { className: 'port-box' },
       el('div', { className: 'port-head' },
         el('h2', {}, data.port?.name ?? 'Hafen'),
@@ -275,7 +417,9 @@ export function createPort(root, { send, onSail, onClose }) {
       busy = false;
       if (msg.error) { message = msg.error; bad = true; }
       else {
-        data = { profile: msg.profile, port: msg.port, market: msg.market, board: msg.board };
+        data = { profile: msg.profile, port: msg.port, market: msg.market, board: msg.board, workshop: msg.workshop };
+        if (msg.workshop?.now) clockOffset = msg.workshop.now - Date.now();
+        refreshAsked = false;
         message = msg.message || ''; bad = false;
       }
       render();
