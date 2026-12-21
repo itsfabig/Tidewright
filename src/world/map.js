@@ -77,8 +77,10 @@ export const MAP = {
   w: 6400, h: 6400, margin: 100,
   center: CENTER,
   islands: ISLAND_DEFS.map(buildIsland),
-  /** Gebiet der Piraten: offene See in der Mitte */
+  /** Offene See in der Mitte: hier kreuzen nur kleine Piraten */
   pirateWaters: { x: CENTER.x, y: CENTER.y, r: 1300 },
+  /** Gefährliche Gewässer am Kartenrand, hinter den Inseln: ab diesem Abstand zur Kartenmitte */
+  outerWaters: { x: CENTER.x, y: CENTER.y, r: 2300 },
 };
 
 /** Alle Karten nach ID (falls später weitere dazukommen) */

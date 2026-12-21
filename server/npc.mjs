@@ -17,8 +17,8 @@
 //     Ostindienfahrer wehren sich, wenn der Gegner nah ist.
 //
 // Piraten gibt es in vier Stufen (PIRATE_TYPES), von der Schaluppe bis zur
-// schweren Fregatte. Sie kreuzen in der Kartenmitte, die stärksten ganz
-// innen, jagen alles außerhalb der Schutzzonen und sammeln danach die
+// schweren Fregatte. Die kleinen kreuzen in der Kartenmitte, die starken nur
+// am Kartenrand hinter den Inseln. Sie jagen alles außerhalb der Schutzzonen und sammeln danach die
 // Beute ein. Je höher die Stufe, desto mehr Kopfgeld und Ware an Bord.
 //
 // Das Modul rechnet nur Kommandos aus (gleiches Format wie Spieler) und
@@ -42,13 +42,13 @@ export const TRADER_TYPES = {
  * Piratenstufen. hull: Rumpf aus CONFIG.hulls. speed: Tempo gegenüber der Fregatte.
  * skill: Geschick im Gefecht (0..1, siehe sim/ai.js). bounty: Kopfgeld. loot: Warenwert
  * an Bord zum Grundpreis (als Kiste bleibt davon nur ein Teil, siehe lootShare in world.mjs).
- * roam: so weit weg von der Kartenmitte (Anteil der Piratengewässer). respawn: Sekunden bis zum nächsten.
+ * rand: kreuzt am Kartenrand statt in der Mitte und verfolgt niemanden nach innen. respawn: Sekunden bis zum nächsten.
  */
 export const PIRATE_TYPES = {
-  schaluppe: { tier: 1, label: 'Piratenschaluppe', hull: 'schaluppe', cap: 60, speed: 1.25, skill: 0.35, bounty: 50, loot: 120, roam: 1, sight: 1500, respawn: 90 },
-  brigg: { tier: 2, label: 'Piratenbrigg', hull: 'brigg', cap: 90, speed: 1.25, skill: 0.45, bounty: 110, loot: 300, roam: 0.85, sight: 1500, respawn: 120 },
-  fregatte: { tier: 3, label: 'Piratenfregatte', hull: 'fregatte', cap: 120, speed: 1.2, skill: 0.55, bounty: 220, loot: 600, roam: 0.6, sight: 1500, respawn: 180 },
-  schwer: { tier: 4, label: 'Schwere Piratenfregatte', hull: 'schwer', cap: 160, speed: 1, skill: 0.7, bounty: 500, loot: 1200, roam: 0.35, sight: 1000, respawn: 300 },
+  schaluppe: { tier: 1, label: 'Piratenschaluppe', hull: 'schaluppe', cap: 60, speed: 1.25, skill: 0.35, bounty: 50, loot: 120, rand: false, sight: 1500, respawn: 90 },
+  brigg: { tier: 2, label: 'Piratenbrigg', hull: 'brigg', cap: 90, speed: 1.25, skill: 0.45, bounty: 110, loot: 300, rand: false, sight: 1500, respawn: 120 },
+  fregatte: { tier: 3, label: 'Piratenfregatte', hull: 'fregatte', cap: 120, speed: 1.2, skill: 0.55, bounty: 220, loot: 600, rand: true, sight: 1500, respawn: 180 },
+  schwer: { tier: 4, label: 'Schwere Piratenfregatte', hull: 'schwer', cap: 160, speed: 1, skill: 0.7, bounty: 500, loot: 1200, rand: true, sight: 1000, respawn: 300 },
 };
 /** Ware, die Piraten an Bord haben */
 const PIRATE_GOODS = ['rum', 'zigarren', 'tabak', 'zucker', 'tuch', 'kleidung'];
@@ -303,14 +303,27 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
 
   // ------------------------------------------------------------ Piraten
 
+  /** Zufälliger Punkt im Revier: Mitte oder Kartenrand. near: am Rand nur ein Stück weiter um die Inseln herum */
+  function roamPoint(t, near = null) {
+    if (!t.rand) {
+      const pw = map.pirateWaters, a = random() * Math.PI * 2, r = random() * pw.r;
+      return { x: pw.x + Math.sin(a) * r, y: pw.y - Math.cos(a) * r };
+    }
+    const ow = map.outerWaters, m = map.margin + 150;
+    const a = near ? bearingTo(ow, near) + (random() - 0.5) * 1.6 : random() * Math.PI * 2;
+    const r = ow.r + 150 + random() * 1600;
+    return { x: Math.max(m, Math.min(map.w - m, ow.x + Math.sin(a) * r)), y: Math.max(m, Math.min(map.h - m, ow.y - Math.cos(a) * r)) };
+  }
+  /** Gehört dieser Ort zum Revier? Starke Piraten bleiben draußen */
+  const inTerritory = (t, o) => !t.rand || dist(o, map.outerWaters) > map.outerWaters.r;
+
   function spawnPirate(npc) {
-    const t = PIRATE_TYPES[npc.type], pw = map.pirateWaters;
+    const t = PIRATE_TYPES[npc.type];
     let x, y;
     for (let i = 0; i < 40; i++) {
-      const a = random() * Math.PI * 2, r = random() * pw.r * t.roam;
-      x = pw.x + Math.sin(a) * r; y = pw.y - Math.cos(a) * r;
+      ({ x, y } = roamPoint(t));
       const nearPlayer = ctx.state.ships.some(o => o.kind === 'player' && Math.hypot(o.x - x, o.y - y) < 900);
-      if (!isLand(map, x, y, 200) && !nearPlayer) break;
+      if (!isLand(map, x, y, 200) && !nearPlayer && inTerritory(t, { x, y })) break;
     }
     const s = ctx.spawnShip({ id: `k${++serial}`, team: 'piraten', kind: 'pirate', name: npc.name,
       x, y, heading: random() * Math.PI * 2, hull: t.hull, cap: t.cap, speedMul: t.speed });
@@ -334,7 +347,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
       // Jagd abbrechen: Ziel weg, in Sicherheit, zu weit oder seit langem nicht eingeholt
       if (npc.state === 'hunt') {
         if (cur && dist(cur, s) < 450) npc.closeAt = now;
-        if (!huntable(cur) || dist(cur, s) > R.pirateGiveUp || now - npc.closeAt > R.chaseTime) {
+        if (!huntable(cur) || !inTerritory(type, cur) || dist(cur, s) > R.pirateGiveUp || now - npc.closeAt > R.chaseTime) {
           if (cur) npc.ignore = { id: cur.id, until: now + 120 };
           npc.state = 'patrol'; npc.target = null;
         }
@@ -344,13 +357,13 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
         // Händler sind die liebste Beute
         let best = null, bs = Infinity;
         for (const o of ctx.state.ships) {
-          if (!huntable(o) || tooStrong(s, o) || (npc.ignore?.id === o.id && npc.ignore.until > now)) continue;
+          if (!huntable(o) || !inTerritory(type, o) || tooStrong(s, o) || (npc.ignore?.id === o.id && npc.ignore.until > now)) continue;
           const sc = dist(o, s) * (o.kind === 'trader' ? 0.7 : 1);
           if (dist(o, s) < type.sight && sc < bs) { bs = sc; best = o; }
         }
         if (best) { npc.state = 'hunt'; npc.target = best.id; npc.closeAt = now; }
         else {
-          const crate = ctx.state.crates.filter(c => dist(c, s) < 1500 && !safeZoneAt(map, c.x, c.y))
+          const crate = ctx.state.crates.filter(c => dist(c, s) < 1500 && !safeZoneAt(map, c.x, c.y) && inTerritory(type, c))
             .sort((a, b) => dist(a, s) - dist(b, s))[0];
           npc.state = crate ? 'loot' : 'patrol';
           npc.crate = crate?.id ?? null;
@@ -405,13 +418,11 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
       if (c) return sailTo(map, s, c, ctx.state.wind, npc.mem, { arrive: 200 });
       npc.state = 'patrol';
     }
-    // Patrouille: zufällige Punkte in den Piratengewässern abfahren
-    const pw = map.pirateWaters;
+    // Patrouille: zufällige Punkte im eigenen Revier abfahren
     if (!npc.wp || dist(npc.wp, s) < 220) {
       for (let i = 0; i < 20; i++) {
-        const a = random() * Math.PI * 2, r = random() * pw.r * type.roam;
-        npc.wp = { x: pw.x + Math.sin(a) * r, y: pw.y - Math.cos(a) * r };
-        if (!isLand(map, npc.wp.x, npc.wp.y, 250)) break;
+        npc.wp = roamPoint(type, s);
+        if (!isLand(map, npc.wp.x, npc.wp.y, 250) && inTerritory(type, npc.wp)) break;
       }
     }
     const cmd = sailTo(map, s, npc.wp, ctx.state.wind, npc.mem);

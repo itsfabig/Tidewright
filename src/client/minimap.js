@@ -31,7 +31,11 @@ export function createMinimap(card, map) {
     const g = base.getContext('2d');
     g.scale(dpr, dpr);
     g.fillStyle = '#0d4a58'; g.fillRect(0, 0, size, size);
-    g.fillStyle = 'rgba(255,90,78,.12)';
+    // Gefährlicher Rand kräftig rot, die Mitte mit den kleinen Piraten nur leicht
+    const ow = map.outerWaters;
+    g.fillStyle = 'rgba(255,90,78,.3)';
+    g.beginPath(); g.rect(0, 0, size, size); g.arc(ow.x * k, ow.y * k, ow.r * k, 0, Math.PI * 2, true); g.fill();
+    g.fillStyle = 'rgba(255,90,78,.1)';
     g.beginPath(); g.arc(map.pirateWaters.x * k, map.pirateWaters.y * k, map.pirateWaters.r * k, 0, Math.PI * 2); g.fill();
     for (const isl of map.islands) {
       g.fillStyle = isl.color;

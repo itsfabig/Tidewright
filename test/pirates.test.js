@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import * as Sim from '../src/sim/index.js';
 import { createWorld, WORLD_RULES } from '../server/world.mjs';
 import { PIRATE_TYPES, NPC_RULES } from '../server/npc.mjs';
+import { MAP } from '../src/world/map.js';
 import * as Eco from '../src/world/economy.js';
 
 const seeded = (seed = 5) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -30,7 +31,7 @@ test('Rümpfe: jede Kanone feuert, und die Trefferfläche folgt der Größe', ()
   assert.equal(at('schaluppe'), false); assert.equal(at('fregatte'), true);
 });
 
-test('Piraten: alle Stufen fahren mit Kopfgeld und Ware, die stärksten nahe der Mitte', () => {
+test('Piraten: alle Stufen fahren mit Kopfgeld und Ware', () => {
   const w = createWorld({ random: seeded(), npcs: { traders: [] } });
   ticks(w, 60 * 15);
   const ps = w.state.ships.filter(s => s.kind === 'pirate');
@@ -72,6 +73,40 @@ test('Piraten: eine Schaluppe lässt große Händler in Ruhe, jagt aber kleine',
     ticks(w, 60);
     assert.equal(pirate.hunting === 'h', hunted, `${guns} Kanonen`);
   }
+});
+
+test('Piraten: die starken bleiben am Kartenrand, die kleinen in der Mitte', () => {
+  const ow = MAP.outerWaters;
+  for (const seed of [3, 8]) {
+    const w = createWorld({ random: seeded(seed), npcs: { traders: [] } });
+    let near = Infinity, far = 0, moved = 0;
+    const start = new Map();
+    for (let i = 0; i < 60 * 60 * 6; i++) {
+      w.tick();
+      if (i % 60) continue;
+      for (const s of w.state.ships) {
+        const d = Math.hypot(s.x - ow.x, s.y - ow.y);
+        if (!start.has(s.id)) start.set(s.id, { x: s.x, y: s.y });
+        if (s.tier >= 3) { near = Math.min(near, d); moved = Math.max(moved, Math.hypot(s.x - start.get(s.id).x, s.y - start.get(s.id).y)); } else far = Math.max(far, d);
+      }
+    }
+    assert.ok(near > 1900, `starker Pirat nur ${Math.round(near)} von der Mitte`);
+    assert.ok(far < ow.r, `kleiner Pirat ${Math.round(far)} von der Mitte`);
+    assert.ok(moved > 500, 'und sie kreuzen wirklich');
+  }
+});
+
+test('Piraten: starke brechen die Jagd ab, sobald das Ziel in die Mitte flieht', () => {
+  const w = createWorld({ random: seeded(), npcs: { traders: [], pirates: ['schwer'] } });
+  ticks(w, 120);
+  w.join(1); w.launch(1, 'port_royal');
+  const p = w.state.ships.find(s => s.kind === 'pirate'), me = w.state.ships.find(s => s.kind === 'player');
+  p.x = 700; p.y = 700; me.x = 1100; me.y = 700;
+  ticks(w, 60);
+  assert.equal(p.hunting, me.id);
+  me.x = MAP.center.x; me.y = MAP.center.y; p.x = me.x + 400; p.y = me.y;
+  ticks(w, 60);
+  assert.equal(p.hunting, null);
 });
 
 test('Ferne Piraten verraten Größe und Stufe für die Karte', () => {
