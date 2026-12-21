@@ -23,13 +23,12 @@ import { setupQualityButton } from './quality.js';
 import { createHUD } from './hud.js';
 import { createFeedback } from './feedback.js';
 import { createTouch } from './touch.js';
-import { connect, defaultUrl, toWorldView } from './net.js';
+import { connect, defaultUrl, toWorldView, createClock, predict } from './net.js';
 import { createAccount } from './account.js';
 import { createPort } from './port.js';
 import { createMinimap } from './minimap.js';
 import { createGuide } from './guide.js';
 
-const STEP = 1 / 60;
 const SEND_INTERVAL = 0.05;          // Ruder und Visier höchstens 20-mal pro Sekunde senden
 const $ = id => document.getElementById(id);
 const fmt = n => Number(n).toLocaleString('de-DE');
@@ -51,7 +50,8 @@ const Guide = createGuide(stage);
 const ov = { box: $('overlay'), title: $('ovTitle'), text: $('ovText'), btn: $('ovBtn') };
 const statusEl = $('netStatus'), seaEl = $('seaStatus');
 let state = null, me = null, hold = null, netStatus = 'connecting';
-let acc = 0, last = performance.now(), sinceSend = 0, lastRudder = 0;
+const clock = createClock();
+let last = performance.now(), sinceSend = 0, lastRudder = 0;
 let net = null, account = null, kickedReason = '';
 let dockedAt = 'port_royal';        // Hafen, in dem wir liegen (null = auf See)
 let lastPort = null;                // Hafen, aus dem wir ausgelaufen sind
@@ -135,7 +135,7 @@ function setMail(m) {
 function applySnapshot(msg) {
   const rename = toWorldView(msg, cache, Sim.createShip);
   state = msg.state; me = msg.you; hold = msg.hold;
-  acc = 0;
+  clock.sync(state.time, performance.now() / 1000);
   const events = rename(msg.events);
   const empty = events.find(e => e.type === 'noAmmo' && e.ship === 'player');
   if (empty) ammoWarning(empty);
@@ -280,13 +280,7 @@ function frame(now) {
     } else Input.flush();
 
     // Vorhersage bis zum nächsten Snapshot: Ruder wie zuletzt, keine Schüsse
-    acc = Math.min(acc + dt, 0.3);
-    while (acc >= STEP) {
-      const commands = {};
-      for (const s of state.ships) if (!s.ghost) commands[s.id] = { rudder: s.rudderInput };
-      Sim.step(state, commands, STEP);
-      acc -= STEP;
-    }
+    predict(state, clock.time(now / 1000), Sim.step);
     renderer.render(state, dt, true);
     if (me) { HUD.update(state); Feedback.update(state); }
     Touch.update(state);

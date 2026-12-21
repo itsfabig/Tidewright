@@ -229,6 +229,7 @@ test/economy.test.js    Tests der Inselwirtschaft: Verbrauch, Blockade, Bevölke
 test/quality.test.js    Tests der Grafikstufen und der automatischen Auflösung
 test/accounts.test.js   Tests für Anmeldung und Siege (ohne echtes Supabase)
 test/port.test.js       Tests für Markt, Laderaum, Werft, Ausrüstung und Fahrten
+test/net.test.js        Tests der Spieluhr: gleichmäßige Fahrt trotz unregelmäßiger Snapshots
 test/orders.test.js     Tests für Stadtaufträge, Postfahrten und Einführung
 test/workshop.test.js   Tests für Warenliste, Rezepte, Werkstatt (Regeln, Speicher-Konto, Server) und Händlerrouten
 scripts/serve.mjs       Mini-Webserver für npm start (auch vom Server genutzt)
