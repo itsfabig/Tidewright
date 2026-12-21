@@ -23,27 +23,27 @@ export const SAFE_RADIUS = 650;
 // die zur Kartenmitte zeigt.
 const ISLAND_DEFS = [
   {
-    id: 'port_royal', name: 'Port Royal', character: 'Hauptstadt mit großem Markt',
+    id: 'port_royal', name: 'Port Royal', character: 'Hauptstadt: Rum, Zigarren, Kleidung, Proviant',
     x: 3200, y: 1150, blobs: [[0, 0, 420], [-330, -140, 260], [300, -170, 240], [80, -330, 200]],
     color: '#6f9a4a',
   },
   {
-    id: 'eichenholm', name: 'Eichenholm', character: 'Holzinsel: Holz, Planken, Hanf',
+    id: 'eichenholm', name: 'Eichenholm', character: 'Holzinsel: Holz, Planken, Hanf, Rumpfteile',
     x: 5150, y: 2600, blobs: [[0, 0, 380], [240, -260, 250], [260, 230, 230], [-60, 330, 180]],
     color: '#3f7a3a',
   },
   {
-    id: 'eisenfels', name: 'Eisenfels', character: 'Waffenschmiede: Eisen und Kanonenkugeln',
+    id: 'eisenfels', name: 'Eisenfels', character: 'Schmiede: Erz, Eisen, Kanonen, Werkzeug, Kugeln',
     x: 4450, y: 5000, blobs: [[0, 0, 360], [260, 200, 240], [-120, 300, 220], [320, -80, 170]],
     color: '#7d7a62',
   },
   {
-    id: 'zuckerbucht', name: 'Zuckerbucht', character: 'Plantagen: Zucker, Tabak, Getreide',
+    id: 'zuckerbucht', name: 'Zuckerbucht', character: 'Plantagen: Zucker, Tabak, Baumwolle, Getreide',
     x: 1950, y: 5000, blobs: [[0, 0, 390], [-280, 220, 260], [130, 300, 210], [-330, -90, 180]],
     color: '#8aa650',
   },
   {
-    id: 'fischerhuk', name: 'Fischerhuk', character: 'Fischerdörfer: Fisch, Getreide, Segeltuch',
+    id: 'fischerhuk', name: 'Fischerhuk', character: 'Fischerdörfer: Fisch, Getreide, Segeltuch, Tuch',
     x: 1250, y: 2600, blobs: [[0, 0, 360], [-250, -240, 230], [-270, 220, 240], [40, -320, 170]],
     color: '#5f9152',
   },

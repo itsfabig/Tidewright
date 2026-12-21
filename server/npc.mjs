@@ -113,6 +113,9 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
     return n;
   }
 
+  /** Anteile der größtmöglichen Menge, die planRoute durchprobiert */
+  const QTY_STEPS = [0.1, 0.2, 0.35, 0.5, 0.75, 1];
+
   /** Beste Route ab portId: Ziel und Einkaufsliste */
   function planRoute(npc, portId) {
     const eco = ctx.eco, cap = TRADER_TYPES[npc.type].cap;
@@ -123,19 +126,27 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
       const travel = dist(here, isl.port) / R.avgSpeed + 30;
       // Kürzlich überfallene Routen meiden
       const danger = ctx.dangerZones.some(z => z.until > ctx.state.time && segDist(z, here, isl.port) < R.dangerRadius);
-      // Waren nach Gewinn pro Stück sortieren und den Laderaum füllen
+      // Für jede Ware die Menge mit dem meisten Gewinn suchen. Große Mengen
+      // drücken beim Kauf und Verkauf den Preis, oft lohnt sich nur ein Teil.
       const offers = [];
       for (const item in Eco.GOODS) {
         const m = Eco.marketRow(eco, portId, item);
         const spare = Math.floor(m.stock - m.target * 0.5);       // die Insel behält ihren halben Normalbestand
         if (spare < 5) continue;
-        const qty = Math.min(spare, cap);
         const there = Eco.marketRow(eco, isl.id, item);
         there.stock += incoming(isl.id, item);
-        const buy = Eco.quoteBuy(eco, portId, item, qty), sell = sellTotal(there, qty);
-        if (buy != null && sell - buy > qty * 0.5) offers.push({ item, qty, profit: sell - buy, per: (sell - buy) / qty });
+        const most = Math.min(spare, cap);
+        let bestOffer = null;
+        for (const f of QTY_STEPS) {
+          const qty = Math.max(5, Math.round(most * f));
+          if (qty > most) continue;
+          const buy = Eco.quoteBuy(eco, portId, item, qty), sell = sellTotal(there, qty);
+          if (buy == null || sell - buy <= qty * 0.5) continue;
+          if (!bestOffer || sell - buy > bestOffer.profit) bestOffer = { item, qty, profit: sell - buy, per: (sell - buy) / qty };
+        }
+        if (bestOffer) offers.push(bestOffer);
       }
-      offers.sort((a, b) => b.per - a.per);
+      offers.sort((a, b) => b.profit - a.profit);
       let room = cap, profit = 0;
       const cargo = [];
       for (const o of offers) {

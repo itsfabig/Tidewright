@@ -41,6 +41,7 @@ import { WebSocketServer } from 'ws';
 import { staticHandler } from '../scripts/serve.mjs';
 import { createWorld, loadoutFromDb, conditionForDb, TICK } from './world.mjs';
 import { createObserver, adminAccess, goodsText } from './observer.mjs';
+import { sanitizeWorkshopRequest, workshopView, workshopAction } from './workshops.mjs';
 import { loadEnv } from './env.mjs';
 import { createAccounts, createMemoryAccounts, supabaseConfigFromEnv } from './accounts.mjs';
 import { MAP, islandById } from '../src/world/map.js';
@@ -71,6 +72,7 @@ export function sanitizePortRequest(msg) {
     const count = int(msg.count, -1000, 1000);
     return count ? { action: a, args: { count } } : null;
   }
+  if (typeof a === 'string' && a.startsWith('ws_')) return sanitizeWorkshopRequest(msg);
   return null;
 }
 
@@ -236,8 +238,10 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     const st = extra.profile ? extra : await conn.store.portState(conn.captain);
     const isl = islandById(conn.port);
     const board = Eco.priceBoard(world.economy);
+    const workshop = await workshopView(conn.store, conn.captain, { timeScale: economySpeed }, extra.workshop);
     return {
       profile: st.profile,
+      workshop,
       port: { id: isl.id, name: isl.name, character: isl.character, ...Eco.islandInfo(world.economy, isl.id) },
       market: Eco.marketView(world.economy, conn.port),
       board: Object.fromEntries(MAP.islands.map(i => [i.id, { name: i.name, prices: board[i.id] }])),
@@ -306,7 +310,10 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       let res;
       if (req.action === 'view') res = null;
       else if (req.action === 'trade') res = await trade(conn, req.args);
-      else {
+      else if (req.action.startsWith('ws_')) {
+        res = await workshopAction(conn.store, captain, req, { port: conn.port, timeScale: economySpeed });
+        observer.note('werkstatt', `${who(conn)} in ${islandById(conn.port).name}: ${res.message}`, { port: conn.port });
+      } else {
         // Werft und Ausrüstung: fehlendes Material erst aus dem echten Markt ins Hafenlager kaufen
         const st = await conn.store.portState(captain);
         const ship = activeShip(st.profile);

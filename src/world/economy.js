@@ -7,10 +7,12 @@
 //
 // Grundidee (wie in Port Royale, aber in Echtzeit):
 //  * Jede Insel hat eine Bevölkerung. Sie verbraucht pro Minute Nahrung
-//    (Fisch oder Getreide), Holz, Bauteile, Munition und Luxuswaren.
-//  * Jede Insel stellt ihre Spezialwaren her. Manche brauchen dafür
-//    Rohstoffe (Planken aus Holz, Rum aus Zucker). Fehlt der Rohstoff,
-//    steht die Produktion.
+//    (Fisch oder Getreide), Holz, Bauteile, Werkzeug, Munition und
+//    Luxuswaren.
+//  * Jede Insel hat Schwerpunkte in ihrer Produktion. Weiterverarbeitung
+//    braucht Rohstoffe nach denselben Rezepten wie die Werkstätten der
+//    Spieler (Planken aus Holz, Eisen aus Erz und Holzkohle). Fehlt der
+//    Rohstoff, steht die Produktion.
 //  * Jede Ware liegt als echter Bestand im Hafen. Der Preis ergibt sich
 //    nur aus diesem Bestand. Ware kommt nur woanders an, wenn ein Schiff
 //    sie hinbringt. Wird eine Route blockiert, leert sich das Lager am
@@ -18,104 +20,42 @@
 //  * Satte Inseln wachsen und produzieren mehr, hungernde schrumpfen.
 //    Bevölkerung und Bestände haben Grenzen, damit nichts kippt.
 //
-// Alle Raten gelten pro 1000 Einwohner und Minute.
+// Alle Raten gelten pro 1000 Einwohner und Minute. Die Zahlen stehen in
+// src/config/wirtschaft.js.
 // =====================================================================
 
 import { unitPrice, buyTotal, sellTotal } from '../port/rules.js';
 import { MAP } from './map.js';
 
-/** Waren: Name, Kategorie und Grundpreis (wie item_types in der Datenbank) */
-export const GOODS = {
-  fisch: { name: 'Fisch', category: 'nahrung', base: 4 },
-  getreide: { name: 'Getreide', category: 'nahrung', base: 5 },
-  holz: { name: 'Holz', category: 'rohstoff', base: 6 },
-  eisen: { name: 'Eisen', category: 'rohstoff', base: 14 },
-  hanf: { name: 'Hanf', category: 'rohstoff', base: 5 },
-  planken: { name: 'Planken', category: 'bauteil', base: 12 },
-  segeltuch: { name: 'Segeltuch', category: 'bauteil', base: 10 },
-  zucker: { name: 'Zucker', category: 'handelsware', base: 15 },
-  rum: { name: 'Rum', category: 'handelsware', base: 28 },
-  tabak: { name: 'Tabak', category: 'handelsware', base: 22 },
-  proviant: { name: 'Proviant', category: 'proviant', base: 3 },
-  rundkugel: { name: 'Rundkugel', category: 'munition', base: 1 },
-  kettenkugel: { name: 'Kettenkugel', category: 'munition', base: 2 },
-  kartaetsche: { name: 'Kartätsche', category: 'munition', base: 1 },
-};
+import * as CFG from '../config/wirtschaft.js';
+
+/** Waren, Rezepte und Bedarf stehen in src/config/wirtschaft.js */
+export const GOODS = CFG.GOODS;
+export const RECIPES = CFG.RECIPES;
+export const DEMAND = CFG.DEMAND;
+export const ECONOMY_RULES = CFG.ECONOMY_RULES;
 
 /** Diese Kategorien kommen in den Laderaum (Munition und Proviant haben eigene Räume) */
 export const CARGO_CATEGORIES = new Set(['nahrung', 'rohstoff', 'bauteil', 'handelsware']);
 export const isCargo = item => CARGO_CATEGORIES.has(GOODS[item]?.category);
 
-const FOOD = ['fisch', 'getreide'];
-const LUXURY = ['zucker', 'rum', 'tabak'];
+const FOOD = Object.keys(GOODS).filter(g => GOODS[g].category === 'nahrung');
+const LUXURY = Object.keys(GOODS).filter(g => GOODS[g].luxury);
 
-/** Grundbedarf jeder Insel (pro 1000 Einwohner und Minute) */
-export const DEMAND = {
-  food: 4,                                  // Fisch und Getreide, gegenseitig austauschbar
-  holz: 1.2, planken: 0.3, segeltuch: 0.25, eisen: 0.2, hanf: 0.2,
-  proviant: 0.4, rundkugel: 2, kettenkugel: 0.5, kartaetsche: 0.5,
-  zucker: 0.5, rum: 0.5, tabak: 0.5,        // Luxus: fehlt er, wächst die Insel nicht
+/** Rohstoffe pro hergestelltem Stück (aus dem Rezept), leer bei Rohstoffen */
+export const needsPerUnit = item => {
+  const r = RECIPES[item];
+  return r ? Object.fromEntries(Object.entries(r.in).map(([i, n]) => [i, n / r.out])) : null;
 };
 
 /**
- * Charakter der Inseln: Startbevölkerung, Grenzen, Produktion (Rate und
- * benötigte Rohstoffe pro Stück) und Aufschläge auf den Bedarf.
+ * Charakter der Inseln aus der Konfiguration: Startbevölkerung, Grenzen,
+ * Produktion (Rate und benötigte Rohstoffe pro Stück).
  */
-export const ISLAND_ECONOMY = {
-  port_royal: {
-    pop: 3000, popMin: 1200, popMax: 6000, luxury: 1.5,
-    produce: [
-      { item: 'rum', rate: 2.5, needs: { zucker: 1 } },
-      { item: 'proviant', rate: 4, needs: { getreide: 0.5, fisch: 0.5 } },
-    ],
-  },
-  eichenholm: {
-    pop: 1500, popMin: 600, popMax: 3500,
-    produce: [
-      { item: 'holz', rate: 14 },
-      { item: 'planken', rate: 4, needs: { holz: 1 } },
-      { item: 'hanf', rate: 5 },
-    ],
-  },
-  eisenfels: {
-    pop: 1500, popMin: 600, popMax: 3500,
-    produce: [
-      { item: 'eisen', rate: 8 },
-      { item: 'rundkugel', rate: 25, needs: { eisen: 0.08, holz: 0.04 } },
-      { item: 'kettenkugel', rate: 6, needs: { eisen: 0.15 } },
-      { item: 'kartaetsche', rate: 6, needs: { eisen: 0.1 } },
-    ],
-  },
-  zuckerbucht: {
-    pop: 1800, popMin: 700, popMax: 4000,
-    produce: [
-      { item: 'zucker', rate: 9 },
-      { item: 'tabak', rate: 6 },
-      { item: 'getreide', rate: 8 },
-    ],
-  },
-  fischerhuk: {
-    pop: 1600, popMin: 650, popMax: 3800,
-    produce: [
-      { item: 'fisch', rate: 16 },
-      { item: 'getreide', rate: 4 },
-      { item: 'segeltuch', rate: 3, needs: { hanf: 1.5 } },
-    ],
-  },
-};
-
-/** Stellschrauben der Wirtschaft */
-export const ECONOMY_RULES = {
-  rateScale: 0.6,        // alle Raten oben mal diesem Faktor (Stellschraube für das Tempo)
-  targetMinutes: 35,     // Normalbestand = so viele Minuten Umsatz (Verbrauch + Produktion)
-  minTarget: 30,         // ... aber mindestens so viele Stück
-  capFactor: 3,          // Obergrenze = 3 x Normalbestand, darüber stoppt die Produktion
-  spoilRate: 0.05,       // Überbestand verdirbt mit 5 % pro Minute
-  growth: 0.002,         // satte Insel wächst bis 0,2 % pro Minute
-  decline: 0.004,        // hungernde Insel schrumpft bis 0,4 % pro Minute
-  hungerAt: 0.6,         // unter 60 % Nahrungsversorgung beginnt der Hunger
-  fedAt: 0.9,            // ab 90 % wächst die Insel
-};
+export const ISLAND_ECONOMY = Object.fromEntries(Object.entries(CFG.ISLANDS).map(([id, def]) => [id, {
+  ...def,
+  produce: Object.entries(def.produce).map(([item, rate]) => ({ item, rate, needs: needsPerUnit(item) })),
+}]));
 const ER = ECONOMY_RULES;
 
 const k = port => port.pop / 1000 * ER.rateScale;
