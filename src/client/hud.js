@@ -46,7 +46,15 @@ export function createHUD() {
   buildShip('p', 'Deine Fregatte', false);
   buildShip('e', 'Feindliche Fregatte', true);
 
+  const ABILITY_KEYS = { sprint: 'X', turn: 'V', double: 'B' };
+  $('abilities').innerHTML = Object.entries(C.abilities)
+    .map(([k, a]) => `<div class="ability"><i></i><kbd>${ABILITY_KEYS[k]}</kbd><b>${a.label}</b><span></span></div>`).join('');
+
   const el = {
+    abilities: Object.keys(C.abilities).map((k, i) => {
+      const box = $('abilities').children[i];
+      return { k, box, fill: box.querySelector('i'), txt: box.querySelector('span') };
+    }),
     wind: $('windArrow'), needle: $('shipNeedle'), windTxt: $('windTxt'),
     speed: $('speedTxt'), pos: $('posTxt'), sailTxt: $('sailTxt'), pips: $('sailPips').children,
     rudder: $('rudder').firstElementChild,
@@ -85,7 +93,9 @@ export function createHUD() {
     const kn = p.speed * C.knots;
     set(el.speed, 'textContent', `${fmt(kn)} kn${kn < -0.05 ? ' achteraus' : ''}`);
     const pos = Sim.pointOfSail(p, w);
-    set(el.pos, 'textContent', pos.label);
+    const full = Sim.sailsFull(p, w);
+    set(el.pos, 'textContent', full ? `${pos.label}, Segel voll` : pos.label);
+    el.pos.classList.toggle('good', full);
     el.pos.classList.toggle('warn', pos.key === 'irons');
     set(el.sailTxt, 'textContent', `Segel ${Math.round(p.sailTarget * 100)} %`);
     el.pips[0].classList.toggle('on', p.sail > 0.25);
@@ -113,6 +123,13 @@ export function createHUD() {
       set(chip, 'textContent', (k === 'hull' ? 'Rumpf' : 'Takelage') + ' ' +
         (r.t > 0 ? `${Math.ceil(r.t)} s` : r.cd > 0 ? `${Math.ceil(r.cd)} s` : `×${r.charges}`));
     });
+    for (const { k, box, fill, txt } of el.abilities) {
+      const a = p.abilities[k], c = C.abilities[k];
+      box.classList.toggle('active', a.t > 0);
+      box.classList.toggle('ready', a.t === 0 && a.cd === 0);
+      fill.style.width = (100 * (a.t > 0 ? a.t / c.time : 1 - a.cd / c.cooldown)) + '%';
+      set(txt, 'textContent', a.t > 0 ? `${Math.ceil(a.t)} s` : a.cd > 0 ? `${Math.ceil(a.cd)} s` : 'bereit');
+    }
     set(el.aim, 'textContent', `${Math.round(Sim.predictImpact(p, 'starboard').range)} m · ${fmt(p.elev.starboard * 180 / Math.PI)}°`);
 
     shipPanel('p', p);

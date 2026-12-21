@@ -12,9 +12,11 @@ import { createSound } from './sound.js';
 import { createRenderer } from './renderer.js';
 import { setupQualityButton } from './quality.js';
 import { createHUD } from './hud.js';
+import { createFeedback } from './feedback.js';
 import { createTouch } from './touch.js';
 
 const STEP = 1 / 60;                 // feste Simulationsschrittweite in Sekunden
+const ENEMY_SKILL = 0.5;            // Geschick des Gegners (0 = Anfänger, 1 = Meister)
 const $ = id => document.getElementById(id);
 
 const canvas = $('view');
@@ -22,6 +24,7 @@ const canvas = $('view');
 const Input = createInput(canvas);
 const Sound = createSound();
 const HUD = createHUD();
+const Feedback = createFeedback($('stage'), Sound);
 const renderer = await createRenderer(canvas, { banner: $('banner'), vignette: $('vignette') });
 setupQualityButton($('gfxBtn'), renderer);
 new ResizeObserver(() => renderer.resize()).observe(canvas);
@@ -74,10 +77,11 @@ function frame(now) {
     acc += dt * slow;
     let cmd = Input.command(Sim.getShip(state, 'player'), renderer.screenToWorld);
     while (acc >= STEP) {
-      const commands = { player: cmd, enemy: Sim.think(state, 'enemy', 'player', STEP) };
+      const commands = { player: cmd, enemy: Sim.think(state, 'enemy', 'player', STEP, { skill: ENEMY_SKILL }) };
       const events = Sim.step(state, commands, STEP);
       renderer.onEvents(events, state);
       Sound.play(events, state);
+      Feedback.onEvents(events, state);
       cmd = { rudder: cmd.rudder, aim: cmd.aim };                // Einmal-Aktionen nur im ersten Schritt
       acc -= STEP;
     }
@@ -92,6 +96,7 @@ function frame(now) {
   } else Input.flush();
   renderer.render(state, dt, running);
   HUD.update(state);
+  Feedback.update(state);
   Touch.update(state);
   requestAnimationFrame(frame);
 }

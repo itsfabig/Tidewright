@@ -31,6 +31,8 @@ export function createShip(id, team, name, x, y, heading) {
       hull: { t: 0, cd: 0, charges: c.repair.hull.charges },
       rig: { t: 0, cd: 0, charges: c.repair.rig.charges },
     },
+    // Aktive Fähigkeiten: t = Restdauer der Wirkung, cd = Restzeit bis zur nächsten Nutzung
+    abilities: Object.fromEntries(Object.keys(CONFIG.abilities).map(k => [k, { t: 0, cd: 0 }])),
     alive: true, struck: false, sinkT: 0, cause: '',
     // Offene Welt: Schutzzone, Ladung (0..1 des Laderaums, macht langsamer), letzter Treffer und Schuss
     protected: false, cargoLoad: 0, speedMul: 1, lastHitBy: null, lastHitAt: -1e9, lastFiredAt: -1e9,
@@ -117,6 +119,9 @@ export function polar(offWind) {
   }
   return POLAR[POLAR.length - 1][1];
 }
+
+/** Stehen die Segel voll? Alles Tuch oben und ein Kurs, der (fast) die Höchstfahrt bringt */
+export const sailsFull = (ship, wind) => ship.sail > 0.95 && polar(ship.heading - wind.from) >= 0.95;
 
 /** Kurs zum Wind als Schlüssel und deutscher Bezeichnung */
 export function pointOfSail(ship, wind) {

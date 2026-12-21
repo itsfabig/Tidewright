@@ -11,7 +11,7 @@ import * as Sim from '../sim/index.js';
 
 export function createInput(canvas) {
   const held = new Set();
-  let sailStep = 0, fire = null, ammo = null, repair = null;
+  let sailStep = 0, fire = null, ammo = null, repair = null, ability = null;
   const mouse = { x: 0, y: 0, seen: false };
   const handlers = {};
   // Touch: Ruder -1..1, Schussweite in Metern und ein angetippter Bildschirmpunkt
@@ -34,6 +34,9 @@ export function createInput(canvas) {
     if (k === 'Digit1' || k === 'Numpad1') ammo = 'round';
     if (k === 'Digit2' || k === 'Numpad2') ammo = 'chain';
     if (k === 'Digit3' || k === 'Numpad3') ammo = 'grape';
+    if (k === 'KeyX') ability = 'sprint';
+    if (k === 'KeyV') ability = 'turn';
+    if (k === 'KeyB') ability = 'double';
     if (k === 'KeyF') repair = 'hull';
     if (k === 'KeyG') repair = 'rig';
   });
@@ -60,7 +63,7 @@ export function createInput(canvas) {
     const right = held.has('KeyD') || held.has('ArrowRight');
     const left = held.has('KeyA') || held.has('ArrowLeft');
     const keys = (right ? 1 : 0) - (left ? 1 : 0);
-    const cmd = { rudder: keys || touch.rudder, sailSet: null, fire, ammo, repair, aim: null };
+    const cmd = { rudder: keys || touch.rudder, sailSet: null, fire, ammo, repair, ability, aim: null };
     if (sailStep && ship) cmd.sailSet = Sim.clamp(ship.sailTarget + sailStep * 0.5, 0, 1);
     if (touch.active && ship) {
       // Angetippter Punkt auf dem Meer: sein Abstand wird die neue Schussweite
@@ -71,10 +74,10 @@ export function createInput(canvas) {
       // Die Simulation wertet nur den Abstand des Zielpunkts aus
       cmd.aim = { x: ship.x + touch.range, y: ship.y };
     } else if (mouse.seen && toWorld) cmd.aim = toWorld(mouse.x, mouse.y);
-    sailStep = 0; fire = null; ammo = null; repair = null; touch.tap = null;
+    sailStep = 0; fire = null; ammo = null; repair = null; ability = null; touch.tap = null;
     return cmd;
   }
-  const flush = () => { sailStep = 0; fire = null; ammo = null; repair = null; touch.tap = null; };
+  const flush = () => { sailStep = 0; fire = null; ammo = null; repair = null; ability = null; touch.tap = null; };
 
   /** Schnittstelle für touch.js: Einmal-Aktionen wie Tastendrücke auslösen */
   const press = {
@@ -82,6 +85,7 @@ export function createInput(canvas) {
     fire: side => (fire = side),
     ammo: a => (ammo = a),
     repair: k => (repair = k),
+    ability: k => (ability = k),
     handler: name => handlers[name]?.(),
   };
   return { command, flush, on: (n, f) => (handlers[n] = f), touch, press };

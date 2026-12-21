@@ -22,7 +22,7 @@ import { MAPS } from '../world/map.js';
 const mapOf = state => (state.map ? MAPS[state.map] ?? null : null);
 
 /** Version des State-Formats; erhöhen, wenn sich die Struktur ändert */
-export const STATE_VERSION = 5;
+export const STATE_VERSION = 6;
 
 /** Standardbesetzung im Einzelspieler: Spielerfregatte gegen eine KI-Fregatte */
 const DEFAULT_CREWS = [
@@ -57,7 +57,7 @@ export function createState(seed = 12345, options = {}) {
 
 /**
  * Rückt die Welt um dt Sekunden vor (verändert `state` direkt).
- * commands: { [shipId]: { rudder, sailSet, fire, aim:{x,y}, aimRange, ammo, repair } }
+ * commands: { [shipId]: { rudder, sailSet, fire, aim:{x,y}, aimRange, ammo, repair, ability } }
  *   rudder   -1..1 (Backbord..Steuerbord)
  *   sailSet  0 | 0.5 | 1 (gewünschte Segelfläche)
  *   fire     'port' | 'starboard' | 'auto' | null
@@ -65,6 +65,7 @@ export function createState(seed = 12345, options = {}) {
  *   aimRange alternativ direkt die Schussweite in Metern
  *   ammo     'round' | 'chain' | 'grape' | null
  *   repair   'hull' | 'rig' | null
+ *   ability  'sprint' | 'turn' | 'double' | null (siehe CONFIG.abilities)
  * Rückgabe: Liste von Ereignissen für Grafik und Sound.
  */
 export function step(state, commands, dt) {
@@ -103,7 +104,29 @@ function applyCommand(state, s, cmd, events) {
   else if (cmd.aim) s.aimRange = clamp(Math.hypot(cmd.aim.x - s.x, cmd.aim.y - s.y), 20, 900);
   if (cmd.ammo && CONFIG.ammo[cmd.ammo] && cmd.ammo !== s.ammo) switchAmmo(s, cmd.ammo, events);
   if (cmd.repair) startRepair(s, cmd.repair, events);
+  if (cmd.ability) startAbility(s, cmd.ability, events);
   if (cmd.fire) tryFire(state, s, cmd.fire, events);
+}
+
+/** Fähigkeit auslösen, falls sie bereit ist */
+function startAbility(s, kind, events) {
+  const a = Object.hasOwn(CONFIG.abilities, kind) ? s.abilities[kind] : null;
+  if (!a || a.t > 0 || a.cd > 0) return;
+  if (kind === 'sprint') {
+    if (!s.masts.some(m => m.up)) return;                 // ohne Mast kein Tuch
+    s.sailTarget = 1;
+  }
+  a.t = CONFIG.abilities[kind].time;
+  events.push({ type: 'ability', ship: s.id, kind, x: s.x, y: s.y });
+}
+
+/** Wirkdauer herunterzählen, danach die Abklingzeit */
+function updateAbilities(s, dt) {
+  for (const kind in s.abilities) {
+    const a = s.abilities[kind];
+    if (a.t > 0) { a.t -= dt; if (a.t <= 0) { a.t = 0; a.cd = CONFIG.abilities[kind].cooldown; } }
+    else if (a.cd > 0) a.cd = Math.max(0, a.cd - dt);
+  }
 }
 
 function startRepair(s, kind, events) {
@@ -144,13 +167,14 @@ function updateShip(state, s, dt, events) {
   const waterDrag = 1 - 0.4 * s.water / c.waterMax;
   const cargoDrag = 1 - 0.15 * (s.cargoLoad || 0);        // voller Laderaum macht träge
   const maxV = c.maxSpeed * (s.speedMul || 1) * w.strength * rigFactor(s) * waterDrag * cargoDrag;
-  let target = maxV * polar(s.heading - w.from) * s.sail;
-  target *= 1 - c.rudderDrag * Math.abs(s.rudder);
-  const rate = Math.abs(target) > Math.abs(s.speed) ? c.accel : c.decel;
+  const A = CONFIG.abilities, sprint = s.abilities.sprint.t > 0, hard = s.abilities.turn.t > 0;
+  let target = maxV * polar(s.heading - w.from) * s.sail * (sprint ? A.sprint.speed : 1);
+  target *= 1 - (c.rudderDrag + (hard ? A.turn.drag : 0)) * Math.abs(s.rudder);
+  const rate = Math.abs(target) > Math.abs(s.speed) ? c.accel * (sprint ? A.sprint.accel : 1) : c.decel;
   s.speed += (target - s.speed) * Math.min(1, rate * dt);
 
   // Drehung: ohne Besan- oder Fockmast dreht das Schiff schlechter
-  const turnMul = (s.masts[2].up ? 1 : 0.75) * (s.masts[0].up ? 1 : 0.85);
+  const turnMul = (s.masts[2].up ? 1 : 0.75) * (s.masts[0].up ? 1 : 0.85) * (hard ? A.turn.turn : 1);
   const steer = Math.max(Math.abs(s.speed), c.minSteerSpeed);
   const targetAng = s.rudder * steer / c.minTurnRadius * turnMul;
   s.angVel += (targetAng - s.angVel) * Math.min(1, c.turnInertia * dt);
@@ -181,6 +205,8 @@ function updateShip(state, s, dt, events) {
   const rl = dt * cf * (busy ? 0.5 : 1);
   s.reload.port = Math.max(0, s.reload.port - rl);
   s.reload.starboard = Math.max(0, s.reload.starboard - rl);
+
+  updateAbilities(s, dt);
 
   // Laufende Salve
   updateSalvo(state, s, dt, events);

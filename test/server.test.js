@@ -269,3 +269,20 @@ test('Server lauscht auf dem gewünschten Port', async () => {
   assert.equal(server.port, free);
   await server.close();
 });
+
+test('Pirat verkraftet, dass sein Ziel mitten in der Jagd verschwindet', () => {
+  const world = createWorld({ random: () => 0.5, npcs: { traders: [], pirates: 1 } });
+  world.join(1);
+  for (let i = 0; i < 120; i++) world.tick();                       // der Pirat taucht auf
+  const pirate = world.state.ships.find(s => s.kind === 'pirate');
+  const id = world.launch(1, 'port_royal');
+  const prey = world.state.ships.find(s => s.id === id);
+  prey.x = pirate.x + 500; prey.y = pirate.y;
+  const npc = world.npcs.list.find(n => n.role === 'pirate');
+  for (let i = 0; i < 120 && npc.state !== 'hunt'; i++) world.tick();
+  assert.equal(npc.state, 'hunt');
+  npc.scanT = 0.4;                                                    // die nächste Umschau kommt erst später
+  world.dropShip(1);
+  for (let i = 0; i < 60; i++) world.tick();
+  assert.notEqual(npc.state, 'hunt');
+});
