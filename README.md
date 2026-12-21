@@ -21,7 +21,7 @@ Für den Einzelspieler werden keine Pakete installiert, `npm install` ist nicht 
 
 **2D-Ansicht:** Mit `?2d` hinter der Adresse (z. B. `http://localhost:8080/?2d`, auch im Mehrspieler) läuft der alte 2D-Renderer. Er springt auch automatisch ein, wenn der Browser kein WebGL 2 kann oder Three.js nicht lädt.
 
-**Grafikqualität:** Der Knopf *Grafik* oben rechts (auf dem Handy *Gfx* in der Leiste) wechselt zwischen *Auto*, *Niedrig*, *Mittel* und *Hoch*. *Auto* schätzt, was das Gerät schafft, und senkt die Auflösung von selbst, wenn es ruckelt. *Hoch* bringt Schatten und volle Auflösung, *Niedrig* hält ältere Handys flüssig. Die Wahl merkt sich der Browser, mit `?grafik=niedrig` in der Adresse lässt sie sich erzwingen. Die Kantenglättung ändert sich erst nach dem Neuladen.
+**Grafikqualität:** Der Knopf *Grafik* oben rechts (auf dem Handy *Gfx* in der Leiste) wechselt zwischen *Auto*, *Niedrig*, *Mittel* und *Hoch*. *Auto* schätzt, was das Gerät schafft, und senkt die Auflösung von selbst, wenn es ruckelt. Reicht das nicht, geht *Auto* eine Stufe tiefer. *Hoch* bringt volle Auflösung, feine Schatten und Spiegelungen im Wasser, *Mittel* einfachere Schatten, *Niedrig* hält ältere Handys flüssig. Die Wahl merkt sich der Browser, mit `?grafik=niedrig` in der Adresse lässt sie sich erzwingen. Die Kantenglättung ändert sich erst nach dem Neuladen.
 
 **Variante B: mit Python**
 
@@ -186,7 +186,16 @@ src/
     account.js          Anmelden/Registrieren über Supabase, Profil und Inventar im Startfenster
     port.js             Hafen-Fenster: Markt, Preistafel, Werkstatt, Werft, Ausrüstung, Auslaufen
     minimap.js          Minikarte mit Inseln, Schiffen und Schutzzonen
-    islands3d.js        3D-Inseln mit Bäumen, Häusern, Steg, Leuchtturm und Ringen
+    islands3d.js        3D-Inseln: setzt Gelände, Wald, Städte, Tonnen, Möwen und Kisten zusammen
+    gfx/                Optik der 3D-Ansicht, alles im Code erzeugt (keine Bild- oder Modelldateien)
+      common.js         gemalte Texturen, Sonnenstand, Geometrie-Baukasten
+      noise.js          Zufall und Rauschen (ohne Three.js, auch für Tests)
+      water.js          Meer, Himmel, Wolkenschatten, Spiegelung
+      coast.js          Küstenlinie, Berge und Baugrund aus den Kreisen der Seekarte
+      nature.js         Boden, Bäume, Palmen
+      town.js           Hafenstädte, je Insel mit eigenen Bauten
+      ship3d.js         Schiffsmodell nach Maßen, Segel im Shader
+      effects.js        Rauch, Feuer, Splitter, Fontänen, Kielwasser
     net.js              WebSocket-Verbindung und Umrechnung in die eigene Sicht
     input.js            Tastatur und Maus -> Kommandos
     touch.js            Touch-Bedienelemente und Gesten (nur auf Touch-Geräten)
