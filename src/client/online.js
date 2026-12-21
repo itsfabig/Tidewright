@@ -110,6 +110,7 @@ net = connect(new URLSearchParams(location.search).get('server') || defaultUrl()
     } else if (msg.type === 'port') {
       if (msg.profile) setCaptain(msg.profile);
       if (msg.mail) setMail(msg.mail.current);
+      if (msg.port) dockedAt = msg.port.id;          // Schiff gewechselt: anderer Hafen
       Guide.onPort(msg);
       port.handle(msg);
     } else if (msg.type === 'sailed') {
@@ -237,8 +238,13 @@ function docked(msg) {
   const extra = [msg.mail ? `Post zugestellt: ${msg.mail} Gold` : '', msg.wins ? `${msg.wins} Sieg${msg.wins > 1 ? 'e' : ''}` : '', msg.gold ? `${msg.gold} Gold Kopfgeld` : ''].filter(Boolean).join(', ');
   $('account').hidden = false;
   if (msg.outcome === 'niederlage') {
+    const l = msg.lost, ship = (msg.profile?.ships ?? []).find(x => x.id === msg.profile.activeShip);
+    const fate = !l ? `Dein Schiff wurde nach ${name} geschleppt, Schäden bleiben bis zur Reparatur.`
+      : [`Deine ${l.ship} ist verloren, mit allem an Bord.`,
+        l.payout ? `Die Versicherung zahlt ${fmt(l.payout)} Gold.` : 'Sie war nicht versichert.',
+        l.replaced ? `In ${name} wartet kostenlos eine Schaluppe auf dich.` : `Du übernimmst deine ${ship?.typeName ?? ''} ${ship?.name ?? ''} in ${name}.`].join(' ');
     showOverlay(msg.cause === 'Flagge gestrichen' ? 'Flagge gestrichen' : 'Versenkt',
-      `Deine Ladung ist verloren. ${msg.mailLost ? 'Auch die Post ist weg. ' : ''}Dein Schiff wurde nach ${name} geschleppt, Schäden bleiben bis zur Reparatur.${extra ? ` Unterwegs: ${extra}.` : ''}`, 'Zum Hafen');
+      `${l ? '' : 'Deine Ladung ist verloren. '}${fate}${msg.mailLost ? ' Auch die Post ist weg.' : ''}${extra ? ` Unterwegs: ${extra}.` : ''}`, 'Zum Hafen');
     return;
   }
   banner(`Willkommen in ${name}`, [goodsText(msg.cargo) ? `An Bord: ${goodsText(msg.cargo)}` : '', extra].filter(Boolean).join(' · '));

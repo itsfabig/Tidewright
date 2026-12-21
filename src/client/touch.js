@@ -256,7 +256,7 @@ export function createTouch({ input, renderer, stage, canvas, canPause = false }
       const guns = p.guns[side].filter(Boolean).length;
       b.style.setProperty('--p', (1 - r / C.ship.reload).toFixed(3));
       b.classList.toggle('ready', r === 0 && guns > 0 && p.alive);
-      set(b.lastElementChild, 'textContent', r === 0 ? `${guns}/${C.ship.guns} bereit` : `${fmt(r)} s`);
+      set(b.lastElementChild, 'textContent', r === 0 ? `${guns}/${p.guns[side].length} bereit` : `${fmt(r)} s`);
     }
     ui.ammo.forEach(b => {
       const a = b.dataset.ammo, stock = p.ammoStock?.[a];

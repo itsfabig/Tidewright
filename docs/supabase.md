@@ -153,6 +153,19 @@ Für die 24 Waren in drei Produktionsketten und die eigene Werkstatt braucht die
 
 Ohne diese Migration läuft das Spiel weiter, aber angemeldete Spieler können die neuen Waren nicht kaufen und keine Werkstatt bauen (Meldung „Der Hafen ist noch nicht eingerichtet“).
 
+## Migration 6 einspielen: Schiffsverlust und neue Schiffe
+
+Damit besiegte Schiffe wirklich verloren gehen und die Werft neue Schiffe verkauft, braucht die Datenbank eine sechste Migration. Spieler, Schiffe und Gold bleiben erhalten.
+
+1. Neueste Dateien holen (**Fetch origin** bzw. **Pull origin**).
+2. Inhalt von `supabase/migrations/20261224000000_schiffsverlust.sql` komplett kopieren.
+3. Im Supabase-Dashboard **SQL Editor** → **New query**, einfügen, **Run**.
+4. Unten sollte **Success. No rows returned** stehen.
+5. Kontrolle im **Table Editor**: `ship_types` hat jetzt vier Zeilen (Fregatte, Schaluppe, Brigg, Schwere Fregatte).
+6. Den Spielserver neu starten.
+
+Ohne diese Migration läuft das Spiel weiter: Schiffe angemeldeter Spieler werden dann wie früher abgeschleppt, und die Werft zeigt keine neuen Schiffe. Gäste haben alles sofort.
+
 ### So spielt sich die offene Welt
 
 - **Fünf Inseln** mit eigenem Charakter: Port Royal (Hauptstadt: Rum, Zigarren, Kleidung, Proviant), Eichenholm (Holz, Planken, Hanf, Rumpfteile), Eisenfels (Erz, Eisen, Kanonen, Werkzeug, Kugeln), Zuckerbucht (Zucker, Tabak, Baumwolle, Getreide) und Fischerhuk (Fisch, Getreide, Segeltuch, Tuch). Von Rand zu Rand segelt man etwa 5 bis 10 Minuten.
@@ -161,10 +174,10 @@ Ohne diese Migration läuft das Spiel weiter, aber angemeldete Spieler können d
 - **Anlegen und Ablegen** passiert in der Welt: Segle in die Hafeneinfahrt (der kleine innere Ring), dann öffnet sich das Hafenfenster. **Auslaufen** setzt dich vor den Hafen.
 - **Schutzzone:** Der große Ring um jeden Hafen. Dort kann niemand schießen und es gibt keine Zusammenstöße. Wer draußen geschossen hat, ist erst nach 20 Sekunden wieder geschützt.
 - **Markt:** Handelswaren (Nahrung, Rohstoffe, Bauteile, Luxus) kommen in den **Laderaum** (100 Stück bei der Fregatte). Munition und Proviant kommen ins Hafenlager und von dort mit **Ausrüstung** an Bord. Die **Preistafel** zeigt die Preise aller Häfen.
-- **NPC-Händler** fahren Waren nach Gewinn, fliehen vor Gefahr in die Schutzzonen, werfen notfalls Ladung über Bord und streichen die Flagge. **Piraten** kreuzen in der Kartenmitte.
-- **Beute:** Ein besiegtes Schiff hinterlässt eine Kiste mit einem Teil seiner Ladung (gestrichene Flagge mehr, versenkt weniger). Segle darüber, um sie einzusammeln. Für Piraten gibt es 80 Gold Kopfgeld.
+- **NPC-Händler** fahren Waren nach Gewinn, fliehen vor Gefahr in die Schutzzonen, werfen notfalls Ladung über Bord und streichen die Flagge. Kleine **Piraten** kreuzen in der Kartenmitte, starke am Kartenrand.
+- **Beute:** Ein besiegtes Schiff hinterlässt eine Kiste mit einem Teil seiner Ladung (gestrichene Flagge mehr, versenkt weniger). Segle darüber, um sie einzusammeln. Für Piraten gibt es je nach Stufe 50 bis 500 Gold Kopfgeld.
 - **Werft und Ausrüstung** gibt es in jedem Hafen. Fehlendes Material wird zum Preis der Insel gekauft.
-- **Niederlage:** Dein Schiff wird in den Hafen geschleppt, aus dem du ausgelaufen bist. Die Ladung ist weg, der Schaden bleibt. Wer mitten im Gefecht das Spiel verlässt, lässt sein Schiff noch 30 Sekunden in der Welt.
+- **Niederlage:** Dein Schiff ist verloren, mit allem an Bord. War es versichert, bekommst du 60 % des Kaufpreises. Ohne weiteres Schiff wartet in Port Royal kostenlos eine Schaluppe. Wer mitten im Gefecht das Spiel verlässt, lässt sein Schiff noch 30 Sekunden in der Welt.
 - **Notversorgung:** Wer weniger als 50 Gold hat und nicht auslaufen kann, bekommt bei der Hafenbehörde kostenlos Rumpf und Takelage bis 25 %, Mindestbesatzung und Proviant für eine Fahrt.
 - **Gäste** (ohne Konto) spielen genauso, nur wird nichts gespeichert.
 
@@ -194,7 +207,6 @@ Neue Spieler starten in **Port Royal** mit 500 Gold, der Fregatte *Möwe*, 320 K
 
 ### Bewusst noch nicht gebaut
 
-- Echter Verlust von Schiffen mit Wracks und Versicherung. Bis dahin werden besiegte Schiffe abgeschleppt, nur die Ladung geht verloren.
 - Positionen auf See werden nicht gespeichert: Wer das Spiel verlässt, liegt wieder im Hafen, aus dem er ausgelaufen ist.
 - Gilden, Werkstätten und Kontore (Phase 5).
 - Passwort vergessen, Login mit Google oder Discord, Kapitänsnamen ändern.

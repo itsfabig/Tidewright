@@ -57,6 +57,8 @@ So spielt es sich:
 - **Stadtaufträge:** Fehlt einer Insel eine Ware, zahlt die Stadt einen Bonus auf den Marktpreis, bis die gesuchte Menge da ist. Du findest sie im Hafen unter *Aufträge*. Annehmen musst du nichts, wer zuerst liefert, verdient. So lange verkauft die Stadt diese Ware selbst nicht.
 - **Postfahrten:** Unter *Aufträge* nimmst du Post zu einer anderen Insel mit. Das bringt wenig Gold, braucht aber weder Ware noch Startgeld. Bezahlt wird beim Einlaufen am Ziel, nach einer Niederlage ist die Post weg. Aufträge und Post liegen im Speicher des Servers und sind nach einem Neustart weg.
 - **Erste Schritte:** Neue Kapitäne sehen im Hafen und auf See immer den nächsten Schritt. Mit *Ausblenden* im Hafen ist die Einführung weg.
+- **Schiffsverlust:** Wirst du besiegt, ist dein Schiff mit allem an Bord weg. In der Werft kannst du es versichern: Der Beitrag kostet 15 % des Kaufpreises, beim Verlust gibt es 60 % zurück. Wer kein Schiff mehr hat, bekommt in Port Royal kostenlos eine Schaluppe mit etwas Munition und Proviant.
+- **Neue Schiffe:** Die Werft verkauft Schaluppe (500 Gold), Brigg (1.500, größter Laderaum), Fregatte (3.500) und schwere Fregatte (9.000). Fregatten bauen nur Port Royal und Eichenholm. Du kannst bis zu fünf Schiffe besitzen und zwischen ihnen wechseln. Preise und Werte stehen in `src/config/schiffe.js`.
 - **Waren und Ketten:** 24 Waren in drei Produktionsketten: Schiffbau (Holz → Planken → Rumpfteile, Hanf → Tauwerk und Segeltuch), Eisen (Erz und Holzkohle → Eisen → Kanonen, Werkzeug, Munition) und Genuss (Baumwolle → Tuch → Kleidung, Zucker → Rum, Tabak → Zigarren). Jede Insel hat Schwerpunkte, jeden Rohstoff gibt es auf mindestens zwei Inseln.
 - **Werkstatt:** Im Hafenfenster unter *Werkstatt* baust du für 250 Gold eine eigene Werkstatt im aktuellen Hafen (eine pro Kapitän). Aufträge nehmen die Zutaten aus Hafenlager und Laderaum und laufen mit Timer, fertige Ware wartet im Werkstattlager. Drei Ausbauzweige mit langen Bauzeiten: *Werkbänke* (mehr Aufträge, schneller), *Lager* (mehr Platz) und *Handwerke* (schwierigere Rezepte). Mit `ZEITRAFFER=20` laufen auch diese Timer zwanzigmal so schnell.
 - **NPCs:** Händler fahren Waren zwischen den Inseln, fliehen vor Gefahr und streichen notfalls die Flagge. Besiegte Schiffe hinterlassen eine Kiste mit Beute.
@@ -181,6 +183,7 @@ src/
     economy.js          Inselwirtschaft: Lager, Produktion, Verbrauch, Bevölkerung, Preise
   config/
     wirtschaft.js       Konfiguration: Waren, Rezepte, Inseln, Werkstatt-Ausbau (zum Nachbalancieren)
+    schiffe.js          Schiffe der Spieler: Preise, Laderaum, Versicherung
   craft/
     workshop.js         Werkstatt-Regeln: Aufträge, Timer, Werkstattlager, Ausbau
     nav.js              Navigation: Kurs um Land und gegen den Wind (Kreuzen), Flucht
@@ -232,6 +235,7 @@ test/accounts.test.js   Tests für Anmeldung und Siege (ohne echtes Supabase)
 test/port.test.js       Tests für Markt, Laderaum, Werft, Ausrüstung und Fahrten
 test/net.test.js        Tests der Spieluhr: gleichmäßige Fahrt trotz unregelmäßiger Snapshots
 test/pirates.test.js    Tests für Rümpfe und Piratenstufen
+test/ships.test.js      Tests für Schiffsverlust, Versicherung und Werft
 test/orders.test.js     Tests für Stadtaufträge, Postfahrten und Einführung
 test/workshop.test.js   Tests für Warenliste, Rezepte, Werkstatt (Regeln, Speicher-Konto, Server) und Händlerrouten
 scripts/serve.mjs       Mini-Webserver für npm start (auch vom Server genutzt)
