@@ -39,7 +39,7 @@ const HTML = `
       <button type="button" data-act="mute" aria-label="Ton an oder aus">♪</button>
       <button type="button" data-act="fullscreen" aria-label="Vollbild">⛶</button>
       <button type="button" data-act="camera" aria-label="Kamera zurücksetzen">⟲</button>
-      <button type="button" data-act="gfx" aria-label="Grafikqualität wechseln">Gfx</button>
+      <button type="button" data-act="menu" aria-label="Optionen: Kamera, Grafik, Ton">☰</button>
     </div>
   </div>
   <div id="tLeft">
@@ -97,7 +97,6 @@ export function createTouch({ input, renderer, stage, canvas, canPause = false }
     };
     if (!canPause) q('[data-act="pause"]').remove();
     if (!document.fullscreenEnabled) q('[data-act="fullscreen"]').remove();
-    gfxLabel(q('[data-act="gfx"]'));
 
     // Text im Start-Overlay passend zur Bedienung
     const ovText = document.getElementById('ovText');
@@ -128,21 +127,13 @@ export function createTouch({ input, renderer, stage, canvas, canPause = false }
       if (d.act === 'mute') input.press.handler('mute');
       if (d.act === 'camera') renderer.camera?.reset();
       if (d.act === 'fullscreen') toggleFullscreen();
-      if (d.act === 'gfx') { document.getElementById('gfxBtn')?.click(); gfxLabel(b); }
+      if (d.act === 'menu') input.press.handler('menu');
       b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit');   // kurzes Aufblinken
       navigator.vibrate?.(d.fire ? 25 : 8);
     });
     // Kein Klick-Ereignis hinterher (sonst würden Fokus-Ringe und doppelte Aktionen stören)
     root.addEventListener('click', e => e.preventDefault());
     root.addEventListener('contextmenu', e => e.preventDefault());
-  }
-
-  /** Grafik-Knopf zeigt die Stufe als Buchstaben: A(uto), N(iedrig), M(ittel), H(och) */
-  function gfxLabel(b) {
-    const q = renderer.quality;
-    if (!q) { b.hidden = true; return; }
-    b.textContent = `${q.auto ? 'A·' : ''}${q.label[0]}`;
-    b.title = q.auto ? `Grafik: Auto (${q.label})` : `Grafik: ${q.label}`;
   }
 
   async function toggleFullscreen() {
@@ -198,9 +189,10 @@ export function createTouch({ input, renderer, stage, canvas, canPause = false }
   }
 
   // ---- Gesten auf dem Meer: Tippen zielt, zwei Finger zoomen und drehen ----
+  // Mit der Kamera hinter dem Schiff schaut ein wischender Finger sich um, gezielt wird beim Loslassen.
   function bindGestures() {
     const pts = new Map();
-    let pinch = null, rangeBefore = null;
+    let pinch = null, rangeBefore = null, swipe = null;
     const local = e => {
       const r = canvas.getBoundingClientRect();
       return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -216,8 +208,10 @@ export function createTouch({ input, renderer, stage, canvas, canPause = false }
       pts.set(e.pointerId, local(e));
       if (pts.size === 1) {
         rangeBefore = input.touch.range;
-        input.touch.tap = local(e);
+        if (renderer.camera?.chase) swipe = { ...local(e), moved: false };
+        else input.touch.tap = local(e);
       } else if (pts.size === 2) {
+        swipe = null;
         // Zweiter Finger: doch eine Geste, das Visier bleibt wie vorher
         input.touch.tap = null;
         if (rangeBefore != null) input.touch.range = rangeBefore;
@@ -232,12 +226,19 @@ export function createTouch({ input, renderer, stage, canvas, canPause = false }
         renderer.camera?.zoomBy(p.d / pinch.d);
         renderer.camera?.orbit(p.x - pinch.x, p.y - pinch.y);
         pinch = p;
+      } else if (swipe) {
+        const p = local(e);
+        if (!swipe.moved && Math.hypot(p.x - swipe.x, p.y - swipe.y) < 9) return;
+        if (swipe.moved) renderer.camera.orbit(p.x - swipe.x, p.y - swipe.y);
+        swipe = { ...p, moved: true };
       } else if (pts.size === 1 && !pinch) {
         input.touch.tap = local(e);
       }
     });
     const end = e => {
       if (!pts.delete(e.pointerId)) return;
+      if (swipe && !swipe.moved && e.type === 'pointerup') input.touch.tap = { x: swipe.x, y: swipe.y };
+      swipe = null;
       if (pts.size < 2) pinch = pts.size ? { done: true } : null;   // erst ganz loslassen, dann wieder zielen
       if (!pts.size) { pinch = null; rangeBefore = null; }
     };

@@ -63,6 +63,15 @@ test('Preise: knappe Ware ist teurer, Kaufen und sofort Verkaufen lohnt nie', ()
   assert.equal(regenStock(300, 100, 1000), 100);
 });
 
+test('Preise: volles Lager leer kaufen und in kleinen Mengen zurückverkaufen lohnt nie', () => {
+  for (const base of [1, 5, 28, 120]) for (const stock of [30, 100, 300]) for (const share of [0.5, 1]) {
+    const m = { base, stock, target: 100, factor: 1 }, n = Math.floor(stock * share), cost = buyTotal(m, n);
+    let back = 0;
+    for (let s = stock - n; s < stock; s += 5) back += sellTotal({ ...m, stock: s }, Math.min(5, stock - s));
+    assert.ok(back < cost, `Grundpreis ${base}, Lager ${stock}, ${n} Stück: ${cost} bezahlt, ${back} zurück`);
+  }
+});
+
 test('Seetüchtigkeit: Rumpf, Takelage, Mindestbesatzung und Proviant', () => {
   const ship = { hull: 100, rig: 100, crew: 220, crewMax: 220, status: 'im_hafen' };
   assert.deepEqual(seaworthiness(ship, 5), []);

@@ -2,9 +2,9 @@
 // HAFEN-REGELN: Preise, Reparatur, Mannschaft und Seetüchtigkeit.
 //
 // Reine Logik ohne DOM, läuft im Browser (Vorschau der Preise im Hafen)
-// und im Server (Test-Variante der Konten). Entscheidend ist immer die
-// Datenbank: supabase/migrations/20261221000000_hafen_markt.sql rechnet
-// mit denselben Zahlen. Wer hier etwas ändert, ändert es dort mit.
+// und im Server. Die Preise macht der Weltserver mit diesen Funktionen,
+// die Datenbank bucht sie nur. (market_trade in Migration 2 rechnet noch
+// mit der alten Formel, wird aber nicht mehr benutzt.)
 // =====================================================================
 
 export const PORT_RULES = {
@@ -35,18 +35,35 @@ export function unitPrice(base, stock, target, factor = 1) {
   return round2(base * factor * f);
 }
 
-// In ganzen Cent rechnen, damit das Runden genau wie in der Datenbank ausgeht
+/** Stammfunktion des Preisfaktors über den Bestand (Bestand als Anteil des Normalbestands) */
+function priceArea(x) {
+  const lo = R.maxFactor ** (-1 / R.elasticity), hi = R.minFactor ** (-1 / R.elasticity), p = 1 - R.elasticity;
+  const mid = Math.min(hi, Math.max(lo, x));
+  return R.maxFactor * Math.min(x, lo) + (mid ** p - lo ** p) / p + R.minFactor * Math.max(0, x - hi);
+}
+
+/**
+ * Durchschnittspreis, während der Bestand von a nach b wandert. Jedes Stück
+ * zählt zu dem Preis, der gerade gilt. So lohnt es nie, viel auf einmal zu
+ * kaufen und in kleinen Mengen zurückzuverkaufen.
+ */
+function averagePrice(m, a, b) {
+  if (a === b) return unitPrice(m.base, a, m.target, m.factor);
+  return round2(m.base * (m.factor ?? 1) * (priceArea(b / m.target) - priceArea(a / m.target)) * m.target / (b - a));
+}
+
+// In ganzen Cent rechnen, damit keine krummen Gleitkommazahlen das Runden stören
 const cents = x => Math.round(x * 100);
 
-/** Gesamtpreis für den Kauf von qty Stück (Preis in der Mitte der Menge, plus Aufschlag) */
+/** Gesamtpreis für den Kauf von qty Stück (Durchschnittspreis der Menge, plus Aufschlag) */
 export function buyTotal(m, qty) {
-  const unit = Math.round(cents(unitPrice(m.base, m.stock - qty / 2, m.target, m.factor)) * Math.round(R.buyMarkup * 100) / 100);
+  const unit = Math.round(cents(averagePrice(m, m.stock - qty, m.stock)) * Math.round(R.buyMarkup * 100) / 100);
   return Math.ceil(unit * qty / 100);
 }
 
 /** Erlös für den Verkauf von qty Stück */
 export function sellTotal(m, qty) {
-  const unit = Math.round(cents(unitPrice(m.base, m.stock + qty / 2, m.target, m.factor)) * Math.round(R.sellMarkdown * 100) / 100);
+  const unit = Math.round(cents(averagePrice(m, m.stock, m.stock + qty)) * Math.round(R.sellMarkdown * 100) / 100);
   return Math.floor(unit * qty / 100);
 }
 

@@ -21,7 +21,7 @@ Für den Einzelspieler werden keine Pakete installiert, `npm install` ist nicht 
 
 **2D-Ansicht:** Mit `?2d` hinter der Adresse (z. B. `http://localhost:8080/?2d`, auch im Mehrspieler) läuft der alte 2D-Renderer. Er springt auch automatisch ein, wenn der Browser kein WebGL 2 kann oder Three.js nicht lädt.
 
-**Grafikqualität:** Das Optionsfenster (`Esc` oder Knopf oben rechts, auf dem Handy *Gfx* in der Leiste) wechselt zwischen *Auto*, *Niedrig*, *Mittel* und *Hoch*. *Auto* schätzt, was das Gerät schafft, und senkt die Auflösung von selbst, wenn es ruckelt. Reicht das nicht, geht *Auto* eine Stufe tiefer. *Hoch* bringt volle Auflösung, feine Schatten und Spiegelungen im Wasser, *Mittel* einfachere Schatten, *Niedrig* hält ältere Handys flüssig. Die Wahl merkt sich der Browser, mit `?grafik=niedrig` in der Adresse lässt sie sich erzwingen. Die Kantenglättung ändert sich erst nach dem Neuladen.
+**Grafikqualität:** Das Optionsfenster (`Esc` oder Knopf oben rechts, auf dem Handy ☰ in der Leiste) wechselt zwischen *Auto*, *Niedrig*, *Mittel* und *Hoch*. *Auto* schätzt, was das Gerät schafft, und senkt die Auflösung von selbst, wenn es ruckelt. Reicht das nicht, geht *Auto* eine Stufe tiefer. *Hoch* bringt volle Auflösung, feine Schatten und Spiegelungen im Wasser, *Mittel* einfachere Schatten, *Niedrig* hält ältere Handys flüssig. Die Wahl merkt sich der Browser, mit `?grafik=niedrig` in der Adresse lässt sie sich erzwingen. Die Kantenglättung ändert sich erst nach dem Neuladen.
 
 **Variante B: mit Python**
 
@@ -138,11 +138,13 @@ Kurz: Supabase-Projekt anlegen, `supabase/migrations/*.sql` der Reihe nach im SQ
 | `V` | Hartruder: 3,5 s lang sehr enge Kurve, kostet Fahrt, danach 25 s Abklingzeit |
 | `B` | Doppelladung: die nächste Breitseite macht 60 % mehr Schaden, schlägt auf Distanz aber schlechter durch, danach 35 s Abklingzeit |
 | `F` / `G` | Rumpf / Takelage reparieren |
+| `K` | Kamera wechseln: hinter dem Schiff mit Blick zum Horizont, oder schräg von oben |
+| Maus nach links / rechts | Nur hinter dem Schiff: Die Kamera schwenkt zur Breitseite |
 | Mausrad | Zoom (ganz nah senkt sich die Kamera Richtung Horizont) |
 | `Umschalt` + Mausrad | Kamera neigen |
 | Mittlere Maustaste oder `Umschalt` + Linksklick ziehen | Kamera drehen und neigen |
 | `C` | Kamera zurücksetzen |
-| `Esc` | Optionen: Grafik, Ton, Vollbild und alle Tasten |
+| `Esc` | Optionen: Kamera, Grafik, Ton, Vollbild und alle Tasten |
 | `P` · `R` · `M` | Pause · Neustart · Ton (Pause und Neustart nur im Einzelspieler) |
 
 ### Touch (Handy und Tablet)
@@ -156,9 +158,10 @@ Auf Touch-Geräten blendet das Spiel eigene Bedienelemente ein und füllt den ga
 | *Sprint* / *Wende* / *Doppel* | Fähigkeiten: Vollzeug, Hartruder, Doppelladung |
 | ▲ / ▼ | Segel setzen / reffen |
 | Visier-Regler | nach oben schieben = weiter schießen |
-| Tippen oder Wischen aufs Meer | Abstand zum Schiff wird die Schussweite |
+| Tippen aufs Meer | Abstand zum Schiff wird die Schussweite |
+| Wischen übers Meer | Kamera hinten: umsehen. Kamera oben: Schussweite einstellen |
 | Zwei Finger spreizen / ziehen | Zoom / Kamera drehen und neigen |
-| Leiste oben | Munition, Reparatur, Pause, Ton, Vollbild, Kamera zurücksetzen |
+| Leiste oben | Munition, Reparatur, Pause, Ton, Vollbild, Kamera zurücksetzen, ☰ Optionen (Kamera, Grafik) |
 
 **Am Handy testen:** PC und Handy ins selbe WLAN, den Server mit `HOST=0.0.0.0 npm run server` starten (Windows-Eingabeaufforderung: `set HOST=0.0.0.0 && npm run server`, PowerShell: `$env:HOST="0.0.0.0"; npm run server`), die IP des PCs nachsehen (`ipconfig` bzw. `ip addr`) und am Handy `http://<IP>:8080/` (Einzelspieler) oder `http://<IP>:8080/online.html` öffnen. Handy quer halten.
 
@@ -215,7 +218,8 @@ src/
     renderer2d.js       Canvas-2D-Darstellung (Rückfall und ?2d)
     feedback.js         Ergebnis jeder eigenen Breitseite und Bereit-Töne
     hud.js              DOM-Anzeigen: Kompass, Schiffszustand, Steuerstand
-    options.js          Optionsfenster (Esc): Grafikstufe, Ton, Vollbild, Tastenliste
+    view.js             Kamera-Ansichten: hinter dem Schiff oder von oben
+    options.js          Optionsfenster (Esc): Kamera, Grafikstufe, Ton, Vollbild, Tastenliste
     sound.js            Synthetische Geräusche per Web Audio
     style.css           Layout und HUD-Styles
     holz.css            Holz- und Pergamentlook für HUD, Hafen und Menüs, liegt über style.css

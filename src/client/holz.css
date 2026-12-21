@@ -151,7 +151,10 @@ body:not(.touch) .ship .bar:first-child{margin-top:0}
   box-shadow:inset 0 0 26px rgba(110,66,20,.4);display:grid;grid-template-columns:1fr auto;gap:14px 28px}
 .opt-body h3{margin:0 0 6px;font:700 15px/1.2 Cinzel,Georgia,serif;color:#7a3b1a}
 .opt-body small{display:block;margin-top:6px;color:var(--muted);font-size:13px;min-height:1.3em}
-.opt-keys{grid-column:1/-1;border-top:1px solid var(--line);padding-top:12px}
+.opt-gfx{grid-column:1/-1;order:1}
+body.touch .opt-keys{display:none}
+@media(max-width:560px){.opt-body{grid-template-columns:1fr}}
+.opt-keys{order:2;grid-column:1/-1;border-top:1px solid var(--line);padding-top:12px}
 .opt-row{display:flex;flex-wrap:wrap;gap:6px}
 .opt-row button{min-height:38px;padding:0 14px;font-size:14px;background:#d9c394;color:#3a2410;text-shadow:none;border-color:#8b6a3c;box-shadow:inset 0 1px 0 #f6e9c8}
 .opt-row button.on{background:#5b3a20;color:#f8ecd0;border-color:#2c1808;box-shadow:inset 0 1px 3px #000}
@@ -159,6 +162,7 @@ body:not(.touch) .ship .bar:first-child{margin-top:0}
 .opt-keys #controls div{gap:6px;flex-wrap:wrap}
 .opt-keys kbd{font-size:11.5px;min-width:24px;padding:1px 6px;border-bottom-width:2px}
 .opt-back{align-self:flex-end;margin-top:12px;min-height:42px;padding:0 26px;font-size:16px}
+@media(max-height:500px){.opt-note,.opt-body small{display:none}.opt-box{padding:8px 14px}.opt-head h2{font-size:20px}.opt-head .port-x{min-height:34px}.opt-body{margin-top:6px;gap:8px 20px;padding:8px 14px}.opt-back{margin-top:8px;min-height:38px}}
 
 /* ---- Knöpfe ---- */
 button{border-radius:6px;border:1px solid #3a2208;background:linear-gradient(#f0d592,#c99a48 60%,#a97a30);color:var(--dark);text-shadow:0 1px 0 rgba(255,240,200,.5);
@@ -225,8 +229,9 @@ body.touch #seaStatus{top:auto;bottom:calc(58px + env(safe-area-inset-bottom));f
 @media(orientation:landscape){
   body.touch #mapCard{top:calc(8px + env(safe-area-inset-top));left:calc(104px + env(safe-area-inset-left))}
   #tTop{left:calc(204px + env(safe-area-inset-left));right:calc(160px + env(safe-area-inset-right));transform:none;width:auto;max-width:none}
-  body.touch #seaStatus{white-space:normal;text-align:center;width:max-content}
-  body.touch #guide{left:calc(50% + 16px);top:auto;bottom:calc(106px + env(safe-area-inset-bottom));max-width:calc(100% - 500px);padding:4px 10px;line-height:1.25}
+  body.touch #seaStatus{white-space:normal;text-align:center;width:max-content;bottom:calc(46px + env(safe-area-inset-bottom))}
+  #tInfo small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  body.touch #guide{left:calc(50% + 16px);top:auto;bottom:calc(94px + env(safe-area-inset-bottom));max-width:calc(100% - 500px);padding:4px 10px;line-height:1.25}
 }
 @media(orientation:portrait){
   body.touch #seaStatus{bottom:calc(402px + env(safe-area-inset-bottom));max-width:calc(100% - 20px)}
