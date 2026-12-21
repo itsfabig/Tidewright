@@ -18,7 +18,7 @@ body{background:var(--seams),var(--grain),linear-gradient(#3a2414,#22140a) fixed
 h1,header button{display:none}                     /* Grafik und Ton stehen in den Optionen */
 body:not(.touch){overflow:hidden}
 body:not(.touch) #stage{position:fixed;inset:0;height:auto;min-height:0;border-radius:0;box-shadow:none}
-body:not(.touch) header{position:fixed;right:14px;bottom:8px;z-index:6;padding:0;margin:0;max-width:calc(50% - 340px);pointer-events:none}
+body:not(.touch) header{position:fixed;right:14px;bottom:8px;z-index:6;padding:0;margin:0;max-width:calc(50% - 446px);pointer-events:none}
 body:not(.touch) header p{font-size:12.5px;line-height:1.3;text-align:right;color:var(--ink);text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.7)}
 /* Neben dem Hafenfenster schmaler, bei wenig Platz weg: Gold steht auch im Fenster */
 body:not(.touch):has(#stage.docked) header{max-width:calc(50% - 430px)}
@@ -127,7 +127,7 @@ body:not(.touch) .ship .bar:first-child{margin-top:0}
 
 @media(min-width:701px) and (max-width:1150px){body:not(.touch) #stage:not(.docked) #seaStatus{left:318px;transform:none;max-width:calc(100% - 566px)}}
 /* Schmales Fenster: eigenes Schiff über den Steuerstand, Kontozeile weg */
-@media(max-width:1230px){
+@media(max-width:1270px){
   body:not(.touch) #pPanel{bottom:122px}
   body:not(.touch) header{right:14px;bottom:122px;max-width:260px}
 }
