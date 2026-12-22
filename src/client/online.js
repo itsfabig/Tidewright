@@ -128,6 +128,7 @@ net = connect(new URLSearchParams(location.search).get('server') || defaultUrl()
     } else if (msg.type === 'docked') docked(msg);
     else if (msg.type === 'autopilot') banner('Kurs nicht möglich', msg.error, true);
     else if (msg.type === 'charter') charterNews(msg);
+    else if (msg.type === 'crew') crewMessage(msg);
     else if (msg.type === 'kicked') kickedReason = msg.reason;
   },
 });
@@ -156,6 +157,13 @@ function charterNews(msg) {
   else banner('Nachricht vom Kapitän', msg.text, msg.bad);
 }
 
+/** Neues aus der eigenen Mannschaft: aufgestiegen, geflohen, Schiff verloren */
+function crewMessage(msg) {
+  if (msg.profile) setCaptain(msg.profile);
+  if (port.isOpen) port.refresh();
+  else banner('Nachricht aus der Mannschaft', msg.text, msg.bad);
+}
+
 function applySnapshot(msg) {
   const rename = toWorldView(msg, cache, Sim.createShip);
   state = msg.state; me = msg.you; hold = msg.hold; auto = msg.auto ?? null;
@@ -175,7 +183,8 @@ function applySnapshot(msg) {
 function worldBanners(events) {
   for (const e of events) {
     if (e.ship === 'player') mastBanners(e);
-    if (e.type === 'autopilot') autopilotOff(e.reason);
+    if (e.type === 'autopilot' && e.reason === 'ausweichen') { Sound.cue('alarm'); banner('Der Steuermann weicht aus', `Feind voraus, er hält auf ${islandById(e.port)?.name} zu`, true); }
+    else if (e.type === 'autopilot') autopilotOff(e.reason);
     else if (e.type === 'loot' && e.ship === 'player') banner('Beute!', goodsText(e.items));
     else if (e.type === 'victory' && e.ship === 'player') banner('Sieg!', `${e.victim} ist besiegt${e.bounty ? `, ${e.bounty} Gold Kopfgeld` : ''}`);
     else if (e.type === 'jettison' && state.enemyId === e.ship) banner('Ladung über Bord!', 'Der Händler wirft Ware ab, sie treibt als Kiste im Wasser');
@@ -299,6 +308,7 @@ function castOff(msg) {
   if (msg.profile) setCaptain(msg.profile);
   setMail(msg.mail);
   setHired(msg.charters);
+  Chart.setMate(msg.mate);
   Guide.onSailed();
   lastPort = dockedAt; dockedAt = null;
   port.close(true);

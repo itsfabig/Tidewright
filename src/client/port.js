@@ -1,6 +1,6 @@
 // =====================================================================
 // HAFEN im Browser: Markt, Preise, Werft und Ausrüstung. Werkstätten
-// (workshop.js) und Taverne (tavern.js) haben eigene Bildschirme, die von hier aus öffnen.
+// (workshop.js), Mannschaft (mannschaft.js) und Taverne (tavern.js) haben eigene Bildschirme, die von hier aus öffnen.
 //
 // Der Browser rechnet hier nichts Verbindliches. Er zeigt an, was der
 // Server meldet, und schickt Wünsche ({ type: 'port', action, ... }).
@@ -16,6 +16,7 @@ import {
 import { GOODS } from '../config/wirtschaft.js';
 import { SHIP_TYPES, SHIP_RULES, insuranceCost, insurancePays, resaleValue, builtIn, insurable, sellable } from '../config/schiffe.js';
 import { createWorkshopScreen, newsView } from './workshop.js';
+import { createCrewScreen, crewNews } from './mannschaft.js';
 import { createTavernScreen, tavernNews } from './tavern.js';
 
 const fmt = n => Number(n).toLocaleString('de-DE');
@@ -216,10 +217,11 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
   const withData = (e, d) => { Object.assign(e.dataset, d); return e; };
   const share = (from, until) => `${Math.max(0, Math.min(100, 100 * (serverNow() - from) / Math.max(1, until - from)))}%`;
 
-  // Eigene Bildschirme. place: null (Hafenfenster) | 'workshop' | 'tavern'
+  // Eigene Bildschirme. place: null (Hafenfenster) | 'workshop' | 'crew' | 'tavern'
   const ui = {
     el, fmt, fmtLeft, btn, act, gold, count, market,
     data: () => data, busy: () => busy, render, message: () => ({ text: message, bad }), clearMessage: () => { message = ''; },
+    openCrew: () => enter('crew'),
     close: () => { place = null; message = ''; render(); },
     isCargo: item => CARGO.has(GOODS[item]?.category),
     cargoRoom: () => Math.max(0, cargoCap() - cargoAboard()), cargoCap,
@@ -231,7 +233,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     left: (until, prefix = '') => withData(el('span', { className: 'ws-left' }, prefix + fmtLeft(until - serverNow())), { until: String(until), prefix }),
     bar: (from, until) => withData(el('div', { className: 'ws-prog' }, el('i', { style: `width:${share(from, until)}` })), { from: String(from), until: String(until) }),
   };
-  const screens = { workshop: createWorkshopScreen(ui), tavern: createTavernScreen(ui) };
+  const screens = { workshop: createWorkshopScreen(ui), crew: createCrewScreen(ui), tavern: createTavernScreen(ui) };
   const enter = id => { place = id; message = ''; screens[id].open(); render(); };
   const openWorkshop = () => enter('workshop'), openTavern = view => { enter('tavern'); if (view) screens.tavern.show(view); };
 
@@ -246,7 +248,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       if (until <= serverNow()) expired = true;
     }
     for (const e of root.querySelectorAll('.ws-prog')) e.firstChild.style.width = share(Number(e.dataset.from), Number(e.dataset.until));
-    const typing = root.contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
+    const typing = root.contains(document.activeElement) && ['INPUT', 'SELECT'].includes(document.activeElement.tagName);
     const due = ++ticks % 4 === 0 || (expired && !refreshAsked);
     if (due && !busy && !silent && !typing && performance.now() - lastTouch > 600) {
       refreshAsked = expired; silent = true;
@@ -297,7 +299,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
   }
 
   function fleetView(s) {
-    const ships = data.profile.ships, last = ships.length < 2, cargo = cargoAboard() > 0;
+    const ships = data.profile.ships, last = ships.filter(o => !o.captain).length < 2, cargo = cargoAboard() > 0;
     return el('section', { className: 'port-group' },
       el('h3', {}, `Deine Schiffe (${ships.length} von ${SHIP_RULES.maxShips})`),
       ships.map(o => {
@@ -305,9 +307,10 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
         return el('div', { className: 'port-row' },
           el('div', { className: 'port-name' },
             el('b', {}, `${o.typeName} ${o.name}`, mine ? el('em', { className: 'made' }, ' · dein Kommando') : null),
-            el('small', {}, `${o.portName} · Rumpf ${o.hull} % · Takelage ${o.rig} %${o.insured ? ' · versichert' : ''}`)),
+            el('small', {}, o.captain ? `Kapitän: ${data.crew?.list.find(e => String(e.id) === o.captain)?.name ?? 'angestellt'}${o.insured ? ' · versichert' : ''}` : `${o.portName} · Rumpf ${o.hull} % · Takelage ${o.rig} %${o.insured ? ' · versichert' : ''}`)),
           el('div', { className: 'port-btns' },
             mine ? btn(why ?? `Verkaufen ${fmt(resaleValue(o))} G`, () => act({ action: 'ship_sell' }), { disabled: !!why, cls: 'sell' })
+              : o.captain ? btn('unter einem Kapitän', ui.openCrew, { cls: 'plain' })
               : btn(o.port === data.port?.id ? 'Übernehmen' : `Nach ${o.portName} reisen`, () => act({ action: 'ship_switch', ship: o.id }), { disabled: o.status !== 'im_hafen' })));
       }));
   }
@@ -415,6 +418,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       data.forecast.length ? el('p', { className: 'port-weather' }, 'Wetter: ', data.forecast.map((f, i) => [i ? ' · ' : '',
         el(f.level >= 2 && f.ports.some(p => p.id === data.port?.id) ? 'b' : 'span', {}, forecastText(f, portName))])) : null,
       tip(),
+      crewNews({ el, btn, act }, data.crew, ui.openCrew),
       tavernNews({ el, btn, act }, data.tavern?.news),
       newsView({ el, fmt, btn, act }, data.workshop?.news, openWorkshop),
       el('div', { className: 'port-tabs', role: 'tablist' },
@@ -432,6 +436,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
         ration ? el('p', { className: 'port-why' }, 'Zu wenig Proviant, und der Markt hat nicht genug. Die Hafenbehörde gibt dir eine teure Notration, sie reicht nur für diese Ausfahrt.') : null,
         ration ? btn(`Mit Notration auslaufen (${fmt(ration.gold)} G)`, () => { sailing = true; message = ''; render(); onSail(true); }, { disabled: sailing, cls: 'sell' }) : null,
         btn(`Werkstätten${data.workshop?.shops?.length ? ` (${data.workshop.shops.length})` : ''}`, openWorkshop, { cls: 'ws-open' }),
+        data.crew ? btn(`Mannschaft${data.crew.list.length ? ` (${data.crew.list.length})` : ''}`, ui.openCrew, { cls: 'ws-open tv-open', title: 'Verwalter, Kapitäne und Steuermann' }) : null,
         data.tavern ? btn(`Taverne${data.tavern.captains.length ? ` (${data.tavern.captains.length})` : ''}`, () => openTavern(), { cls: 'ws-open tv-open', title: 'Freie Kapitäne für eine Fahrt anheuern' }) : null,
         btn(sailing ? 'Lege ab …' : 'Auslaufen', () => { sailing = true; message = ''; render(); onSail(); },
           { disabled: why.length > 0 || sailing, cls: 'port-sail' }))));
@@ -470,7 +475,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       busy = false;
       if (msg.error) { message = msg.error; bad = true; }
       else {
-        data = { profile: msg.profile, port: msg.port, market: msg.market, board: msg.board, workshop: msg.workshop, tavern: msg.tavern, orders: msg.orders ?? [], forecast: msg.forecast ?? [], mail: msg.mail ?? null };
+        data = { profile: msg.profile, port: msg.port, market: msg.market, board: msg.board, workshop: msg.workshop, crew: msg.workshop?.crew ?? null, tavern: msg.tavern, orders: msg.orders ?? [], forecast: msg.forecast ?? [], mail: msg.mail ?? null };
         if (msg.workshop?.now) clockOffset = msg.workshop.now - Date.now();
         refreshAsked = false;
         message = msg.message || ''; if (!quiet) bad = false;

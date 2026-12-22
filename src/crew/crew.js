@@ -31,6 +31,7 @@
 import { CREW_RULES, ROLES, FLEET_RULES, MATE_RULES } from '../config/mannschaft.js';
 import { CAPTAIN_NAMES } from '../config/kapitaene.js';
 import { SHIP_TYPES } from '../config/schiffe.js';
+import { buyTotal, sellTotal } from '../port/rules.js';
 import { GOODS, ISLANDS } from '../config/wirtschaft.js';
 
 export { CREW_RULES, ROLES, FLEET_RULES };
@@ -188,6 +189,39 @@ export function checkRoute(raw, isCargo) {
   if (!out && !back) return err('Wähle mindestens eine Ware für die Route.');
   return { route: { a: raw.a, b: raw.b, out, back } };
 }
+
+const QTY_STEPS = [0.1, 0.2, 0.35, 0.5, 0.75, 1];
+
+/**
+ * Beste Menge einer Ware für eine Fahrt: { qty, cost, gain } oder { why }.
+ * from, to: Marktlage in beiden Häfen { base, stock, target }. Große Mengen drücken
+ * beim Kauf und Verkauf den Preis, oft lohnt sich nur ein Teil.
+ */
+export function bestLoad(from, to, cap, cash = Infinity, haggle = 0) {
+  const most = Math.min(cap, Math.floor(from.stock - from.target * FLEET_RULES.spare));
+  if (most < FLEET_RULES.minQty) return { why: 'markt' };
+  let best = null, tried = false;
+  for (const f of QTY_STEPS) {
+    const qty = Math.max(FLEET_RULES.minQty, Math.round(most * f));
+    if (qty > most) continue;
+    const cost = Math.ceil(buyTotal(from, qty) * (1 - haggle));
+    if (cost > cash) continue;
+    tried = true;
+    const gain = Math.floor(sellTotal(to, qty) * (1 + haggle)) - cost;
+    if (gain > (best?.gain ?? 0)) best = { qty, cost, gain };
+  }
+  return best ?? { why: tried ? 'preis' : 'kasse' };
+}
+
+/** Warum ein Kapitän im Hafen wartet */
+export const WHY = {
+  preis: 'wartet, weil sich die Fahrt zu den Preisen von jetzt nicht lohnt',
+  markt: 'wartet, weil es von der Ware gerade zu wenig gibt',
+  kasse: 'wartet, weil in der Mannschaftskasse zu wenig Gold ist',
+  proviant: 'wartet, weil es hier keinen Proviant gibt',
+  reparatur: 'flickt das Schiff und heuert Leute an',
+  lohn: 'will zuerst den ausstehenden Lohn',
+};
 
 // ------------------------------------------------------------ Schiff eines Kapitäns
 

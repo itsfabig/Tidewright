@@ -83,7 +83,7 @@ export function drawShips(ctx, k, state, scale = 1, hired = null) {
   for (const s of state.ships) {
     if (s.ghost || (!s.alive && !s.struck)) continue;
     if (s.id === 'player') continue;
-    const mine = s.captain && hired?.has(s.captain);
+    const mine = s.mine || (s.captain && hired?.has(s.captain));
     ctx.fillStyle = s.struck ? '#ddd' : mine ? '#7ce0a3' : COLORS[s.team] ?? '#fff';
     ctx.beginPath(); ctx.arc(s.x * k, s.y * k, scale * (mine ? 3.2 : s.tier ? 1.5 + s.tier * 0.6 : 2.2), 0, Math.PI * 2); ctx.fill();
   }
@@ -147,13 +147,14 @@ export function createMinimap(card, map, { onOpen } = {}) {
     if (target) drawTarget(ctx, k, target);
     const me = state.ships.find(s => s.id === 'player');
     if (route && me && !me.ghost) drawRoute(ctx, k, me, route);
+    hiredLegend.hidden = !hired.size && !state.ships.some(s => s.mine);
     drawShips(ctx, k, state, 1, hired);
   }
 
   return {
     update,
     /** Angeheuerte Kapitäne (IDs) hervorheben */
-    setHired(ids) { hired = new Set(ids); hiredLegend.hidden = !hired.size; },
+    setHired(ids) { hired = new Set(ids); },
     /** Kurs des Autopiloten (Liste von Punkten) oder null */
     setRoute(path) { route = path ?? null; },
     /** Hafen markieren (Insel-ID) oder null */

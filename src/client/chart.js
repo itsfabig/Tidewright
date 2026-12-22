@@ -52,7 +52,7 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
   bar.append(barText, take);
   stage.append(bar);
 
-  let state = null, auto = null, draft = [], note = '', mail = null, size = 0, base = null, lastDraw = 0, lastInfo = 0, alarmed = null;
+  let state = null, auto = null, draft = [], note = '', mail = null, mate = null, size = 0, base = null, lastDraw = 0, lastInfo = 0, alarmed = null;
   const ctx = canvas.getContext('2d');
 
   for (const isl of map.islands) {
@@ -90,8 +90,10 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
   });
 
   /** Tempo des Schiffs ohne den Abschlag des Autopiloten */
-  const ownSpeed = me => (me.speedMul || 1) / (auto ? sailTrim(COURSE_RULES.skill) : 1);
-  const seconds = (me, path) => courseSeconds(me, path, state.wind, ownSpeed(me), me.cargoLoad);
+  const skillOf = m => m?.skill ?? COURSE_RULES.skill, extra = m => 1 + (m?.speed ?? 0);
+  const ownSpeed = me => (me.speedMul || 1) / (auto ? sailTrim(skillOf(auto.mate)) * extra(auto.mate) : 1);
+  /** m: wer steuert, der angestellte Steuermann { skill, speed } oder null für den einfachen Autopiloten */
+  const seconds = (me, path, m = mate) => courseSeconds(me, path, state.wind, ownSpeed(me) * extra(m), me.cargoLoad, skillOf(m));
 
   function refresh() {
     lastDraw = 0;
@@ -109,7 +111,7 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
     if (draft.length && me) {
       const path = planRoute(map, me, draft.map(place)), n = draft.filter(p => !p.port).length;
       const goal = port ? islandById(port).name : 'Punkt auf See';
-      text = `Ziel: ${goal}${n > (port ? 0 : 1) ? `, ${port ? n : n - 1} ${(port ? n : n - 1) > 1 ? 'Punkte' : 'Punkt'} unterwegs` : ''}. Fahrt ${duration(seconds(me, path))}. Selbst gesegelt bist du schneller.`;
+      text = `Ziel: ${goal}${n > (port ? 0 : 1) ? `, ${port ? n : n - 1} ${(port ? n : n - 1) > 1 ? 'Punkte' : 'Punkt'} unterwegs` : ''}. Fahrt ${duration(seconds(me, path))}. ${mate ? `${mate.name} steuert.` : 'Selbst gesegelt bist du schneller.'}`;
     }
     info.textContent = note || text;
     info.classList.toggle('bad', !!note);
@@ -154,7 +156,7 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
     const goal = auto.port ? `nach ${islandById(auto.port).name}` : 'zum Punkt auf See';
     const text = foe
       ? `Feind in Sicht! ${foe.name}, ${Math.round(Math.hypot(foe.x - me.x, foe.y - me.y) / 50) * 50} m im ${direction(me, foe)}.${document.body.classList.contains('touch') ? '' : ' A oder D übernimmt sofort.'}`
-      : `Autopilot ${goal}, noch ${duration(seconds(me, auto.path))}`;
+      : `${auto.mate?.name ?? 'Autopilot'} ${goal}, noch ${duration(seconds(me, auto.path, auto.mate))}`;
     if (barText.textContent !== text) barText.textContent = text;
   }
 
@@ -180,6 +182,8 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
     get isOpen() { return !box.hidden; },
     /** Ziel der Postfahrt hervorheben (Insel-ID oder null) */
     setMail(id) { mail = id ?? null; },
+    /** Angestellter Steuermann { name, skill, speed } oder null */
+    setMate(m) { mate = m ?? null; },
     /** Jedes Bild: Zustand der Welt und des Autopiloten (snapshot.auto oder null) */
     update(newState, newAuto) {
       const switched = !!auto !== !!newAuto;

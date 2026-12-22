@@ -36,7 +36,6 @@ const { CREW_RULES: R, FLEET_RULES: F, ROLES } = C;
 const { GOODS, isCargo } = Eco;
 const HOUR = 3600000;
 const RETRY = 30;                // Sekunden, bis eine gescheiterte Buchung wiederholt wird
-const QTY_STEPS = [0.1, 0.2, 0.35, 0.5, 0.75, 1];
 
 const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
 const total = items => Object.values(items).reduce((a, n) => a + n, 0);
@@ -313,26 +312,9 @@ export function createCrew({ workshops, fleet, eco, wind, presence, blocked = ()
     return null;
   }
 
-  /**
-   * Beste Menge der Ware für die Fahrt from -> to: { qty, cost, gain } oder { why }.
-   * Große Mengen drücken beim Kauf und Verkauf den Preis, oft lohnt sich nur ein Teil.
-   */
-  function bestLoad(item, from, to, cap, cash, haggle) {
-    if (!item || blocked(from, item)) return { why: 'markt' };
-    const m = Eco.marketRow(eco(), from, item), most = Math.min(cap, Math.floor(m.stock - m.target * F.spare));
-    if (most < F.minQty) return { why: 'markt' };
-    let best = null, tried = false;
-    for (const f of QTY_STEPS) {
-      const qty = Math.max(F.minQty, Math.round(most * f));
-      if (qty > most) continue;
-      const cost = Math.ceil(Eco.quoteBuy(eco(), from, item, qty) * (1 - haggle));
-      if (cost > cash) continue;
-      tried = true;
-      const gain = Math.floor(Eco.quoteSell(eco(), to, item, qty) * (1 + haggle)) - cost;
-      if (gain > (best?.gain ?? 0)) best = { qty, cost, gain };
-    }
-    return best ?? { why: tried ? 'preis' : 'kasse' };
-  }
+  /** Was lohnt sich von from nach to? Ware, die die Stadt dringend sucht, gibt sie nicht her. */
+  const bestLoad = (item, from, to, cap, cash, haggle) => (!item || blocked(from, item) ? { why: 'markt' }
+    : C.bestLoad(Eco.marketRow(eco(), from, item), Eco.marketRow(eco(), to, item), cap, cash, haggle));
 
   function traderInPort(owner, en, e) {
     const s = e.ship, crew = en.all.crew;

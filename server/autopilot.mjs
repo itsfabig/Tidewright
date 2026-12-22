@@ -25,7 +25,7 @@ export function setCourse(map, s, raw, mate = null) {
   if (c.error) return c;
   if (inFog(map, s.x, s.y)) return { error: 'Im Nebel fehlt die Orientierung. Hier musst du selbst steuern.' };
   return { port: c.port, path: planRoute(map, s, c.points), mem: {}, courseT: 0, course: s.heading, scanT: 0, alarm: null,
-    skill: mate?.skill ?? R.skill, sight: mate?.sight ?? 1, avoid: !!mate?.avoid, mate: mate?.name ?? null, trim: sailTrim(mate?.skill ?? R.skill) * (1 + (mate?.speed ?? 0)) };
+    skill: mate?.skill ?? R.skill, sight: mate?.sight ?? 1, avoid: !!mate?.avoid, mate: mate && { name: mate.name, skill: mate.skill, speed: mate.speed }, trim: sailTrim(mate?.skill ?? R.skill) * (1 + (mate?.speed ?? 0)) };
 }
 
 /** Feind in Sicht? Rückgabe: Schiff oder null */
