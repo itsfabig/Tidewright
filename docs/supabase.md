@@ -207,6 +207,7 @@ Startet der Server neu, während ein Kapitän unterwegs ist, läuft er mit derse
 - **Werft und Ausrüstung** gibt es in jedem Hafen. Fehlendes Material wird zum Preis der Insel gekauft.
 - **Niederlage:** Dein Schiff ist verloren, mit allem an Bord. War es versichert, bekommst du 60 % des Kaufpreises. Ohne weiteres Schiff wartet in Port Royal kostenlos eine Schaluppe. Wer mitten im Gefecht das Spiel verlässt, lässt sein Schiff noch 30 Sekunden in der Welt.
 - **Notversorgung:** Wer weniger als 50 Gold hat und nicht auslaufen kann, bekommt bei der Hafenbehörde kostenlos Rumpf und Takelage bis 25 %, Mindestbesatzung und Proviant für eine Fahrt.
+- **Notration:** Ist im Hafen zu wenig Proviant da und hast du selbst nicht genug, kannst du mit einer Notration auslaufen. Sie kostet 12 Gold pro fehlendem Proviant (wer weniger hat, zahlt, was er hat), reicht nur für diese eine Ausfahrt und lässt sich weder einlagern noch verkaufen. Preis: `rationPrice` in `src/port/rules.js`.
 - **Gäste** (ohne Konto) spielen genauso, nur wird nichts gespeichert.
 
 Im **Table Editor** siehst du unter `event_log` jeden Kauf, jede Reparatur und jede Fahrt, und unter `world_state` den gespeicherten Zustand der Inseln.

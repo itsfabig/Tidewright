@@ -103,7 +103,7 @@ function startBot(n, role) {
       log(`kauft ${bought} ${GOODS[plan.item].name} in ${view.port.name}, Ziel ${islandById(plan.dest).name} (dort ${Math.round(plan.sell)} G/Stück)`);
     } else if (plan.dest) log(`findet nichts Lohnendes in ${view.port.name}, segelt leer nach ${islandById(plan.dest).name}`);
     else log(`läuft aus ${view.port.name} aus, auf Kaperfahrt`);
-    send({ type: 'sail' });
+    send({ type: 'sail', ration: true });
   }
 
   function retry() { setTimeout(() => portCycle().catch(err => log(err.message)), 5000); }

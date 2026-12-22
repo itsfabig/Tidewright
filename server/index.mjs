@@ -17,7 +17,7 @@
 // gespeicherten Schiff. Für beide gilt derselbe Ablauf:
 //
 //   Hafen  -> Markt, Werft, Ausrüstung   { type: 'port', action, ... }
-//   Hafen  -> auslaufen                  { type: 'sail' }
+//   Hafen  -> auslaufen                  { type: 'sail', ration }  (ration: true = Notration nehmen, falls nötig)
 //   See    -> Eingaben                   { type: 'input', cmd }
 //   See    -> Autopilot                  { type: 'autopilot', points: [{ x, y } | { port }] } (aus: points null)
 //   See    -> in eine Hafeneinfahrt segeln: der Server meldet { type: 'docked', port, outcome, ... }
@@ -54,7 +54,7 @@ import { loadEnv } from './env.mjs';
 import { createAccounts, createMemoryAccounts, supabaseConfigFromEnv } from './accounts.mjs';
 import { MAP, islandById } from '../src/world/map.js';
 import * as Eco from '../src/world/economy.js';
-import { repairMaterial, provisionsNeeded } from '../src/port/rules.js';
+import { repairMaterial, provisionsNeeded, rationFor, seaworthiness } from '../src/port/rules.js';
 
 const MAX_CATCHUP = 10;          // höchstens so viele Takte nachholen, falls der Server hängt
 const SAVE_EVERY = 60;           // Sekunden zwischen zwei Sicherungen der Wirtschaft
@@ -191,7 +191,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       else if (msg.type === 'auth') authenticate(id, msg.token);
       else if (msg.type === 'logout') logout(id);
       else if (msg.type === 'port') handlePort(id, msg);
-      else if (msg.type === 'sail') sail(id);
+      else if (msg.type === 'sail') sail(id, msg.ration === true);
     });
     ws.on('close', () => {
       world.leave(id);              // Fahrt endet (oder das Schiff bleibt im Kampf noch eine Weile)
@@ -466,14 +466,33 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     }
   }
 
+  /**
+   * Notration: fehlenden Proviant für diese eine Ausfahrt an Bord bringen. Läuft nur
+   * zusammen mit dem Auslaufen, das ihn gleich verbraucht. Gebucht wird über das
+   * Hafenlager, dafür reichen die vorhandenen Datenbank-Funktionen.
+   */
+  async function takeRation(conn) {
+    const { profile } = await conn.store.portState(conn.captain), ship = activeShip(profile);
+    if (!ship || seaworthiness(ship, Infinity).length) return;       // Schiff nicht bereit: den Grund nennt startSortie
+    const r = rationFor({
+      crew: ship.crew, gold: profile.gold, aboard: countItems(profile, 'proviant', { ship: ship.id }),
+      store: countItems(profile, 'proviant', { port: conn.port }), market: world.economy.ports[conn.port].stock.proviant,
+    });
+    if (!r) return;
+    await conn.store.trade(conn.captain, { port: conn.port, item: 'proviant', qty: r.missing, gold: r.gold, place: 'store' });
+    await conn.store.portAction(conn.captain, 'load', { item: 'proviant', qty: r.own + r.missing, buy: false });
+    observer.note('hafen', `${who(conn)} bekommt in ${islandById(conn.port).name} eine Notration für ${r.gold} Gold`, { port: conn.port });
+  }
+
   /** Auslaufen: gespeichertes Schiff mit Ladung vor dem Hafen in die Welt setzen */
-  async function sail(id) {
+  async function sail(id, ration = false) {
     const conn = conns.get(id);
     if (!conn || conn.busy || world.atSea(id) || !conn.port) return;
     const reply = data => send(conn.ws, { type: 'sailed', ...data });
     const captain = conn.captain, store = conn.store;
     conn.busy = true;
     try {
+      if (ration) await takeRation(conn);
       const lo = await store.startSortie(captain);
       const ship = activeShip(lo.profile);
       const cargo = {};

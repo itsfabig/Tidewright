@@ -71,7 +71,7 @@ const portRoot = document.createElement('div');
 stage.append(portRoot);
 const port = createPort(portRoot, {
   send: msg => net?.send(msg),
-  onSail: () => net?.send({ type: 'sail' }),
+  onSail: (ration = false) => net?.send({ type: 'sail', ration }),
   onClose: () => showDock(),
   tip: () => Guide.portTip(),
 });
