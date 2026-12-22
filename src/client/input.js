@@ -11,6 +11,7 @@ import * as Sim from '../sim/index.js';
 
 export function createInput(canvas) {
   const held = new Set();
+  let nudge = 0;                        // kurz angetipptes Ruder, auch wenn die Taste vor dem nächsten Bild wieder oben ist
   let sailStep = 0, fire = null, ammo = null, repair = null, ability = null;
   const mouse = { x: 0, y: 0, seen: false };
   const handlers = {};
@@ -26,6 +27,8 @@ export function createInput(canvas) {
     if (e.repeat) return;
     if (k === 'KeyW' || k === 'ArrowUp') sailStep = 1;
     if (k === 'KeyS' || k === 'ArrowDown') sailStep = -1;
+    if (k === 'KeyA' || k === 'ArrowLeft') nudge = -1;
+    if (k === 'KeyD' || k === 'ArrowRight') nudge = 1;
     if (k === 'Space') fire = 'auto';
     if (k === 'KeyQ') fire = 'port';
     if (k === 'KeyE') fire = 'starboard';
@@ -33,6 +36,7 @@ export function createInput(canvas) {
     if (k === 'Escape') handlers.menu?.();
     if (k === 'KeyR') handlers.restart?.();
     if (k === 'KeyM') handlers.mute?.();
+    if (k === 'KeyN') handlers.chart?.();
     if (k === 'Digit1' || k === 'Numpad1') ammo = 'round';
     if (k === 'Digit2' || k === 'Numpad2') ammo = 'chain';
     if (k === 'Digit3' || k === 'Numpad3') ammo = 'grape';
@@ -65,7 +69,7 @@ export function createInput(canvas) {
     const right = held.has('KeyD') || held.has('ArrowRight');
     const left = held.has('KeyA') || held.has('ArrowLeft');
     const keys = (right ? 1 : 0) - (left ? 1 : 0);
-    const cmd = { rudder: keys || touch.rudder, sailSet: null, fire, ammo, repair, ability, aim: null };
+    const cmd = { rudder: keys || touch.rudder || nudge, sailSet: null, fire, ammo, repair, ability, aim: null };
     if (sailStep && ship) cmd.sailSet = Sim.clamp(ship.sailTarget + sailStep * 0.5, 0, 1);
     if (touch.active && ship) {
       // Angetippter Punkt auf dem Meer: sein Abstand wird die neue Schussweite
@@ -76,14 +80,15 @@ export function createInput(canvas) {
       // Die Simulation wertet nur den Abstand des Zielpunkts aus
       cmd.aim = { x: ship.x + touch.range, y: ship.y };
     } else if (mouse.seen && toWorld) cmd.aim = toWorld(mouse.x, mouse.y);
-    sailStep = 0; fire = null; ammo = null; repair = null; ability = null; touch.tap = null;
+    flush();
     return cmd;
   }
-  const flush = () => { sailStep = 0; fire = null; ammo = null; repair = null; ability = null; touch.tap = null; };
+  const flush = () => { sailStep = 0; nudge = 0; fire = null; ammo = null; repair = null; ability = null; touch.tap = null; };
 
   /** Schnittstelle für touch.js: Einmal-Aktionen wie Tastendrücke auslösen */
   const press = {
     sail: step => (sailStep = step),
+    rudder: v => (nudge = v),
     fire: side => (fire = side),
     ammo: a => (ammo = a),
     repair: k => (repair = k),

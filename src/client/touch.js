@@ -12,6 +12,7 @@
 //   Backbord / Steuerbord         große Feuerknöpfe mit Nachlade-Anzeige
 //   Segel ▲ ▼                     Segel setzen / reffen
 //   Visier-Regler                 hoch = weiter schießen
+//   Tippen auf die Minikarte      Seekarte mit Kurswahl für den Autopiloten
 //   Tippen aufs Meer              Abstand zum Schiff wird die Schussweite
 //   Zwei Finger                   spreizen = Zoom, ziehen = Kamera drehen und neigen
 // =====================================================================
@@ -174,6 +175,7 @@ export function createTouch({ input, renderer, stage, canvas, canPause = false }
     dragArea(ui.rudder, x => {
       const v = Sim.clamp((x - 0.5) / 0.4, -1, 1);
       input.touch.rudder = Math.round(v * 4) / 4;      // Viertelschritte: weniger Netzverkehr
+      input.press.rudder(input.touch.rudder);          // zählt auch bei ganz kurzem Antippen
       ui.rudderThumb.style.left = (x * 100) + '%';
     }, () => {
       input.touch.rudder = 0;

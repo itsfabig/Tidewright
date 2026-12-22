@@ -99,11 +99,12 @@ export function createSound() {
     }
   }
 
-  /** Kurze Signale nur für den Spieler: Breitseite geladen, Fähigkeit wieder bereit, eigener Treffer */
+  /** Kurze Signale nur für den Spieler: Breitseite geladen, Fähigkeit wieder bereit, eigener Treffer, Alarm (Schiffsglocke) */
   function cue(name) {
     if (!ac || muted || ac.state !== 'running') return;
     if (name === 'loaded') { thump({ dur: 0.07, f0: 420, f1: 260, vol: 0.12, type: 'square' }); thump({ dur: 0.09, f0: 620, f1: 420, vol: 0.1, type: 'square', delay: 0.08 }); }
     else if (name === 'ability') [880, 1320].forEach((f, i) => thump({ dur: 0.25, f0: f, f1: f, vol: 0.06, type: 'triangle', delay: i * 0.07 }));
+    else if (name === 'alarm') [0, 0.22, 0.6, 0.82].forEach((delay, i) => thump({ dur: 0.5, f0: i % 2 ? 1180 : 1480, f1: i % 2 ? 1160 : 1450, vol: 0.2, type: 'triangle', delay }));
     else if (name === 'hit') thump({ dur: 0.09, f0: 1250, f1: 1100, vol: 0.09, type: 'triangle' });
   }
 
