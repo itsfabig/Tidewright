@@ -117,6 +117,10 @@ So spielt es sich:
 
 Ohne Konto spielst du als Gast: alles funktioniert, nur wird nichts gespeichert.
 
+**Verbindung weg oder Seite neu geladen:** Der Server wartet auf dich, auf See 45 Sekunden. In dieser Zeit holt die Mannschaft die Segel ein (mit Autopilot segelt sie weiter), dein Schiff bleibt aber angreifbar. Kommst du rechtzeitig zurück, geht dieselbe Fahrt weiter. Danach endet sie wie beim Verlassen des Spiels. Im Hafen wartet er auf Gäste zehn Minuten. Die Zeiten stehen in `server/index.mjs` (`RESUME_WAIT`).
+
+**Datenmenge:** Der Server schickt von jedem Schiff nur, was sich geändert hat, und komprimiert (`src/net/snapshot.js`). Eine normale Fahrt braucht so etwa 2 kB pro Sekunde. Skripte und Stile behält der Browser, bis sich eine Datei ändert (`scripts/serve.mjs`).
+
 **Zeitraffer zum Testen der Wirtschaft:** `ZEITRAFFER=5 npm run server` lässt die Inseln fünfmal so schnell produzieren und verbrauchen (PowerShell: `$env:ZEITRAFFER="5"; npm run server`).
 
 ### KI-Kapitäne über das Netzwerk

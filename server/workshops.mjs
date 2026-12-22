@@ -124,6 +124,16 @@ function fitsAboard(profile, item, n) {
   return fits;
 }
 
+/** Was vor dem ersten Durchgang noch fehlt, als Rat an den Spieler, oder null, wenn es losgehen kann */
+function missingFor(shop) {
+  const b = WS.batchOf(shop, shop.recipe), manager = shop.staff?.by === 'manager';
+  const lack = Object.entries(b.in).filter(([i, n]) => (shop.input[i] ?? 0) + (shop.store[i] ?? 0) < n);
+  const text = lack.map(([i, n]) => `${n} ${GOODS[i].name}`).join(' und ');
+  if (!manager) return lack.length ? `Es fehlen noch Rohstoffe, je Durchgang ${text}. Leg sie unter „Lager“ in die Werkstatt.` : null;
+  if (lack.some(([i]) => shop.buy[i] == null)) return `Es fehlen noch Rohstoffe, je Durchgang ${text}. Leg sie ins Lager oder erlaube dem Verwalter den Einkauf.`;
+  return shop.cash < b.wage || (lack.length && shop.cash <= 0) ? 'Die Kasse ist noch zu leer für Lohn und Rohstoffe. Zahl etwas ein, dann geht es los.' : null;
+}
+
 /**
  * Eine Aktion auf dem Entwurf `all` ausführen (reine Planung).
  * Rückgabe: { gold, take, give, message } für store.workshopApply
@@ -162,6 +172,8 @@ function plan(all, { action, args }, { profile, port, now, timeScale, remote = f
     if (args.recipe && !WS.canMake(shop, args.recipe)) throw playerError(`${GOODS[args.recipe].name} kann diese Werkstatt nicht herstellen.`);
     shop.recipe = args.recipe; shop.target = args.target;
     if (!args.recipe) return { message: 'Produktion angehalten.' };
+    const missing = missingFor(shop);
+    if (missing) return { message: `Rezept gewählt: ${GOODS[args.recipe].name}. ${missing}` };
     return { message: `Stellt jetzt laufend ${GOODS[args.recipe].name} her${args.target ? `, bis ${args.target} im Lager liegen` : ''}.` };
   }
   if (action === 'ws_second') {

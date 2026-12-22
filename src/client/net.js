@@ -8,29 +8,54 @@
 // (auch ein späterer Three.js-Renderer).
 // =====================================================================
 
+import { createDecoder } from '../net/snapshot.js';
+
+const SILENCE = 8000;                // ms: Der Server meldet sich mehrmals pro Sekunde. So lange nichts heißt: Leitung tot
+
 /** Verbindet sich mit dem Server und baut die Verbindung nach Abbrüchen neu auf */
 export function connect(url, { onMessage, onStatus }) {
-  let ws = null, retry = 1000, closed = false;
+  let ws = null, retry = 1000, closed = false, heard = 0, timer = null;
+  const address = new URL(url, location.href);
+  address.searchParams.set('delta', '1');            // sparsame Snapshots (src/net/snapshot.js)
 
   function open() {
+    clearTimeout(timer); timer = null;
     onStatus('connecting');
-    ws = new WebSocket(url);
-    ws.addEventListener('open', () => { retry = 1000; onStatus('open'); });
-    ws.addEventListener('message', e => {
+    const sock = ws = new WebSocket(address), decode = createDecoder();
+    heard = Date.now();
+    sock.addEventListener('open', () => { if (sock === ws) { retry = 1000; onStatus('open'); } });
+    sock.addEventListener('message', e => {
+      if (sock !== ws) return;
+      heard = Date.now();
       let msg;
       try { msg = JSON.parse(e.data); } catch { return; }
-      onMessage(msg);
+      onMessage(msg.type === 'snapshot' ? decode(msg) : msg);
     });
-    ws.addEventListener('close', e => {
-      if (closed) return;
-      // 4001: dasselbe Konto hat sich in einem anderen Fenster angemeldet. Nicht neu verbinden,
-      // sonst werfen sich zwei Fenster gegenseitig hinaus.
-      if (e.code === 4001) { closed = true; onStatus('kicked'); return; }
-      onStatus('closed');
-      setTimeout(open, retry);
-      retry = Math.min(retry * 2, 10000);
-    });
+    sock.addEventListener('close', e => { if (sock === ws) lost(e.code); });
   }
+
+  function lost(code) {
+    if (closed) return;
+    ws = null;
+    // 4001: dasselbe Konto hat sich in einem anderen Fenster angemeldet. Nicht neu verbinden,
+    // sonst werfen sich zwei Fenster gegenseitig hinaus.
+    if (code === 4001) { closed = true; onStatus('kicked'); return; }
+    onStatus('closed');
+    timer = setTimeout(open, retry);
+    retry = Math.min(retry * 2, 10000);
+  }
+
+  // Beim Netzwechsel am Handy meldet der Browser oft minutenlang keinen Abbruch
+  setInterval(() => {
+    if (!ws || Date.now() - heard < SILENCE) return;
+    const dead = ws;
+    lost(1006);
+    dead.close(4000, 'Leitung stumm');               // kommt das doch noch an, hält der Server die Fahrt offen
+  }, 1000);
+  // Netz wieder da oder Handy entsperrt: nicht erst die Wartezeit absitzen
+  const hurry = () => { if (timer && document.visibilityState === 'visible') open(); };
+  addEventListener('online', hurry);
+  document.addEventListener('visibilitychange', hurry);
   open();
 
   return {
