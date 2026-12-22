@@ -31,6 +31,7 @@ import { islandById, isLand, safeZoneAt, nearestPort, DOCK_RADIUS, SAFE_RADIUS }
 import * as Eco from '../src/world/economy.js';
 import { sellTotal } from '../src/port/rules.js';
 import { sailTo, courseTo, helm, fleeCourse, rayClear, bearingTo } from '../src/world/nav.js';
+import { createMerchantHelm, segDist } from './merchant.mjs';
 
 /** Händlertypen: Mannschaft, Kanonen je Seite, Laderaum, wann die Flagge gestrichen wird */
 export const TRADER_TYPES = {
@@ -75,14 +76,6 @@ const TRADER_NAMES = ['Gute Hoffnung', 'Maria Elena', 'Seestern', 'Fortuna', 'Ka
 const PIRATE_NAMES = ['Schwarze Witwe', 'Blutiger Hai', 'Rache der Anne', 'Totenkopf', 'Seeteufel', 'Kraken'];
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const holdTotal = items => Object.values(items).reduce((a, n) => a + n, 0);
-
-/** Abstand eines Punktes zur Strecke a-b */
-function segDist(p, a, b) {
-  const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1;
-  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
-  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
-}
 
 /**
  * ctx: Schnittstelle zur Welt
@@ -111,6 +104,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
     list.push({ role: 'pirate', type, name: `${PIRATE_TYPES[type].label} ${PIRATE_NAMES[i % PIRATE_NAMES.length]}`, state: 'dead', timer: 1 + i * 3, shipId: null, mem: {} });
   }
 
+  const merchant = createMerchantHelm(ctx, R);
   const ship = npc => (npc.shipId ? Sim.getShip(ctx.state, npc.shipId) : null);
 
   // ------------------------------------------------------------ Händler im Hafen
@@ -198,107 +192,8 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
       items[c.item] = (items[c.item] || 0) + c.qty;
     }
     events?.push({ type: 'npcBought', ship: s.id, port: npc.port, dest: route.dest, items, gold: Math.round(gold), x: s.x, y: s.y });
-    npc.dest = route.dest; npc.state = 'sailing'; npc.mem = {}; npc.threat = null;
-    npc.lastJettison = -1e9; npc.lastHitSeen = s.lastHitAt;
-  }
-
-  // ------------------------------------------------------------ Händler auf See
-
-  /** Wer bedroht dieses Schiff? Rückgabe: Schiff oder null */
-  function findThreat(npc, s) {
-    let best = null, bd = Infinity;
-    for (const o of ctx.state.ships) {
-      if (!o.alive || o.id === s.id || o.team === s.team) continue;
-      const d = dist(o, s);
-      if (d > R.threatRange * 1.3) continue;
-      // Wie schnell kommt das andere Schiff näher?
-      const vx = Math.sin(o.heading) * o.speed - Math.sin(s.heading) * s.speed;
-      const vy = -Math.cos(o.heading) * o.speed + Math.cos(s.heading) * s.speed;
-      const closing = ((s.x - o.x) * vx + (s.y - o.y) * vy) / (d || 1);
-      let hostile = false;
-      if (s.lastHitBy === o.id && ctx.state.time - s.lastHitAt < 60) hostile = true;
-      else if (o.protected) hostile = false;
-      else if (o.kind === 'pirate' && o.gunsFitted < s.gunsFitted) hostile = false;      // kleine Piraten wagen sich nicht heran
-      else if (o.kind === 'pirate') hostile = d < 450 || (d < R.threatRange && o.hunting === s.id && closing > 0);
-      else if (d < R.playerThreat) hostile = closing > 1.5;
-      if (hostile && d < bd) { bd = d; best = o; }
-    }
-    return best;
-  }
-
-  function strike(s, events) {
-    s.alive = false; s.struck = true; s.sinkT = 0; s.cause = 'Flagge gestrichen'; s.salvo = null;
-    events.push({ type: 'struck', ship: s.id, x: s.x, y: s.y, cause: s.cause });
-  }
-
-  function jettison(npc, s, events) {
-    const h = ctx.hold(s.id), total = holdTotal(h.items);
-    if (!total) return;
-    const drop = {};
-    for (const [item, n] of Object.entries(h.items)) {
-      const k = Math.ceil(n * R.jettisonShare);
-      if (k > 0) { drop[item] = k; h.items[item] = n - k; }
-    }
-    const bx = s.x - Math.sin(s.heading) * 45, by = s.y + Math.cos(s.heading) * 45;
-    ctx.addCrate(bx, by, drop);
-    npc.lastJettison = ctx.state.time;
-    events.push({ type: 'jettison', ship: s.id, x: bx, y: by, n: holdTotal(drop) });
-  }
-
-  function traderThink(npc, s, dt, events) {
-    const t = TRADER_TYPES[npc.type], now = ctx.state.time;
-    // Getroffen worden: Stelle für die Routenplanung merken
-    if (s.lastHitAt !== npc.lastHitSeen) {
-      npc.lastHitSeen = s.lastHitAt;
-      ctx.dangerZones.push({ x: s.x, y: s.y, until: now + R.dangerMemory });
-    }
-    // Aufgeben, bevor das Schiff sinkt
-    if (s.structure < s.structureMax * t.strikeHull || s.crew < s.crewMax * t.strikeCrew) { strike(s, events); return null; }
-
-    if ((npc.scanT = (npc.scanT || 0) - dt) <= 0) {
-      npc.scanT = 0.5;
-      const threat = findThreat(npc, s);
-      if (threat) { npc.threat = threat.id; npc.state = 'fleeing'; npc.calm = 0; }
-      else if (npc.state === 'fleeing' && (npc.calm += 0.5) >= R.calmAfter) { npc.state = 'sailing'; npc.threat = null; npc.mem = {}; }
-    }
-
-    const dest = islandById(npc.dest);
-    if (npc.state === 'sailing') {
-      if ((npc.mem.courseT = (npc.mem.courseT || 0) - dt) <= 0) {
-        npc.mem.courseT = 0.25;
-        npc.mem.course = courseTo(map, s, dest.port, ctx.state.wind, npc.mem);
-      }
-      return { rudder: helm(s, npc.mem.course), sailSet: 1 };
-    }
-
-    // Flucht
-    const threat = Sim.getShip(ctx.state, npc.threat);
-    if (!threat || !threat.alive) { npc.state = 'sailing'; npc.threat = null; return { rudder: 0, sailSet: 1 }; }
-    const d = dist(threat, s);
-    const refuge = nearestPort(map, s.x, s.y).island.port;
-    const toRefuge = bearingTo(s, refuge), toThreat = bearingTo(s, threat);
-    const safeWay = Math.abs(Sim.wrap(toRefuge - toThreat)) > 70 * Math.PI / 180 || dist(s, refuge) < d;
-    let cmd;
-    if (t.fights && d < 230) {
-      cmd = Sim.think(ctx.state, s.id, threat.id, dt, { skill: R.traderSkill }) || {};        // in die Enge getrieben: kämpfen
-    } else {
-      if ((npc.mem.fleeT = (npc.mem.fleeT || 0) - dt) <= 0) {
-        npc.mem.fleeT = 0.25;
-        npc.mem.flee = safeWay ? courseTo(map, s, refuge, ctx.state.wind, npc.mem) : fleeCourse(map, s, threat, ctx.state.wind, refuge);
-      }
-      cmd = { rudder: helm(s, npc.mem.flee), sailSet: 1 };
-      // Abwehrfeuer, wenn der Gegner gerade querab liegt
-      if (d < 380) {
-        const fight = Sim.think(ctx.state, s.id, threat.id, dt, { skill: R.traderSkill });
-        if (fight?.fire) { cmd.fire = fight.fire; cmd.aimRange = fight.aimRange; }
-        if (!t.fights && s.ammo !== 'chain') cmd.ammo = 'chain';
-      }
-    }
-    // Ladung über Bord: schneller werden, wenn der Jäger aufholt oder es schon kracht
-    if (d < 420 && now - npc.lastJettison > R.jettisonEvery && (s.structure < s.structureMax * 0.8 || (d < 300 && threat.speed > s.speed))) {
-      jettison(npc, s, events);
-    }
-    return cmd;
+    npc.dest = route.dest; npc.traits = { ...t, combat: R.traderSkill };
+    merchant.start(npc, s);
   }
 
   // ------------------------------------------------------------ Piraten
@@ -465,7 +360,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
           npc.timer = R.dockTime[0] + random() * (R.dockTime[1] - R.dockTime[0]);
           continue;
         }
-        const cmd = traderThink(npc, s, dt, events);
+        const cmd = merchant.think(npc, s, dt, events);
         if (cmd) commands[s.id] = cmd;
       } else {
         commands[s.id] = pirateThink(npc, s, dt);

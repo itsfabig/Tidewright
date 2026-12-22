@@ -7,10 +7,10 @@
 // =====================================================================
 
 const W = 640, H = 220;
-const times = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join('');
+export const times = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join('');
 
 /** Raum: Bretterwand, Balken, Fenster mit Meer, Dielenboden */
-function room({ wall, wall2, floor, light, windowX = 64 }) {
+export function room({ wall, wall2, floor, light, windowX = 64 }) {
   return `
   <rect width="${W}" height="${H}" fill="${wall}"/>
   ${times(16, i => `<rect x="${i * 40}" width="40" height="160" fill="${i % 3 ? wall : wall2}"/><path d="M${i * 40} 0V160" stroke="#000" stroke-opacity=".35"/>`)}
@@ -27,7 +27,7 @@ function room({ wall, wall2, floor, light, windowX = 64 }) {
   <ellipse cx="350" cy="110" rx="300" ry="120" fill="url(#glow)" opacity="${light}"/>`;
 }
 
-const barrel = (x, y, s = 1, body = '#8a5a2e') => `<g transform="translate(${x} ${y}) scale(${s})">
+export const barrel = (x, y, s = 1, body = '#8a5a2e') => `<g transform="translate(${x} ${y}) scale(${s})">
   <path d="M-17-44Q-24-22-17 0H17Q24-22 17-44Z" fill="${body}" stroke="#2c1707" stroke-width="2"/>
   <path d="M-8-44Q-12-22-8 0M8-44Q12-22 8 0" stroke="#2c1707" stroke-opacity=".5" fill="none"/>
   <path d="M-20-33H20M-20-11H20" stroke="#4b4a48" stroke-width="4"/><ellipse cy="-44" rx="17" ry="4" fill="#b07c45" stroke="#2c1707" stroke-width="1.5"/></g>`;
@@ -121,10 +121,13 @@ const leer = `${room({ wall: '#7c5a38', wall2: '#70502f', floor: '#5c3d21', ligh
 const SCENES = { saegewerk, schmiede, weberei, brennerei, tabakstube };
 
 /** Szene als Element. type: Schlüssel aus WORKSHOP_TYPES oder null */
-export function sceneOf(type, running = false) {
+export const sceneOf = (type, running = false) => frameScene(SCENES[type] ?? leer, running);
+
+/** Gezeichnete Szene in den Rahmen setzen (auch für die Taverne) */
+export function frameScene(art, running = false) {
   const box = document.createElement('div');
   box.className = `ws-scene${running ? ' running' : ''}`;
   // Fester Text aus dieser Datei, keine Eingaben von Spielern
-  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><radialGradient id="glow"><stop stop-color="#ffd58a" stop-opacity=".55"/><stop offset="1" stop-color="#ffb347" stop-opacity="0"/></radialGradient></defs>${SCENES[type] ?? leer}</svg>`;
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><radialGradient id="glow"><stop stop-color="#ffd58a" stop-opacity=".55"/><stop offset="1" stop-color="#ffb347" stop-opacity="0"/></radialGradient></defs>${art}</svg>`;
   return box;
 }

@@ -19,6 +19,7 @@ import * as Sim from '../src/sim/index.js';
 import { MAP, DOCK_RADIUS, islandById, safeZoneAt } from '../src/world/map.js';
 import * as Eco from '../src/world/economy.js';
 import { createNpcs } from './npc.mjs';
+import { createCaptains } from './captains.mjs';
 
 /** Simulationsschritt in Sekunden (wie im Browser) */
 export const TICK = 1 / 60;
@@ -94,6 +95,7 @@ const emptyInput = () => ({ rudder: 0, aim: null, sailSet: null, fire: null, amm
  *   economy       gespeicherter Wirtschaftszustand oder null (frisch)
  *   economySpeed  Zeitraffer für die Wirtschaft (1 = Echtzeit)
  *   npcs          { traders, pirates } oder false (keine NPCs, für Tests)
+ *   captains      Freie Kapitäne: Optionen für createCaptains (captains.mjs) oder false (Standard)
  *   onVoyageEnd({ playerId, voyage, ship, port, outcome, cargo })
  *       Eine Fahrt ist vorbei: 'angelegt' (in einen Hafen gesegelt),
  *       'niederlage' (besiegt, das Schiff ist verloren) oder
@@ -102,7 +104,7 @@ const emptyInput = () => ({ rudder: 0, aim: null, sailSet: null, fire: null, amm
  *   onEvents(list) alle Ereignisse der Welt, etwa zehnmal pro Sekunde
  *       (für den Beobachter-Modus, server/observer.mjs)
  */
-export function createWorld({ random = Math.random, economy = null, economySpeed = 1, npcs = {}, onVoyageEnd = null, onEvents = null } = {}) {
+export function createWorld({ random = Math.random, economy = null, economySpeed = 1, npcs = {}, captains: freeCaptains = false, onVoyageEnd = null, onEvents = null } = {}) {
   const map = MAP;
   const state = Sim.createState((random() * 2 ** 31) | 0);
   Object.assign(state, { ships: [], map: map.id, openWorld: true, crates: [], nextCrateId: 1 });
@@ -139,10 +141,12 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     return c;
   }
 
-  const npcCtl = npcs === false ? null : createNpcs({
-    state, map, eco, random, spawnShip, removeShip, addCrate, dangerZones,
+  const npcCtx = {
+    state, map, eco, random, spawnShip, removeShip, addCrate, dangerZones, updateLoad,
     hold: id => holds.get(id),
-  }, npcs);
+  };
+  const npcCtl = npcs === false ? null : createNpcs(npcCtx, npcs);
+  const captainCtl = freeCaptains ? createCaptains(npcCtx, freeCaptains) : null;
 
   // ------------------------------------------------------------ Spieler
 
@@ -284,7 +288,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
           events.push({ type: 'victory', ship: c.shipId, x: s.x, y: s.y, victim: s.name, bounty });
         }
       }
-      if (s.kind === 'trader' || s.kind === 'pirate') npcCtl?.defeated(s.id);
+      if (s.kind === 'trader' || s.kind === 'pirate') { npcCtl?.defeated(s.id); captainCtl?.defeated(s.id); }
     }
   }
 
@@ -328,7 +332,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
   /** Ein Simulationstakt. Rückgabe: true, wenn ein Snapshot fällig ist */
   function tick() {
     const extra = [];
-    const commands = npcCtl ? npcCtl.think(TICK, extra) : {};
+    const commands = { ...npcCtl?.think(TICK, extra), ...captainCtl?.think(TICK, extra) };
     for (const [, c] of captains) {
       if (!c.shipId) continue;
       const inp = c.input;
@@ -379,7 +383,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
   const lightShip = s => ({
     id: s.id, team: s.team, kind: s.kind, name: s.name, x: Math.round(s.x), y: Math.round(s.y),
     heading: +s.heading.toFixed(3), speed: +s.speed.toFixed(2), sail: s.sail, alive: s.alive, struck: s.struck,
-    sinkT: s.sinkT, hull: s.hull, size: s.size, tier: s.tier, bounty: s.bounty, far: true,
+    sinkT: s.sinkT, hull: s.hull, size: s.size, tier: s.tier, bounty: s.bounty, captain: s.captain, far: true,
   });
 
   /** Braucht dieser Kapitän gerade den schnellen Takt (anderes Schiff in der Nähe)? */
@@ -463,6 +467,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
       if (c) { c.shipId = null; c.voyage = null; }
     },
     npcs: npcCtl,
+    captains: captainCtl,
     holds, dangerZones,
     get state() { return state; },
     get economy() { return eco; },

@@ -17,8 +17,13 @@ export function createMinimap(card, map) {
   legend.className = 'lbl';
   legend.innerHTML = '<span style="color:#f0c75e">●</span> Händler <span style="color:#ff5a4e">●</span> Piraten <span style="color:#ff9a8f">●</span> Spieler';
   card.append(legend);
+  const hiredLegend = document.createElement('div');
+  hiredLegend.className = 'lbl';
+  hiredLegend.innerHTML = '<span style="color:#7ce0a3">●</span> Deine Kapitäne';
+  hiredLegend.hidden = true;
+  card.append(hiredLegend);
   const ctx = canvas.getContext('2d');
-  let size = 0, k = 1, base = null, lastDraw = 0, target = null;
+  let size = 0, k = 1, base = null, lastDraw = 0, target = null, hired = new Set();
 
   /** Inseln einmal vorzeichnen, das ändert sich nie */
   function drawBase() {
@@ -65,8 +70,9 @@ export function createMinimap(card, map) {
     for (const s of state.ships) {
       if (s.ghost || (!s.alive && !s.struck)) continue;
       if (s.id === 'player') continue;
-      ctx.fillStyle = s.struck ? '#ddd' : COLORS[s.team] ?? '#fff';
-      ctx.beginPath(); ctx.arc(s.x * k, s.y * k, s.tier ? 1.5 + s.tier * 0.6 : 2.2, 0, Math.PI * 2); ctx.fill();
+      const mine = s.captain && hired.has(s.captain);
+      ctx.fillStyle = s.struck ? '#ddd' : mine ? '#7ce0a3' : COLORS[s.team] ?? '#fff';
+      ctx.beginPath(); ctx.arc(s.x * k, s.y * k, mine ? 3.2 : s.tier ? 1.5 + s.tier * 0.6 : 2.2, 0, Math.PI * 2); ctx.fill();
     }
     const me = state.ships.find(s => s.id === 'player');
     if (me && !me.ghost) {
@@ -79,6 +85,8 @@ export function createMinimap(card, map) {
 
   return {
     update,
+    /** Angeheuerte Kapitäne (IDs) hervorheben */
+    setHired(ids) { hired = new Set(ids); hiredLegend.hidden = !hired.size; },
     /** Hafen markieren (Insel-ID) oder null */
     setTarget(id) { target = map.islands.find(i => i.id === id)?.port ?? null; },
   };
