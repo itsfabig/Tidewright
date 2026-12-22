@@ -57,6 +57,9 @@
 //        Auftrag an einen freien Kapitän: Gold und Ware (take wie oben) abbuchen und den Auftrag anlegen
 //   charterFinish(id, { id, port, gold, goods, details }) -> Profil oder null (schon gebucht)
 //        Auftrag vorbei: Gold gutschreiben, Ware ins Hafenlager in `port` legen, Auftrag löschen
+//   charterLeg(id, { id, port, gold, goods, take, data }) -> { profile, cargo } oder null
+//        Ende der Hinfahrt: bucht das Ergebnis, nimmt Ware für die Rückfahrt aus dem Lager in
+//        port (höchstens, was da ist) und speichert data als Rückfahrt (Migration 10)
 //   chartersAll()                         -> [{ id, owner, name, data }] (offene Aufträge, beim Serverstart)
 //
 // Fehler, die der Spieler sehen soll (zu wenig Gold, Schiff auf See, ...),
@@ -201,6 +204,8 @@ export async function createAccounts({ url, secret }) {
       rpc('charter_start', { p_id: id, p_charter: charter, p_port: port, p_gold: gold, p_take: take, p_data: data, p_message: message }),
     charterFinish: (id, { id: charter, port, gold = 0, goods = {}, details = {} }) =>
       rpc('charter_finish', { p_id: id, p_charter: charter, p_port: port, p_gold: gold, p_goods: goods, p_details: details }),
+    charterLeg: (id, { id: charter, port, gold = 0, goods = {}, take = {}, data }) =>
+      rpc('charter_leg', { p_id: id, p_charter: charter, p_port: port, p_gold: gold, p_goods: goods, p_take: take, p_data: data }),
     chartersAll: async () => (await rpc('charters_all', {})) ?? [],
     async loadWorld() {
       const { data, error } = await db.from('world_state').select('data').eq('id', 'karibik').maybeSingle();
@@ -655,6 +660,21 @@ export function createMemoryAccounts(tokens = {}) {
       p.gold += gold;
       for (const [item, n] of Object.entries(goods)) add(p, item, n, port, null);
       return profile(p);
+    },
+    async charterLeg(id, { id: charter, port, gold = 0, goods = {}, take: want = {}, data }) {
+      const p = players.get(id), old = p?.charters?.[charter];
+      if (!old) return null;
+      if (old.leg !== 'zurueck') {
+        p.gold += gold;
+        for (const [item, n] of Object.entries(goods)) add(p, item, n, port, null);
+        const cargo = { ...data.cargo };
+        for (const [item, n] of Object.entries(want)) {
+          const have = p.items.filter(i => i.type === item && i.port === port && !i.ship).reduce((a, i) => a + i.quantity, 0), k = Math.min(n, have);
+          if (k > 0) { take(p, item, k, port, null); cargo[item] = (cargo[item] ?? 0) + k; }
+        }
+        p.charters[charter] = clone({ ...data, cargo });
+      }
+      return { profile: profile(p), cargo: clone(p.charters[charter].cargo) };
     },
     async chartersAll() {
       return [...players.values()].flatMap(p => Object.entries(p.charters ?? {}).map(([id, data]) => ({ id, owner: p.id, name: p.name, data: clone(data) })));

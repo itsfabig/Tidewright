@@ -28,6 +28,8 @@
 .ws-paper h4{margin:12px 0 4px;font:700 14px Barlow,sans-serif;color:var(--muted)}
 .ws-row.tv-picked{background:rgba(201,138,46,.16);box-shadow:inset 4px 0 0 var(--trade);padding-left:10px}
 .tv-choice{margin-bottom:6px}
+.ws-cols>div{min-width:0}
+.tv-leg+.tv-leg{margin-top:22px;padding-top:14px;border-top:2px solid var(--trade)}
 .tv-line{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-top:1px solid var(--line);font-size:14.5px}
 .tv-line b{white-space:nowrap}
 .tv-line.sum{border-top:2px solid var(--trade);font-size:16px}

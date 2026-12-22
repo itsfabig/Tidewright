@@ -164,6 +164,124 @@ test('Anheuern scheitert ohne Folgen: Proviant fehlt, zu teuer, zu viel, Datenba
   assert.ok(stock.fisch < 100);
 });
 
+/** Auftrag hin und zurück: 60 Rum nach Eisenfels verkaufen, 30 Eisenerz aus dem Lager dort und 20 Eisen vom Markt zurück */
+const roundTrip = { sell: true, back: { cargo: { store: { eisenerz: 30 }, market: { eisen: 20 } }, sell: false } };
+const withOre = async (n = 30, opts) => {
+  const t = await tavern(opts);
+  t.store.players.get('a').items.push({ type: 'eisenerz', name: 'Eisenerz', category: 'rohstoff', quantity: n, port: 'eisenfels', ship: null });
+  return t;
+};
+
+test('Hin und zurück: Ware am Ziel verkaufen, aus dem Lager und vom Markt laden und heimbringen', async () => {
+  const t = await withOre(), eco = t.world.economy;
+  const q = t.world.captains.quote(t.captain, 'eisenfels', true), one = t.world.captains.quote(t.captain, 'eisenfels');
+  assert.ok(q.wage > one.wage && q.wage < 2 * one.wage, 'günstiger als zwei einzelne Fahrten');
+  assert.ok(q.kit.items.proviant > one.kit.items.proviant, 'Proviant für beide Strecken');
+  const res = await t.hire(roundTrip);
+  assert.match(res.message, /kommt mit 30 Eisenerz, 20 Eisen zurück/);
+  const [ch] = t.charters.list.values(), paid = goldOf(t.store);
+  assert.ok(ch.purse > Eco.quoteBuy(eco, 'eisenfels', 'eisen', 20));
+  assert.equal(paid, 5000 - q.price - ch.purse);
+  assert.deepEqual(t.charters.running('a')[0].back, { cargo: { eisenerz: 30, eisen: 20 }, sell: false });
+
+  await t.teleport(islandById('eisenfels').port);
+  assert.ok(goldOf(t.store) > paid + 60, 'Erlös und übriges Einkaufsgeld sind da');
+  assert.equal(stored(t.store, 'eisenfels', 'eisenerz'), 0);
+  assert.match(t.news.at(-1).text, /60 Rum für \d+ Gold verkauft.*Zurück nach Port Royal geht es mit 20 Eisen, 30 Eisenerz\. \d+ Gold Einkaufsgeld/);
+  assert.equal(t.news.at(-1).bad, false);
+  const [v] = t.charters.running('a');
+  assert.deepEqual([v.leg, v.from, v.to, v.state, v.back, v.purse], ['zurueck', 'eisenfels', 'port_royal', 'shelter', null, 0]);
+  assert.equal(t.world.captains.hireable(t.captain), false);
+
+  ticks(t.world, 60 * (R.turnaround + 1));
+  assert.deepEqual(t.world.holds.get(t.captain.shipId).items, { eisen: 20, eisenerz: 30 });
+  const gold = goldOf(t.store);
+  await t.teleport(islandById('port_royal').port);
+  assert.deepEqual([stored(t.store, 'port_royal', 'eisenerz'), stored(t.store, 'port_royal', 'eisen'), goldOf(t.store)], [30, 20, gold]);
+  assert.equal(t.charters.list.size, 0);
+  assert.equal(t.captain.port, 'port_royal');
+  assert.equal(t.captain.trips, 1, 'hin und zurück zählt als ein Auftrag');
+  assert.ok(t.world.captains.hireable(t.captain));
+});
+
+test('Rückfahrt: Leer hin geht, und was am Ziel fehlt oder zu teuer ist, bleibt da', async () => {
+  const t = await withOre(12);
+  await t.hire({ ...roundTrip, cargo: { hold: {}, store: {}, market: {} } });
+  t.world.economy.ports.eisenfels.stock.eisen = 5;          // inzwischen fast ausverkauft, also teuer
+  const [{ purse }] = t.charters.list.values(), gold = goldOf(t.store);
+  await t.teleport(islandById('eisenfels').port);
+  const [v] = t.charters.running('a');
+  assert.equal(v.cargo.eisenerz, 12);
+  assert.ok((v.cargo.eisen ?? 0) <= 5);
+  assert.ok(goldOf(t.store) >= gold && goldOf(t.store) <= gold + purse);
+  assert.match(t.news.at(-1).text, /Nicht zu bekommen: 18 Eisenerz, \d+ Eisen/);
+
+  const none = await withOre(1);
+  await assert.rejects(none.hire({ back: { cargo: { store: {}, market: {} }, sell: false } }), /Ware für die Rückfahrt/);
+  await assert.rejects(none.hire({ back: { cargo: { store: { eisenerz: 161 }, market: {} }, sell: false } }), /nur 160/);
+  await assert.rejects(none.hire({ back: { cargo: { store: {}, market: { rum: 150 } }, sell: false } }), /In Eisenfels gibt es gerade nur/);
+  assert.equal(goldOf(none.store), 5000);
+});
+
+test('Verlust hin: Rest und Einkaufsgeld zurück. Verlust auf der Rückfahrt: nur der Rest', async () => {
+  const sink = async t => { Sim.getShip(t.world.state, t.captain.shipId).crew = 0; ticks(t.world, 12); await settled(); };
+  const a = await withOre();
+  await a.hire(roundTrip);
+  const [ch] = a.charters.list.values(), gold = goldOf(a.store);
+  await sink(a);
+  assert.equal(goldOf(a.store), gold + ch.rest + ch.purse);
+  assert.equal(stored(a.store, 'eisenfels', 'eisenerz'), 30, 'das Lager am Ziel ist unberührt');
+
+  const b = await withOre();
+  await b.hire(roundTrip);
+  await b.teleport(islandById('eisenfels').port);
+  ticks(b.world, 60 * (R.turnaround + 1));
+  const later = goldOf(b.store), [{ rest }] = b.charters.list.values();
+  await sink(b);
+  assert.equal(goldOf(b.store), later + rest);
+  assert.equal(b.charters.list.size, 0);
+});
+
+test('Rückfahrt: Buchung am Ziel klappt erst beim zweiten Mal, auch wenn nur die Antwort verloren ging', async () => {
+  const t = await withOre();
+  await t.hire(roundTrip);
+  const leg = t.store.charterLeg;
+  t.store.charterLeg = async (...args) => { await leg(...args); throw new Error('Antwort verloren'); };
+  await t.teleport(islandById('eisenfels').port);
+  const gold = goldOf(t.store);
+  assert.equal(t.charters.running('a')[0].state, 'booking');
+  t.store.charterLeg = leg;
+  ticks(t.world, 60 * 31);
+  assert.equal(t.captain.port, 'eisenfels', 'wartet auf die Buchung');
+  t.charters.tick(); await settled();
+  assert.equal(goldOf(t.store), gold);
+  assert.deepEqual(t.charters.running('a')[0].cargo, { eisen: 20, eisenerz: 30 });
+});
+
+test('Neustart auf der Rückfahrt: Der Kapitän läuft noch einmal vom Ziel der Hinfahrt aus', async () => {
+  const a = await withOre();
+  await a.hire(roundTrip);
+  await a.teleport(islandById('eisenfels').port);
+  const gold = goldOf(a.store), b = await tavern({ store: a.store });
+  await b.charters.loadAll(a.store);
+  const c = b.world.captains.get(b.charters.running('a')[0].captainId);
+  assert.equal(c.port, 'eisenfels');
+  ticks(b.world, 60 * (R.restart + 1));
+  assert.deepEqual(b.world.holds.get(c.shipId).items, { eisen: 20, eisenerz: 30 });
+  await b.teleport(islandById('port_royal').port);
+  assert.equal(stored(a.store, 'port_royal', 'eisenerz'), 30);
+  assert.equal(goldOf(a.store), gold);
+});
+
+test('Ohne Migration 10 gibt es nur einfache Fahrten', async () => {
+  const t = await withOre();
+  t.store.charterLeg = async () => { throw Object.assign(playerError('fehlt'), { missing: true }); };
+  await t.charters.loadAll(t.store);
+  assert.equal(t.charters.view(t.store, 'a', 'port_royal').oneWay, true);
+  await assert.rejects(t.hire(roundTrip), /Migration 10/);
+  await t.hire();
+});
+
 test('Höchstens zwei Fahrten gleichzeitig', async () => {
   const t = await tavern({ pool: Array(3).fill({ hull: 'schaluppe', sail: 1, fight: 1 }) });
   const cargo = { hold: {}, store: { rum: 5 }, market: {} };
@@ -226,8 +344,9 @@ test('Ohne Auftrag ziehen Kapitäne weiter und flicken ihr Schiff mit Material v
 
 test('Anfragen an die Taverne werden streng geprüft', () => {
   const ok = { action: 'cap_hire', captain: 'f1', to: 'eisenfels', cargo: { store: { rum: 5 } }, sell: true, max: 100 };
-  assert.deepEqual(sanitizePortRequest(ok).args, { captain: 'f1', to: 'eisenfels', cargo: { hold: {}, store: { rum: 5 }, market: {} }, sell: true, max: 100 });
-  for (const bad of [{ to: 'x' }, { captain: 5 }, { max: 1.5 }, { cargo: null }, { cargo: { store: { rum: -5 } } }, { cargo: { store: { rum: 0.5 } } }, { cargo: { hold: { rundkugel: 5 } } }, { cargo: { market: { __proto__x: 5 } } }]) {
+  assert.deepEqual(sanitizePortRequest(ok).args, { captain: 'f1', to: 'eisenfels', cargo: { hold: {}, store: { rum: 5 }, market: {} }, sell: true, back: null, max: 100 });
+  assert.deepEqual(sanitizePortRequest({ ...ok, back: { cargo: { market: { eisenerz: 5 } } } }).args.back, { cargo: { store: {}, market: { eisenerz: 5 } }, sell: false });
+  for (const bad of [{ to: 'x' }, { captain: 5 }, { max: 1.5 }, { cargo: null }, { cargo: { store: { rum: -5 } } }, { cargo: { store: { rum: 0.5 } } }, { cargo: { hold: { rundkugel: 5 } } }, { cargo: { market: { __proto__x: 5 } } }, { back: 5 }, { back: {} }, { back: { cargo: { market: { eisenerz: 0 } } } }]) {
     assert.equal(sanitizePortRequest({ ...ok, ...bad }), null, JSON.stringify(bad));
   }
   assert.equal(sanitizePortRequest({ action: 'cap_steal' }), null);
