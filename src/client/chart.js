@@ -11,11 +11,11 @@
 import { islandById } from '../world/map.js';
 import { COURSE_RULES, checkCourse, planRoute, courseSeconds } from '../world/course.js';
 import { sailTrim } from '../world/nav.js';
-import { drawSea, drawWeather, drawShips, drawRoute, drawTarget } from './minimap.js';
+import { drawSea, drawWeather, drawSites, drawShips, drawRoute, drawTarget } from './minimap.js';
 
 const PICK = 24;                        // so nah (in Pixeln) muss man einen Hafen oder Punkt treffen
 const DIRS = ['Norden', 'Nordosten', 'Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten'];
-const direction = (from, to) => DIRS[Math.round(((Math.atan2(to.x - from.x, from.y - to.y) * 180 / Math.PI + 360) % 360) / 45) % 8];
+export const direction = (from, to) => DIRS[Math.round(((Math.atan2(to.x - from.x, from.y - to.y) * 180 / Math.PI + 360) % 360) / 45) % 8];
 const duration = s => (s < 50 ? 'unter 1 Minute' : s < 90 ? 'etwa 1 Minute' : `etwa ${Math.round(s / 60)} Minuten`);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
 const button = (text, cls, onclick) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = onclick; return b; };
@@ -84,6 +84,9 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
     if (hit >= 0) return change(draft.filter((_, i) => i !== hit));
     const isl = map.islands.find(i => near(i.port));
     if (isl) return pickPort(isl.id);
+    // Wrack oder Schatz angetippt: genau dorthin
+    const site = (state?.sites ?? []).find(near);
+    if (site) { p.x = site.x; p.y = site.y; }
     // Punkte unterwegs kommen vor den Zielhafen
     const port = lastPort();
     change([...draft.filter(d => !d.port), p, ...(port ? [{ port }] : [])]);
@@ -136,6 +139,7 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
     }
     if (mail) drawTarget(ctx, k, islandById(mail).port, 12);
     if (me && draft.length) drawRoute(ctx, k, me, planRoute(map, me, draft.map(place)), { dots: 5 });
+    if (state) drawSites(ctx, k, state, 1.6);
     drawShips(ctx, k, state, 1.5);
   }
 

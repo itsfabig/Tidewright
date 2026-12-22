@@ -85,6 +85,12 @@ So spielt es sich:
   - **Verlust:** Sinkt das Schiff eines Kapitäns, ist es weg (die Versicherung zahlt). Er selbst überlebt und fällt acht Stunden aus.
   - **Umstieg:** Wer schon Werkstätten hatte, bekommt für die zwei am weitesten ausgebauten je einen Verwalter geschenkt.
   - Freie Kapitäne aus der Taverne zählen nicht mit. Alle Zahlen stehen in `src/config/mannschaft.js`.
+- **Kleine Inseln und Riffe:** Zwischen den fünf großen Inseln liegen sechs kleine ohne Hafen und vier Riffe. Die Seekarte zeigt sie mit Namen.
+  - **Riffe:** Schaluppen gleiten einfach darüber, das ist eine Abkürzung und ein guter Fluchtweg. Größere Schiffe laufen auf Grund, werden etwa halb so schnell und verlieren Rumpf, höchstens bis zur Hälfte. Vorher läutet die Glocke.
+  - Autopilot, Händler, Piraten und Kapitäne fahren um Inseln und Riffe herum, auch mit einer Schaluppe.
+- **Wracks bergen:** Auf See liegen bis zu drei Wracks, gern an Riffen und kleinen Inseln. Der Ausguck meldet sie ab 2.200 m, dann stehen sie auf der Seekarte. Segle in den gelben Ring und streich die Segel, nach 20 Sekunden ist die Ladung geborgen. Unter Beschuss ruht die Arbeit. Wracks am Kartenrand bringen doppelt so viel, dort kreuzen aber die starken Piraten.
+- **Schatzkarten:** In etwa jedem fünften Wrack liegt eine Karte. Das rote Kreuz auf der Seekarte siehst nur du. Lege vor dem Strand an (Segel streichen, 25 Sekunden graben) und nimm wertvolle Ware mit. Sinkt dein Schiff, ist auch die Karte weg. Sie liegt im Speicher des Servers und ist nach einem Neustart weg.
+  - Wracks und Schätze bringen nur Ware, kein Gold. Als Umweg auf einer Handelsfahrt lohnt sich das, wer nur Wracks sucht, verdient weniger als ein Händler. Zahlen stehen in `src/config/entdeckungen.js`, Inseln und Riffe in `src/world/map.js`.
 - **Autopilot:** Auf See öffnet `N` (oder ein Tipp auf die Minikarte) die große Seekarte. Tippe auf einen Hafen oder auf Punkte im Meer und drück *Kurs setzen*, dann segelt dein Steuermann dorthin und umfährt Inseln.
   - Er braucht etwa 15 bis 20 % länger als ein guter Spieler. Selbst segeln lohnt sich also weiter.
   - Er weicht Feinden nicht aus (das kann nur ein angestellter Steuermann mit dem Perk *Ausweicher*) und schießt nicht. Kommt ein Pirat oder ein fremder Spieler in Sicht, läutet die Glocke. Lenken, Segel setzen oder Feuern übernimmt sofort.

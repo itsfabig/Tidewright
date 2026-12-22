@@ -231,6 +231,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       orders.dropMail(`gast-${id}`);
       workshops.remove(`gast-${id}`);
       charters.remove(`gast-${id}`);
+      world.discoveries.forget(`gast-${id}`);
       log(`Spieler ${id} getrennt, online: ${conns.size}`);
     });
     ws.on('error', () => {});

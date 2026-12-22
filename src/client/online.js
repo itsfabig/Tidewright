@@ -31,6 +31,7 @@ import { createPort } from './port.js';
 import { createMinimap } from './minimap.js';
 import { createChart } from './chart.js';
 import { createGuide } from './guide.js';
+import { createDiscovery } from './discovery.js';
 import { createOptions } from './options.js';
 import { createReconnect, reconnectText } from './reconnect.js';
 
@@ -86,6 +87,7 @@ const banner = (text, sub, bad = false) => {
   if (sub) { const sm = document.createElement('small'); sm.textContent = sub; b.append(sm); }
   b.className = ''; void b.offsetWidth; b.className = 'show' + (bad ? ' bad' : '');
 };
+const Discovery = createDiscovery(stage, MAP, { banner: (...a) => banner(...a), cue: name => Sound.cue(name) });
 const goodsText = items => Object.entries(items ?? {}).filter(([, n]) => n > 0)
   .map(([k, n]) => `${n} ${GOODS[k]?.name ?? k}`).join(', ');
 
@@ -214,6 +216,7 @@ function applySnapshot(msg) {
   Sound.play(events, state);
   Feedback.onEvents(events, state);
   Guide.onEvents(events);
+  Discovery.onEvents(events);
 }
 
 /** Ereignisse der offenen Welt, die nur der Browser ankündigt */
@@ -428,6 +431,7 @@ function frame(now) {
     watchWeather(player);
     Chart.update(state, me ? auto : null);
     Guide.update(state, !!me && !auto && ov.box.hidden);
+    Discovery.update(state, me ? player : null, !!auto);
     updateSea(player);
   }
   updateStatus();

@@ -27,7 +27,7 @@
 // =====================================================================
 
 import * as Sim from '../src/sim/index.js';
-import { islandById, isLand, safeZoneAt, nearestPort, DOCK_RADIUS, SAFE_RADIUS } from '../src/world/map.js';
+import { islandById, isBlocked, safeZoneAt, nearestPort, DOCK_RADIUS, SAFE_RADIUS } from '../src/world/map.js';
 import * as Eco from '../src/world/economy.js';
 import { sellTotal } from '../src/port/rules.js';
 import { sailTo, courseTo, helm, fleeCourse, rayClear, bearingTo } from '../src/world/nav.js';
@@ -222,7 +222,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
     for (let i = 0; i < 40; i++) {
       ({ x, y } = roamPoint(t));
       const nearPlayer = ctx.state.ships.some(o => o.kind === 'player' && Math.hypot(o.x - x, o.y - y) < 900);
-      if (!isLand(map, x, y, 200) && !nearPlayer && inTerritory(t, { x, y })) break;
+      if (!isBlocked(map, x, y, 200) && !nearPlayer && inTerritory(t, { x, y })) break;
     }
     const s = ctx.spawnShip({ id: `k${++serial}`, team: 'piraten', kind: 'pirate', name: npc.name,
       x, y, heading: random() * Math.PI * 2, hull: t.hull, cap: t.cap, speedMul: t.speed });
@@ -321,7 +321,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
     if (!npc.wp || dist(npc.wp, s) < 220) {
       for (let i = 0; i < 20; i++) {
         npc.wp = roamPoint(type, s);
-        if (!isLand(map, npc.wp.x, npc.wp.y, 250) && inTerritory(type, npc.wp)) break;
+        if (!isBlocked(map, npc.wp.x, npc.wp.y, 250) && inTerritory(type, npc.wp)) break;
       }
     }
     const cmd = sailTo(map, s, npc.wp, ctx.state.wind, npc.mem);
