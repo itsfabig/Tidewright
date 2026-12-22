@@ -278,6 +278,7 @@ src/
       ship3d.js         Schiffsmodell nach Maßen, Segel im Shader
       effects.js        Rauch, Feuer, Splitter, Fontänen, Kielwasser
     net.js              WebSocket-Verbindung und Umrechnung in die eigene Sicht
+    reconnect.js        Nach einem Verbindungsabbruch zurück ins Hafenfenster
     input.js            Tastatur und Maus -> Kommandos
     touch.js            Touch-Bedienelemente und Gesten (nur auf Touch-Geräten)
     renderer.js         Wählt 3D oder 2D (?2d, Rückfall ohne WebGL 2)
