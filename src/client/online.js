@@ -32,7 +32,7 @@ import { createMinimap } from './minimap.js';
 import { createChart } from './chart.js';
 import { createGuide } from './guide.js';
 import { createOptions } from './options.js';
-import { createReconnect, reconnectText } from './reconnect.js';
+import { createReconnect, reconnectText, createTicket } from './reconnect.js';
 
 const SEND_INTERVAL = 0.05;          // Ruder und Visier höchstens 20-mal pro Sekunde senden
 const $ = id => document.getElementById(id);
@@ -63,6 +63,8 @@ let state = null, me = null, hold = null, auto = null, netStatus = 'connecting';
 const clock = createClock();
 let last = performance.now(), sinceSend = 0, lastRudder = 0;
 let net = null, account = null, kickedReason = '';
+const ticket = createTicket();       // Kennwort, um nach Abbruch oder Neuladen dieselbe Fahrt fortzusetzen
+let fresh = null;                    // welcome einer neuen Verbindung, solange der Server die alte Fahrt noch sucht
 let dockedAt = 'port_royal';        // Hafen, in dem wir liegen (null = auf See)
 let lastPort = null;                // Hafen, aus dem wir ausgelaufen sind
 let mail = null;                    // angenommene Postfahrt { from, to, reward }
@@ -111,9 +113,8 @@ account = await createAccount($('account'), {
 net = connect(new URLSearchParams(location.search).get('server') || defaultUrl(), {
   onStatus: s => {
     netStatus = s;
-    // Nach jedem (Neu-)Verbinden wieder anmelden: der Server kennt uns dann nicht mehr
-    if (s === 'open' && account.token) net.send({ type: 'auth', token: account.token });
     if (s === 'closed') {
+      fresh = null;
       back.lost({ sea: !!me, portOpen: port.isOpen, port: dockedAt, account: !!account.token });
       port.offline();
     }
@@ -124,8 +125,16 @@ net = connect(new URLSearchParams(location.search).get('server') || defaultUrl()
     updateStatus();
   },
   onMessage: msg => {
-    if (msg.type === 'snapshot') applySnapshot(msg);
-    else if (msg.type === 'welcome') { seenCells = new Set(); dockedAt = msg.port; me = null; gold = null; setMail(null); setHired([]); back.welcome(!!account.token); updateStatus(); }
+    if (msg.type === 'snapshot') { if (!fresh) applySnapshot(msg); }
+    else if (msg.type === 'welcome') {
+      if (ticket.get()) { fresh = msg; net.send({ type: 'resume', token: ticket.get() }); }
+      else begin(msg);
+    } else if (msg.type === 'resumed') {
+      const hello = fresh;
+      fresh = null;
+      if (msg.ok) resumed(msg);
+      else if (hello) begin(hello);
+    }
     else if (msg.type === 'profile') {
       account.setProfile(msg.profile, msg.error);
       if (msg.port) dockedAt = msg.port;
@@ -151,6 +160,38 @@ net = connect(new URLSearchParams(location.search).get('server') || defaultUrl()
     else if (msg.type === 'kicked') kickedReason = msg.reason;
   },
 });
+
+/** Der Server kennt uns nicht (mehr): als Gast anfangen und, falls möglich, anmelden */
+function begin(msg) {
+  ticket.set(msg.resume);
+  seenCells = new Set(); dockedAt = msg.port; me = null; gold = null;
+  setMail(null); setHired([]);
+  if (account.token) net.send({ type: 'auth', token: account.token });
+  back.welcome(!!account.token);
+  updateStatus();
+}
+
+/** Der Server hat auf uns gewartet: Schiff, Ladung und Gold sind noch da */
+function resumed(msg) {
+  const before = back.resumed();
+  if (msg.profile && msg.account === !!account.token) setCaptain(msg.profile);
+  else if (msg.profile) gold = msg.profile.gold;
+  setMail(msg.mail); setHired(msg.charters); daily = msg.daily ?? null;
+  Chart.setMate(msg.mate);
+  $('account').hidden = msg.sea;
+  if (msg.sea) {
+    lastPort = msg.origin; dockedAt = null;
+    port.close(true); ov.box.hidden = true; Input.flush();
+    banner('Wieder an Bord', 'Die Verbindung war weg, deine Fahrt geht weiter');
+  } else {
+    me = null; dockedAt = msg.port;
+    if (before?.sea || before?.portOpen) { ov.box.hidden = true; Chart.close(); port.open('Die Verbindung war kurz weg, jetzt ist alles wieder da.'); }
+    else showDock();
+  }
+  // Nur auf einer Seite angemeldet: den Server auf den Stand des Browsers bringen
+  if (msg.account !== !!account.token) net.send(account.token ? { type: 'auth', token: account.token } : { type: 'logout' });
+  updateStatus();
+}
 
 /** Neues Profil vom Server: Gold merken, beim Konto auch im Anmeldefeld zeigen (Gäste haben keins) */
 function setCaptain(profile) {
@@ -291,6 +332,14 @@ function ammoWarning(e) {
   banner(e.next ? `Keine ${name}n mehr` : 'Keine Kugeln mehr', e.next ? `Lade ${Sim.CONFIG.ammo[e.next].label} nach` : 'Im Hafen neue Munition kaufen', true);
 }
 
+/** Feuern in der Schutzzone: Der Server lässt es nicht zu, also sagen warum */
+let lastZoneHint = -1e9;
+function safeZoneHint() {
+  if (performance.now() - lastZoneHint < 6000) return;
+  lastZoneHint = performance.now();
+  banner('Schutzzone', 'Hier schweigen die Kanonen. Schießen geht erst außerhalb des weißen Kreises.');
+}
+
 function showOverlay(title, text, btn) {
   ov.title.textContent = title; ov.text.textContent = text;
   ov.btn.hidden = !btn; if (btn) ov.btn.textContent = btn;
@@ -414,6 +463,7 @@ function frame(now) {
     const player = Sim.getShip(state, 'player');
     if (me && player && ov.box.hidden && !port.isOpen) {
       const cmd = Input.command(player, renderer.screenToWorld);
+      if (cmd.fire && player.protected) safeZoneHint();
       sendInput(cmd, dt);
       if (!auto || cmd.rudder) player.rudderInput = cmd.rudder;       // sonst lenkt der Autopilot
       if (cmd.sailSet != null) player.sailTarget = cmd.sailSet;
