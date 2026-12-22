@@ -58,7 +58,7 @@ export function forecastText(f, name) {
 export function createPort(root, { send, onSail, onClose, tip = () => null }) {
   let data = null;               // { profile, port, market }
   let tab = 'market', qty = 10, busy = false, message = '', bad = false, sailing = false;
-  let clockOffset = 0, refreshAsked = false, place = null, silent = false, queued = null, lastTouch = 0;
+  let clockOffset = 0, refreshAsked = false, place = null, silent = false, queued = null, lastTouch = 0, note = '';
 
   root.id = 'port';
   root.hidden = true;
@@ -137,7 +137,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       el('p', { className: 'port-hint port-intro' },
         `${p.character ?? ''}. ${fmt(p.pop ?? 0)} Einwohner, Nahrung ${p.food ?? 100} %, Luxus ${p.luxury ?? 100} %. `,
         'Jede Ware liegt hier wirklich im Lager. Wenig Bestand heißt hoher Preis, und Nachschub kommt nur per Schiff.'),
-      el('p', { className: 'port-hint' }, `Laderaum: ${cargoAboard()} von ${cargoCap()} belegt. Volle Laderäume machen das Schiff etwas langsamer.`),
+      el('p', { className: 'port-hint port-load' }, `Laderaum: ${cargoAboard()} von ${cargoCap()} belegt. Volle Laderäume machen das Schiff etwas langsamer.`),
       qtyPick, rows,
     ];
   }
@@ -392,7 +392,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       if (root.firstChild !== screen || root.childNodes.length > 1) root.replaceChildren(screen);
       return;
     }
-    const keep = root.querySelector('.port-body')?.scrollTop ?? 0;
+    const keep = root.querySelector('.port-body')?.scrollTop ?? 0, keepBox = root.querySelector('.port-box')?.scrollTop ?? 0;
     root.replaceChildren();
     if (!data) {
       root.append(el('div', { className: 'port-box' }, el('p', { className: 'port-hint' }, message || 'Hafen wird geladen …'),
@@ -441,10 +441,12 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
         btn(sailing ? 'Lege ab …' : 'Auslaufen', () => { sailing = true; message = ''; render(); onSail(); },
           { disabled: why.length > 0 || sailing, cls: 'port-sail' }))));
     body.scrollTop = keep;
+    root.firstChild.scrollTop = keepBox;                 // Handy quer mit vielen Nachrichten: der ganze Kasten scrollt
   }
 
-  function open() {
-    root.hidden = false; sailing = false; message = ''; bad = false; place = null; silent = false; queued = null;
+  /** Hafenfenster öffnen und neu laden. text: Meldung, die auch nach dem Laden stehen bleibt */
+  function open(text = '') {
+    root.hidden = false; sailing = false; message = note = text; bad = false; place = null; silent = false; queued = null;
     render();
     busy = false;
     send({ type: 'port', action: 'view' });
@@ -478,7 +480,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
         data = { profile: msg.profile, port: msg.port, market: msg.market, board: msg.board, workshop: msg.workshop, crew: msg.workshop?.crew ?? null, tavern: msg.tavern, orders: msg.orders ?? [], forecast: msg.forecast ?? [], mail: msg.mail ?? null };
         if (msg.workshop?.now) clockOffset = msg.workshop.now - Date.now();
         refreshAsked = false;
-        message = msg.message || ''; if (!quiet) bad = false;
+        message = msg.message || note; note = ''; if (!quiet) bad = false;
       }
       render();
     },
@@ -488,6 +490,12 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       if (busy || silent) { setTimeout(this.refresh.bind(this), 500); return; }     // erst die laufende Anfrage abwarten
       silent = true;
       send({ type: 'port', action: 'view' });
+    },
+    /** Verbindung weg: Knöpfe sperren, nach dem Wiederverbinden öffnet open() neu */
+    offline() {
+      if (root.hidden) return;
+      busy = true; bad = true; message = 'Verbindung verloren, verbinde neu …';
+      render();
     },
     /** Auslaufen abgelehnt (z. B. Platz besetzt) */
     sailFailed(text) { sailing = false; message = text; bad = true; render(); },

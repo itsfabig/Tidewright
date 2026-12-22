@@ -194,7 +194,7 @@ export function createTavernScreen(ui) {
 /** Nachrichten der angeheuerten Kapitäne, im Hafenfenster und in der Taverne */
 export function tavernNews({ el, btn, act }, news) {
   if (!news?.length) return null;
-  return el('div', { className: 'ws-news' },
+  return el('div', { className: 'ws-news tv-news' },
     el('h3', {}, 'Nachrichten deiner Kapitäne'),
     news.map(n => el('p', { style: n.bad ? 'color:#ff9a80' : '' }, n.text)),
     btn('Verstanden', () => act({ action: 'cap_seen' })));

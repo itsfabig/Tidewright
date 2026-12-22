@@ -31,6 +31,7 @@ import { createMinimap } from './minimap.js';
 import { createChart } from './chart.js';
 import { createGuide } from './guide.js';
 import { createOptions } from './options.js';
+import { createReconnect, reconnectText } from './reconnect.js';
 
 const SEND_INTERVAL = 0.05;          // Ruder und Visier höchstens 20-mal pro Sekunde senden
 const $ = id => document.getElementById(id);
@@ -86,6 +87,16 @@ const banner = (text, sub, bad = false) => {
 const goodsText = items => Object.entries(items ?? {}).filter(([, n]) => n > 0)
   .map(([k, n]) => `${n} ${GOODS[k]?.name ?? k}`).join(', ');
 
+// Nach einem Verbindungsabbruch liegt das Schiff im Hafen: Fenster und Knöpfe zurückholen
+const back = createReconnect((before, profile) => {
+  $('account').hidden = false;                   // auf See war das Konto-Feld ausgeblendet
+  if (before.sea || before.portOpen) {
+    ov.box.hidden = true;
+    Chart.close();
+    port.open(reconnectText(before, profile, islandById(dockedAt)?.name ?? 'Hafen'));
+  } else if (dockedAt !== before.port) showDock();       // Startfenster ist offen, nennt aber den alten Hafen
+});
+
 // Konto: Anmeldung über Supabase, falls der Server eine Datenbank hat. Sonst Gast.
 account = await createAccount($('account'), {
   onToken: token => net?.send(token ? { type: 'auth', token } : { type: 'logout' }),
@@ -100,6 +111,10 @@ net = connect(new URLSearchParams(location.search).get('server') || defaultUrl()
     netStatus = s;
     // Nach jedem (Neu-)Verbinden wieder anmelden: der Server kennt uns dann nicht mehr
     if (s === 'open' && account.token) net.send({ type: 'auth', token: account.token });
+    if (s === 'closed') {
+      back.lost({ sea: !!me, portOpen: port.isOpen, port: dockedAt, account: !!account.token });
+      port.offline();
+    }
     if (s === 'kicked') {
       showOverlay('Abgemeldet', kickedReason || 'Dieses Konto spielt jetzt in einem anderen Fenster.', null);
       $('account').hidden = true;
@@ -108,13 +123,13 @@ net = connect(new URLSearchParams(location.search).get('server') || defaultUrl()
   },
   onMessage: msg => {
     if (msg.type === 'snapshot') applySnapshot(msg);
-    else if (msg.type === 'welcome') { seenCells = new Set(); dockedAt = msg.port; me = null; setMail(null); setHired([]); updateStatus(); }
+    else if (msg.type === 'welcome') { seenCells = new Set(); dockedAt = msg.port; me = null; gold = null; setMail(null); setHired([]); back.welcome(!!account.token); updateStatus(); }
     else if (msg.type === 'profile') {
       account.setProfile(msg.profile, msg.error);
       if (msg.port) dockedAt = msg.port;
       if (msg.profile) gold = msg.profile.gold;
       // Konto gewechselt: Hafenfenster neu laden (anderes Schiff, anderer Hafen)
-      if (port.isOpen) port.open();
+      if (!back.profile(msg.profile) && port.isOpen) port.open();
     } else if (msg.type === 'port') {
       if (msg.profile) setCaptain(msg.profile);
       if (msg.mail) setMail(msg.mail.current);
