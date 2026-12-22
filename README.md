@@ -23,6 +23,8 @@ Für den Einzelspieler werden keine Pakete installiert, `npm install` ist nicht 
 
 **Grafikqualität:** Das Optionsfenster (`Esc`, auf dem Handy ☰ in der Leiste) wechselt zwischen *Auto*, *Niedrig*, *Mittel* und *Hoch*. *Auto* schätzt, was das Gerät schafft, und senkt die Auflösung von selbst, wenn es ruckelt. Reicht das nicht, geht *Auto* eine Stufe tiefer. *Hoch* bringt volle Auflösung, feine Schatten und Spiegelungen im Wasser, *Mittel* einfachere Schatten, *Niedrig* hält ältere Handys flüssig. Die Wahl merkt sich der Browser, mit `?grafik=niedrig` in der Adresse lässt sie sich erzwingen. Die Kantenglättung ändert sich erst nach dem Neuladen.
 
+**Grafikstil:** Im Optionsfenster stehen unter *Stil* zwei Looks zur Wahl. *Klassisch* zeigt natürliches Wasser und weiches Licht, *Comic* sieht aus wie gemalt: kräftige Farben, klare Schatten, gezeichnete Wellen und Wolken, dicker Pulverdampf. Der Wechsel wirkt sofort und gilt auf jeder Grafikstufe. Der Browser merkt sich die Wahl, mit `?stil=comic` in der Adresse lässt sie sich erzwingen. Farben und Licht je Stil stehen in `src/client/gfx/comic.js`.
+
 **Variante B: mit Python**
 
 ```

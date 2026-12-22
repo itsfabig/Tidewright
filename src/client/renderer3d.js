@@ -9,6 +9,7 @@
 //   camera.zoomBy/orbit/reset    Kamera per Touch-Geste steuern (touch.js)
 //   setView(view)                Ansicht wechseln: 'hinten' oder 'oben' (view.js)
 //   setQuality(choice)           Grafikstufe wechseln (quality.js), quality = aktuelle Stufe
+//   setLook(look)                Grafik-Stil wechseln: 'klassisch' oder 'comic' (look.js)
 //   setSelected(id)              Beobachter-Modus: dieses Schiff hervorheben
 //
 // Hier sitzen Kamera, Ereignisse, Visier und der Ablauf eines Frames. Die
@@ -38,7 +39,9 @@ import * as THREE from 'three';
 import * as Sim from '../sim/index.js';
 import { createIslands3D } from './islands3d.js';
 import { settingsFor, savedChoice, createFrameGovernor, lowerLevel } from './quality.js';
+import { savedLook, LOOKS } from './look.js';
 import { SUN } from './gfx/common.js';
+import { MOODS, setComic, dress } from './gfx/comic.js';
 import { createIslandShape } from './gfx/coast.js';
 import { createWater, coastTexture, createSky, createReflection, skyEnvironment, SKY_COLORS } from './gfx/water.js';
 import { swellAt } from './gfx/sea.js';
@@ -86,10 +89,10 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
   const CAM = observer ? CAM_OBSERVER : CAM_GAME;
   let selected = null;
   // Qualitätsstufe: Kantenglättung lässt sich nur beim Start festlegen, alles andere jederzeit
-  let Q = settingsFor(savedChoice());
+  let look = savedLook();
+  const settings = (choice, level) => ({ ...settingsFor(choice, level), comic: look === 'comic' });
+  let Q = settings(savedChoice());
   const gl = new THREE.WebGLRenderer({ canvas, antialias: Q.antialias, powerPreference: 'high-performance' });
-  gl.toneMapping = THREE.ACESFilmicToneMapping;
-  gl.toneMappingExposure = 1.12;
   gl.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
   const sky = SKY_COLORS.horizon.clone();
@@ -97,10 +100,10 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
   scene.fog = new THREE.Fog(sky, 2000, 6000);
   const camera = new THREE.PerspectiveCamera(CAM.fov, 1, 2, 30000);
 
-  // Licht: warme Nachmittagssonne, Himmel und Meer hellen die Schatten auf
-  const hemi = new THREE.HemisphereLight(0xd8ecff, 0x4a5a48, 1.15);
+  // Licht: warme Nachmittagssonne, Himmel und Meer hellen die Schatten auf. Farben und Stärke je Stil: MOODS in gfx/comic.js
+  const hemi = new THREE.HemisphereLight();
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xffe6bf, 3.3);
+  const sun = new THREE.DirectionalLight();
   sun.position.copy(SUN);
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.5;
@@ -161,6 +164,7 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
     }
     islands?.dispose();
     islands = m ? createIslands3D(scene, m, Q, { shapes, yard, spawn }) : null;
+    dress(scene);
   }
 
   // ---- Schiffe ----------------------------------------------------------
@@ -185,7 +189,7 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
       v.root.add(m); v.arcs[side] = m;
     }
     v.team = team; v.hull = hull; v.guns = gunsFitted;
-    scene.add(v.root);
+    scene.add(v.root); dress(v.root);
     return v;
   }
   function dropShip(id) {
@@ -729,8 +733,8 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
     gl.shadowMap.enabled = sun.castShadow = Q.shadows;
     sun.shadow.map?.dispose(); sun.shadow.map = null;
     sun.shadow.mapSize.set(Q.shadowSize || 512, Q.shadowSize || 512);
-    skyDome.visible = Q.sky;
-    if (Q.sky && !scene.environment) { scene.environment = skyEnvironment(gl); scene.environmentIntensity = 0.45; }
+    skyDome.visible = Q.sky || Q.comic;              // der gemalte Himmel ist billig genug für jede Stufe
+    if (Q.sky && !scene.environment) { scene.environment = skyEnvironment(gl); }
     water.setGrid(Q.waterGrid);
     if (Q.reflect && !reflection) reflection = createReflection(water);
     if (!Q.reflect && reflection) { reflection.dispose(); reflection = null; }
@@ -740,10 +744,27 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
     if (W) resize();
   }
   function setQuality(choice) {
-    Q = settingsFor(choice);
+    Q = settings(choice);
     applyQuality();
   }
-  applyQuality();
+
+  /** Grafik-Stil anwenden: Licht, Himmel und Effekte umstellen, dann alles mit den passenden Shadern neu aufbauen */
+  function applyLook() {
+    const m = MOODS[look];
+    setComic(Q.comic);
+    gl.toneMapping = m.toneMapping; gl.toneMappingExposure = m.exposure;
+    scene.environmentIntensity = m.environment;
+    weather.setLook(m);
+    if (Q.comic) { skyDome.userData.paintClouds(); water.paintStrokes(); }
+    effects.setComic(Q.comic);
+    applyQuality();
+  }
+  function setLook(next) {
+    if (!Object.hasOwn(LOOKS, next) || next === look) return;
+    look = next; Q = { ...Q, comic: look === 'comic' };
+    applyLook();
+  }
+  applyLook();
 
   // Eigene Uhr für Wellen, Wolken und Möwen: läuft mit den Bildern, unabhängig von Server und Netz
   let seaTime = 0;
@@ -751,7 +772,7 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
     if (govern) {
       if (govern.sample(frameDt) != null) resize();                // auto: Auflösung an die Bildrate anpassen
       if (govern.exhausted && lowerLevel(Q.level)) {               // reicht das nicht: eine Stufe tiefer
-        Q = settingsFor('auto', lowerLevel(Q.level)); applyQuality(); api.onQuality?.();
+        Q = settings('auto', lowerLevel(Q.level)); applyQuality(); api.onQuality?.();
       }
     }
     if (live) { seaTime += frameDt; effects.update(frameDt); updateTexts(frameDt); spawnDamageFx(state, frameDt); }
@@ -786,7 +807,7 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
   }
 
   const api = {
-    resize, onEvents, render, screenToWorld, setMap, setQuality, get quality() { return Q; }, camera: camera3d,
+    resize, onEvents, render, screenToWorld, setMap, setQuality, get quality() { return Q; }, setLook, get look() { return look; }, camera: camera3d,
     setSelected(id) { selected = id; },
     setView, get view() { return observer ? null : view; },
     onView: null,                          // wird gerufen, wenn die Ansicht wechselt

@@ -7,6 +7,43 @@ import * as THREE from 'three';
 import { paint, seeded, noiseTexture } from './common.js';
 import { CLOUD_GLSL } from './water.js';
 
+/** Boden im Comic-Stil: Farbflächen mit klaren Rändern statt feiner Körnung */
+const COMIC_GROUND = /* glsl */`
+        vec2 p = vW.xz;
+        vec4 na = texture2D(uNoise, p / 260.0), nb = texture2D(uNoise, p / 70.0);
+        float t = vG.x + (na.g - 0.5) * 16.0 + (nb.g - 0.5) * 7.0;
+        #define CUT(e, x, k) smoothstep((e) - (k), (e) + (k), x)
+        vec3 sand = mix(vec3(0.72, 0.52, 0.27), vec3(0.93, 0.76, 0.45), CUT(5.0, vG.x + nb.r * 4.0, 0.6));
+        sand = mix(sand, vec3(1.0, 0.86, 0.58), CUT(0.60, nb.g, 0.02) * step(6.0, vG.x));
+        vec3 fresh = mix(uGrass, vec3(0.23, 0.50, 0.08), 0.45) * 1.15;
+        vec3 grass = mix(fresh * vec3(0.74, 0.80, 0.80), fresh, CUT(0.42, nb.r * 0.6 + na.r * 0.4, 0.015));
+        grass = mix(grass, fresh * vec3(1.45, 1.22, 1.0), CUT(0.70, nb.r * 0.7 + na.r * 0.3, 0.015));
+        grass = mix(vec3(0.46, 0.55, 0.12), grass, CUT(30.0, t, 1.0));
+        grass = mix(grass, fresh * vec3(0.42, 0.56, 0.55), CUT(0.45, vG.w, 0.12));
+        vec3 col = mix(sand, grass, CUT(20.0, t, 0.8));
+        // Felder: breite Reihen, jede Parzelle in einem Ton
+        vec2 cellId = floor(p / 64.0);
+        float turn = step(0.5, fract(sin(dot(cellId, vec2(12.9, 78.2))) * 437.5)), tone = fract(sin(dot(cellId, vec2(39.3, 11.1))) * 273.1);
+        vec2 inCell = abs(fract(p / 64.0) - 0.5);
+        float row = CUT(0.0, sin(mix(p.x, p.y, turn) * 0.9), 0.25);
+        vec3 crop = tone < 0.35 ? vec3(0.34, 0.52, 0.08) : tone < 0.65 ? vec3(0.86, 0.62, 0.14) : vec3(0.18, 0.42, 0.10);
+        vec3 field = mix(crop * vec3(0.62, 0.58, 0.60), crop, row);
+        field = mix(field, vec3(0.40, 0.50, 0.14), CUT(0.465, max(inCell.x, inCell.y), 0.008));
+        col = mix(col, field, CUT(0.5, vG.z, 0.04));
+        // Fels: breite Schichten
+        float slope = 1.0 - normalize(vWN).y + (nb.g - 0.5) * 0.18;
+        float strata = sin(vW.y * 0.34 + nb.r * 5.0);
+        vec3 rock = mix(vec3(0.40, 0.31, 0.29), vec3(0.60, 0.48, 0.38), CUT(-0.1, strata, 0.10));
+        rock = mix(rock, vec3(0.78, 0.66, 0.50), CUT(0.72, strata, 0.08));
+        col = mix(col, rock, CUT(0.31, slope, 0.015) * step(1.0, vG.x));
+        // Stadt: heller Weg mit Grasinseln
+        float town = CUT(0.5, vG.y + (nb.g - 0.5) * 0.4, 0.03);
+        vec3 pave = mix(vec3(0.56, 0.41, 0.26), vec3(0.70, 0.54, 0.35), CUT(0.5, nb.g, 0.02));
+        float green = CUT(0.56, texture2D(uNoise, p / 120.0 + 0.6).g, 0.02) * smoothstep(30.0, 40.0, vG.x);
+        col = mix(col, mix(pave, fresh * 0.95, green), town);
+        col = mix(col, vec3(0.62, 0.80, 0.56), smoothstep(0.0, -10.0, vG.x));
+        diffuseColor.rgb = col * cloudShade(p, uTime);`;
+
 /** Uniforms, die alle Pflanzen und der Boden teilen (Zeit und Wind) */
 export const shared = { uTime: { value: 0 }, uWind: { value: new THREE.Vector2(1, 0) }, uNoise: { value: noiseTexture() } };
 
@@ -14,7 +51,7 @@ export const shared = { uTime: { value: 0 }, uWind: { value: new THREE.Vector2(1
  * Boden. Attribut aGround = (Abstand zum Ufer, Stadt, Feld, Wald).
  * Die Mischung passiert je Bildpunkt, so bleiben die Ränder scharf und natürlich.
  */
-export function groundMaterial(grass) {
+export function groundMaterial(grass, comic = false) {
   const m = new THREE.MeshLambertMaterial({ color: '#ffffff' });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, shared, { uGrass: { value: new THREE.Color(grass) } });
@@ -26,7 +63,7 @@ export function groundMaterial(grass) {
         varying vec4 vG; varying vec3 vW; varying vec3 vWN;
         uniform sampler2D uNoise; uniform vec3 uGrass; uniform float uTime;
         ${CLOUD_GLSL}`)
-      .replace('#include <color_fragment>', `
+      .replace('#include <color_fragment>', comic ? COMIC_GROUND : `
         vec2 p = vW.xz;
         vec4 na = texture2D(uNoise, p / 260.0), nb = texture2D(uNoise, p / 47.0), nc = texture2D(uNoise, p / 15.0);
         float rough = nb.g * 0.6 + nc.g * 0.4;
@@ -61,23 +98,28 @@ export function groundMaterial(grass) {
         // Unter Wasser: Farbe wie das flache Wasser
         col = mix(col, vec3(0.40, 0.52, 0.36), smoothstep(0.0, -10.0, vG.x));
         diffuseColor.rgb = col * cloudShade(p, uTime);`)
-      .replace('#include <normal_fragment_maps>', `
+      .replace('#include <normal_fragment_maps>', comic ? '' : `
         vec2 bump = (texture2D(uNoise, vW.xz / 60.0 + 0.004).rg - texture2D(uNoise, vW.xz / 60.0 - 0.004).rg) + (texture2D(uNoise, vW.xz / 21.0 + 0.006).gg - texture2D(uNoise, vW.xz / 21.0 - 0.006).gr) * 0.4;
         normal = normalize(normal + (viewMatrix * vec4(bump.x, 0.0, bump.y, 0.0)).xyz * 0.9 * (1.0 - vG.y));`);
   };
+  m.customProgramCacheKey = () => 'boden' + comic;
   return m;
 }
 
 // ---- Blätter-Atlas: links Laubbüschel, rechts unten Palmwedel, rechts oben volle Fläche --------
 const LEAF = [0.004, 0.004, 0.496, 0.996], FROND = [0.504, 0.01, 0.996, 0.49], SOLID = [0.7, 0.7, 0.8, 0.8];
-let atlas = null;
-function leafAtlas() {
-  if (atlas) return atlas;
-  atlas = paint(512, 256, (g, w, h) => {
+const atlases = {};
+/** comic: wenige große Blätter in drei Tönen statt vieler kleiner */
+function leafAtlas(comic) {
+  return (atlases[comic] ??= paint(512, 256, (g, w, h) => {
     const r = seeded(21);
     g.fillStyle = '#fff'; g.fillRect(256, 0, 256, 124);
     // Laubbüschel: viele kleine Blätter, innen dunkel, außen hell
-    for (let i = 0; i < 620; i++) {
+    if (comic) for (let i = 0; i < 90; i++) {
+      const k = i / 90, a = r() * 6.283, d = Math.sqrt(1 - k * 0.92) * 98 * Math.sqrt(0.15 + 0.85 * r()), L = k < 0.4 ? 150 : k < 0.75 ? 200 : 245;
+      g.fillStyle = `rgb(${L * 0.94 | 0},${L},${L * 0.78 | 0})`;
+      g.beginPath(); g.ellipse(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, 27, 19, a, 0, 6.283); g.fill();
+    } else for (let i = 0; i < 620; i++) {
       const a = r() * 6.283, d = Math.sqrt(1 - i / 620 * 0.9) * 112 * Math.sqrt(0.2 + 0.8 * r());
       const x = 128 + Math.cos(a) * d, y = 128 + Math.sin(a) * d, L = 105 + 130 * (i / 620) * (0.6 + 0.4 * r());
       g.fillStyle = `rgb(${L * (0.86 + r() * 0.14) | 0},${L | 0},${L * 0.72 | 0})`;
@@ -95,8 +137,7 @@ function leafAtlas() {
     }
     g.strokeStyle = '#d8d59a'; g.lineWidth = 5; g.beginPath(); g.moveTo(0, 0); g.lineTo(246, 0); g.stroke();
     g.restore();
-  });
-  return atlas;
+  }));
 }
 
 /** Sammelt Flächen mit frei gewählten Normalen (weiche, runde Beleuchtung) */
@@ -163,8 +204,8 @@ export function palmGeometry(seed, fronds) {
 }
 
 /** Ein Material für alle Pflanzen: gemalte Blätter, wiegt sich im Wind */
-export function plantMaterial(sway) {
-  const m = new THREE.MeshLambertMaterial({ map: leafAtlas(), vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide });
+export function plantMaterial(sway, comic = false) {
+  const m = new THREE.MeshLambertMaterial({ map: leafAtlas(comic), vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, shared);
     s.vertexShader = s.vertexShader
