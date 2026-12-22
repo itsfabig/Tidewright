@@ -29,6 +29,9 @@ test('Kommandozeile: Optionen werden gelesen, Unsinn abgelehnt', () => {
   assert.ok(parseArgs(['--quatsch']).error);
   assert.deepEqual(parseArgs(['--gilde', '6', '--gildenziel', 'markt', '--gildengold', '900']), { guild: 6, goal: 'markt', guildGold: 900 });
   assert.ok(parseArgs(['--gildenziel', 'weltfrieden']).error);
+  assert.deepEqual(parseArgs(['--flotte', '1', '--dienststufe', '5', '--ohne-mannschaft']), { fleet: 1, crewLevel: 5, noCrew: true });
+  assert.ok(parseArgs(['--flotte', '3']).error);
+  assert.ok(parseArgs(['--dienststufe', '9']).error);
   assert.ok(parseArgs(['--mix', 'gilde=2']).error, 'die Gilde ist kein Spielstil für die Mischung');
 });
 
@@ -107,6 +110,11 @@ test('Gilde: Aufgaben, gemeinsames Ziel und keine Angriffe auf Mitglieder', () =
   assert.equal(g.prey(state, mate, [])?.id, solo.id, 'wen einer sieht, den jagen alle');
   solo.alive = false;
   assert.equal(g.prey(state, me, [mate]), null);
+  // Die Schiffe ihrer Kriegskapitäne gehören dazu
+  const f = createGuild({ goal: 'ueberfall', random: () => 0.5, ownerOf: id => (id === 'e1-1' ? 'a' : null) });
+  f.report('a', me.id);
+  assert.ok(f.has('e1-1'));
+  assert.equal(f.has('e2-1'), false);
 });
 
 test('Gilde im Lauf: Buchführung stimmt, und ihre Verluste und Opfer werden gezählt', async () => {
@@ -120,6 +128,17 @@ test('Gilde im Lauf: Buchführung stimmt, und ihre Verluste und Opfer werden gez
   assert.equal(solo.count + guild.count, 6);
   assert.ok(share > 0 && share < 1);
   assert.equal(r.samples[0].t < 10, true);
+  const log = console.log;
+  try { console.log = () => {}; printReport(r); } finally { console.log = log; }
+});
+
+test('Mannschaft im Lauf: Räuber segeln mit Flotte, Händler schicken Kapitäne los, und die Buchführung stimmt', async () => {
+  const r = await simulate({ hours: 0.6, mix: { haendler: 1 }, players: 1, guild: 1, goal: 'ueberfall', guildGold: 20000, crewLevel: 3, seed: 3, alwaysOn: true });
+  const [trader, raider] = r.players;
+  assert.deepEqual(trader.crew.map(e => [e.role, e.level]), [['haendler', 3], ['haendler', 3]]);
+  assert.deepEqual(raider.crew.map(e => e.role), ['krieger', 'krieger']);
+  assert.ok(raider.crew.some(e => e.hours > 0.1), 'ein Kriegskapitän war mit auf See');
+  for (const p of r.players) assert.equal(500 + Object.values(p.flow).reduce((x, y) => x + y, 0), p.gold);
   const log = console.log;
   try { console.log = () => {}; printReport(r); } finally { console.log = log; }
 });

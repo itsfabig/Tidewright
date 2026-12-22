@@ -18,22 +18,26 @@ import { sailTo, courseTo, helm, fleeCourse } from '../../src/world/nav.js';
 import { SHIP_TYPES, insuranceCost, insurable, builtIn } from '../../src/config/schiffe.js';
 import { provisionsNeeded } from '../../src/port/rules.js';
 import * as WS from '../../src/craft/workshop.js';
+import * as Crew from '../../src/crew/crew.js';
 import * as Plan from './werkstatt.mjs';
 import { blockadeMoves, marketMoves } from './gilde.mjs';
+import { manageCrew, veterans } from './mannschaft.mjs';
 
 /**
  * Spielstile. on/off: Minuten online und offline im Wechsel. dwell: Sekunden im Hafen.
  * shops: höchstens so viele Werkstätten. local: Werkstatt läuft allein über den Verwalter.
+ * crew: diese Angestellten will er haben, in dieser Reihenfolge (mannschaft.mjs).
  * upgrades: 'nie', 'lohnt' oder 'alles' (siehe werkstatt.mjs). maxCargo: Lust auf Handel.
  */
 export const STYLES = {
-  haendler:   { label: 'Händler', on: 120, off: 120, dwell: [30, 90], shops: 0, upgrades: 'nie', maxCargo: 999 },
-  handwerker: { label: 'Handwerker', on: 120, off: 120, dwell: [40, 120], shops: 3, upgrades: 'lohnt', maxCargo: 999 },
-  ausbauer:   { label: 'Handwerker (baut alles aus)', on: 120, off: 120, dwell: [40, 120], shops: 1, upgrades: 'alles', maxCargo: 999 },
-  pirat:      { label: 'Pirat', on: 90, off: 150, dwell: [30, 90], shops: 0, upgrades: 'nie', maxCargo: 0, hunts: true },
-  cozy:       { label: 'Cozy', on: 40, off: 200, dwell: [90, 240], shops: 1, upgrades: 'lohnt', maxCargo: 40, local: true },
+  haendler:   { label: 'Händler', on: 120, off: 120, dwell: [30, 90], shops: 0, crew: ['haendler', 'haendler'], upgrades: 'nie', maxCargo: 999 },
+  geleit:     { label: 'Händler mit Geleit', on: 120, off: 120, dwell: [30, 90], shops: 0, crew: ['krieger', 'krieger'], upgrades: 'nie', maxCargo: 999 },
+  handwerker: { label: 'Handwerker', on: 120, off: 120, dwell: [40, 120], shops: 2, crew: ['verwalter', 'verwalter'], upgrades: 'lohnt', maxCargo: 999 },
+  ausbauer:   { label: 'Handwerker (baut alles aus)', on: 120, off: 120, dwell: [40, 120], shops: 1, crew: ['verwalter', 'haendler'], upgrades: 'alles', maxCargo: 999 },
+  pirat:      { label: 'Pirat', on: 90, off: 150, dwell: [30, 90], shops: 0, crew: ['krieger', 'krieger'], upgrades: 'nie', maxCargo: 0, hunts: true },
+  cozy:       { label: 'Cozy', on: 40, off: 200, dwell: [90, 240], shops: 1, crew: ['verwalter'], upgrades: 'lohnt', maxCargo: 40, local: true },
   // Nur über --gilde: Die Aufgabe jedes Mitglieds steht in gilde.mjs
-  gilde:      { label: 'Gilde', on: 180, off: 120, dwell: [30, 90], shops: 0, upgrades: 'nie', maxCargo: 999, group: true },
+  gilde:      { label: 'Gilde', on: 180, off: 120, dwell: [30, 90], shops: 0, crew: ['haendler', 'haendler'], upgrades: 'nie', maxCargo: 999, group: true },
 };
 export const DEFAULT_MIX = { haendler: 5, handwerker: 5, ausbauer: 2, pirat: 3, cozy: 5 };
 
@@ -58,9 +62,9 @@ class LocalSocket extends EventEmitter {
   terminate() { this.close(); }
 }
 
-/** captain: Konto-ID, token: Zugang dazu (createMemoryAccounts). random: Zufall mit Startwert. upgrades: Ausbau-Verhalten statt dem des Stils. prebuilt: Werkstätten sind ab dem Bau ausgebaut (BUILDS in werkstatt.mjs). guild: { group, role, post, blocks, ring } aus gilde.mjs, dazu gold und give(captain, gold) für eine reiche Gilde. foe(shipId): gegen wen er verloren hat ('gilde', 'spieler', 'npc') */
-export function createPlayer({ server, captain, token, name, style, random, alwaysOn = false, upgrades = null, prebuilt = null, guild = null, foe = () => 'npc' }) {
-  const S = { ...STYLES[style], ...(upgrades && STYLES[style].shops ? { upgrades } : {}), ...(guild?.role === 'raeuber' ? { hunts: true } : {}) }, { world } = server;
+/** captain: Konto-ID, token: Zugang dazu (createMemoryAccounts). random: Zufall mit Startwert. upgrades: Ausbau-Verhalten statt dem des Stils. prebuilt: Werkstätten sind ab dem Bau ausgebaut (BUILDS in werkstatt.mjs). guild: { group, role, post, blocks, ring } aus gilde.mjs, dazu gold und give(captain, gold) für eine reiche Gilde. crew: Angestellte statt derer des Stils, [] = keine. crewLevel: Die Mannschaft ist von Anfang an da und hat diese Stufe. foe(shipId): gegen wen er verloren hat ('gilde', 'spieler', 'npc') */
+export function createPlayer({ server, captain, token, name, style, random, alwaysOn = false, upgrades = null, prebuilt = null, guild = null, crew = null, crewLevel = 0, foe = () => 'npc' }) {
+  const S = { ...STYLES[style], ...(upgrades && STYLES[style].shops ? { upgrades } : {}), ...(guild?.role === 'raeuber' ? { hunts: true } : {}), ...(crew ? { crew } : {}) }, { world } = server;
   const now = () => world.state.time;
   const between = ([a, b]) => a + random() * (b - a);
   const spread = () => (guild ? 1 : 0.6 + 0.8 * random());     // die Gilde verabredet sich
@@ -78,9 +82,19 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
   const plannedLine = {};        // Werkstatt-ID -> Grundlinie, auf deren nächste Stufe er hinarbeitet
   const stats = {
     captain, name, style, online: 0, trips: 0, tripSeconds: 0, sorties: 0, wins: 0, losses: 0, stuck: 0, stuckSeconds: 0, jams: 0, rations: 0,
-    flow: {}, traded: {}, shops: {}, errors: {}, firstShop: null, role: guild?.role ?? null, lostTo: {}, lostGoods: 0, blocked: 0, seated: 0,
+    flow: {}, traded: {}, shops: {}, errors: {}, firstShop: null, role: guild?.role ?? null, lostTo: {}, lostGoods: 0, blocked: 0, seated: 0, crewLost: 0, crew: [],
   };
   const book = (kind, gold) => { if (gold) stats.flow[kind] = (stats.flow[kind] || 0) + gold; };
+
+  /** Ein versenkter Kapitän bringt Versicherungsgeld, während der Spieler auf See oder offline ist */
+  const settle = gold => { if (S.crew.length) book('versicherung', gold - 500 - Object.values(stats.flow).reduce((a, n) => a + n, 0)); };
+  const hurt = {};               // Angestellter -> zuletzt gesehenes Ende der Verletzung
+  function countLosses() {
+    for (const e of server.workshops.crewOf(captain)?.list ?? []) {
+      if (e.hurtUntil > (hurt[e.id] ?? 0)) stats.crewLost++;
+      hurt[e.id] = e.hurtUntil;
+    }
+  }
 
   // ------------------------------------------------------------ Verbindung
 
@@ -389,6 +403,12 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
 
   async function visit() {
     if (await act({ action: 'view' }) == null) return retry();
+    settle(view.profile.gold);
+    countLosses();
+    if (crewLevel && S.crew.length && !view.workshop.crew.list.length) {      // nur zum Messen
+      veterans(server.workshops.entries.get(captain).all, S.crew, crewLevel);
+      await act({ action: 'view' });
+    }
     if (stranded) {                                    // Ladung ist schon an Bord, es fehlt nur Proviant oder Mannschaft
       await fitOut();
       return castOff();
@@ -408,6 +428,10 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
     if (now() > sessionEnd) { harvest(); return disconnect(); }
     const wantPort = await build();
     for (const s of shopsHere()) if (s.halt === 'rezept') await tend(s);
+    if (S.crew.length && !total(hold())) {
+      const war = S.hunts || style === 'geleit';
+      await manageCrew({ roles: S.crew, view: () => view, act, hulls: war ? (guild ? ['schwer', 'fregatte', 'brigg'] : ['fregatte', 'brigg']) : ['brigg'], reserve: RESERVE + 300 });
+    }
     if (view.profile.gold < 50) await act({ action: 'aid' });
 
     // Pirat ohne Munition: Postfahrt, bis er wieder welche bekommt
@@ -484,7 +508,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
     if (!s?.alive) return;
     guild?.group.report(captain, s.id);
     const others = st.ships.filter(o => o !== s && o.alive && Math.abs(o.x - s.x) < SIGHT && dist(o, s) < SIGHT);
-    const attacker = others.find(o => o.id === s.lastHitBy && !guild?.group.has(o.id) && st.time - s.lastHitAt < 40);
+    const attacker = others.find(o => o.id === s.lastHitBy && o.team !== s.team && !guild?.group.has(o.id) && st.time - s.lastHitAt < 40);
     const near = (a, b) => dist(a, s) - dist(b, s);
     let cmd = null;
     if (S.hunts && armed) cmd = (guild ? raid : hunt)(st, s, others, attacker, near);
@@ -522,7 +546,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
     const weak = s.structure < s.structureMax * 0.55 || total(s.ammoStock) < 30;
     if (weak || total(h?.items) > h.cap * 0.6 || st.time - seaSince > 900) return sail(s, nearestPort(MAP, s.x, s.y).island.port, st);
     const power = HULLS.indexOf(s.hull) + 1;
-    const prey = attacker ?? others.filter(o => !o.protected && !safeZoneAt(MAP, o.x, o.y)
+    const prey = attacker ?? others.filter(o => !o.protected && o.team !== s.team && !safeZoneAt(MAP, o.x, o.y)
       && (o.kind === 'pirate' ? (o.tier ?? 1) <= power - (s.structure < s.structureMax * 0.8 ? 1 : 0) : o.gunsFitted <= s.gunsFitted) && dist(o, s) < 1500).sort(near)[0];
     const crate = st.crates.filter(c => dist(c, s) < 900 && !safeZoneAt(MAP, c.x, c.y)).sort(near)[0];
     if (crate && (!prey || dist(crate, s) < dist(prey, s))) return sailTo(MAP, s, crate, st.wind, mem, { arrive: 150 });
@@ -560,7 +584,17 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
       busy = true;
       return visit().finally(() => { busy = false; });
     },
-    finish() { harvest(); if (mode !== 'offline') stats.online += now() - since; },
+    /** gold: sein Gold am Ende */
+    finish(gold) {
+      harvest();
+      if (gold != null) settle(gold);
+      countLosses();
+      stats.crew = (server.workshops.crewOf(captain)?.list ?? []).map(e => ({
+        role: e.role, level: Crew.levelOf(e), earned: e.earned + (e.ship?.cost ?? 0), wage: Crew.wage(e), hours: ((e.xp[e.role] ?? 0) / 3600 - (crewLevel ? Crew.CREW_RULES.levelHours[crewLevel - 1] : 0)) / Crew.ROLES[e.role].learn,
+        ship: e.ship?.type ?? null, why: e.ship?.why ?? null,
+      }));
+      if (mode !== 'offline') stats.online += now() - since;
+    },
   };
 }
 export { CONTROL };

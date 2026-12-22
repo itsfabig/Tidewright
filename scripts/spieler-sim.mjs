@@ -15,6 +15,9 @@
 //   npm run spieler -- 24 --fertig tief            jede Werkstatt ist ab dem Bau ausgebaut (breit: 6 Linien auf 3, tief: 3 auf 5)
 //   npm run spieler -- 24 --gilde 6 --gildenziel markt    dazu 6 Spieler, die sich absprechen (scripts/ki/gilde.mjs)
 //   npm run spieler -- 24 --gilde 6 --gildengold 20000    die Gilde ist schon reich, je Mitglied so viel mehr Gold
+//   npm run spieler -- 24 --gilde 6 --gildenziel ueberfall --flotte 2    jeder Räuber hat 2 Kriegskapitäne (0 bis 2)
+//   npm run spieler -- 24 --dienststufe 5          alle Angestellten sind von Anfang an da und auf Stufe 5
+//   npm run spieler -- 24 --ohne-mannschaft        Vergleich: niemand stellt jemanden ein
 //   npm run spieler -- 24 --spieler 0              Vergleich: nur NPCs
 //   npm run spieler -- 1 --tempo 20                genau 20-mal so schnell wie echt
 //
@@ -56,16 +59,18 @@ export function castStyles(count, mix = DEFAULT_MIX) {
 }
 
 /** Einen Lauf rechnen. Rückgabe: Messwerte (siehe ki/auswertung.mjs) */
-export async function simulate({ hours = 24, players = 20, mix = DEFAULT_MIX, seed = 1, alwaysOn = false, upgrades = null, prebuilt = null, tempo = 0, onHour = null, guild = 0, goal = 'alles', guildGold = 0 } = {}) {
+export async function simulate({ hours = 24, players = 20, mix = DEFAULT_MIX, seed = 1, alwaysOn = false, upgrades = null, prebuilt = null, tempo = 0, onHour = null, guild = 0, goal = 'alles', guildGold = 0, fleet = 2, crewLevel = 0, noCrew = false } = {}) {
   // Die Gilde steht hinten, damit die anderen mit und ohne sie dieselben Spieler sind
   const styles = [...castStyles(players, mix), ...Array(guild).fill('gilde')], tokens = {};
-  const group = guild ? createGuild({ goal, random: rng(seed + 2000) }) : null;
+  let server = null;
+  const group = guild ? createGuild({ goal, random: rng(seed + 2000), ownerOf: ship => server.world.fleet.get(ship)?.owner ?? null }) : null;
   styles.forEach((style, i) => { tokens[`ki-${i + 1}`] = { id: `spieler-${i + 1}`, name: `${NAMES[i % NAMES.length]} ${i + 1}` }; });
   const accounts = createMemoryAccounts(tokens);
-  const server = await startServer({ manual: true, accounts, log: () => {}, world: { random: rng(seed + 1000) } });
-  const foe = ship => (group?.has(ship) ? 'gilde' : /^p\d+-/.test(ship ?? '') ? 'spieler' : 'npc');
+  server = await startServer({ manual: true, accounts, log: () => {}, world: { random: rng(seed + 1000) } });
+  const foe = ship => (group?.has(ship) ? 'gilde' : /^p\d+-/.test(ship ?? '') || server.world.fleet.get(ship) ? 'spieler' : 'npc');
   const crew = styles.map((style, i) => createPlayer({
-    server, captain: `spieler-${i + 1}`, token: `ki-${i + 1}`, name: tokens[`ki-${i + 1}`].name, style, random: rng(seed * 7919 + i), alwaysOn, upgrades, prebuilt, foe,
+    server, captain: `spieler-${i + 1}`, token: `ki-${i + 1}`, name: tokens[`ki-${i + 1}`].name, style, random: rng(seed * 7919 + i), alwaysOn, upgrades, prebuilt, crewLevel, foe,
+    crew: noCrew ? [] : i >= players && group.job(i - players).role === 'raeuber' ? Array(fleet).fill('krieger') : null,
     guild: i >= players ? { group, ...group.job(i - players), gold: guildGold, give: (captain, gold) => { accounts.players.get(captain).gold += gold; } } : null,
   }));
   const meter = createMeter({ server, accounts, crew });
@@ -80,7 +85,7 @@ export async function simulate({ hours = 24, players = 20, mix = DEFAULT_MIX, se
     const ahead = tempo ? n * CONTROL / tempo * 1000 - (performance.now() - t0) : 0;
     if (ahead > 5) await new Promise(ok => setTimeout(ok, ahead));
   }
-  return { config: { hours, players, mix, seed, alwaysOn, upgrades, prebuilt, guild, goal: guild ? goal : null, guildGold }, seconds: (performance.now() - t0) / 1000, ...meter.finish() };
+  return { config: { hours, players, mix, seed, alwaysOn, upgrades, prebuilt, guild, goal: guild ? goal : null, guildGold, fleet, crewLevel, noCrew }, seconds: (performance.now() - t0) / 1000, ...meter.finish() };
 }
 
 /** Kommandozeile lesen. Rückgabe: { ...Optionen, json } oder { error } */
@@ -101,6 +106,14 @@ export function parseArgs(args) {
       if (!Object.hasOwn(BUILDS, o.prebuilt)) return { error: `Bitte --fertig ${Object.keys(BUILDS).join(' oder ')}.` };
     } else if (a === '--gilde') o.guild = num();
     else if (a === '--gildengold') o.guildGold = num();
+    else if (a === '--ohne-mannschaft') o.noCrew = true;
+    else if (a === '--flotte') {
+      o.fleet = num();
+      if (![0, 1, 2].includes(o.fleet)) return { error: 'Bitte --flotte 0, 1 oder 2.' };
+    } else if (a === '--dienststufe') {
+      o.crewLevel = num();
+      if (![1, 2, 3, 4, 5].includes(o.crewLevel)) return { error: 'Bitte --dienststufe 1 bis 5.' };
+    }
     else if (a === '--gildenziel') {
       o.goal = args[++i];
       if (!GOALS.includes(o.goal)) return { error: `Bitte --gildenziel ${GOALS.join(', ')}.` };

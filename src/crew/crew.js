@@ -33,6 +33,7 @@ import { CAPTAIN_NAMES } from '../config/kapitaene.js';
 import { SHIP_TYPES } from '../config/schiffe.js';
 import { buyTotal, sellTotal } from '../port/rules.js';
 import { GOODS, ISLANDS } from '../config/wirtschaft.js';
+import { MAP } from '../world/map.js';
 
 export { CREW_RULES, ROLES, FLEET_RULES };
 const R = CREW_RULES;
@@ -213,6 +214,27 @@ export function bestLoad(from, to, cap, cash = Infinity, haggle = 0) {
   return best ?? { why: tried ? 'preis' : 'kasse' };
 }
 
+/**
+ * Lohnendste Route zu den Preisen von jetzt, gemessen am Gewinn je Strecke: { a, b, out, back, gain }.
+ * row(port, item): Marktlage { base, stock, target }, items: Waren für den Laderaum
+ * Lohnt sich gerade gar nichts, kommt die Route, der am wenigsten fehlt, mit gain 0.
+ * others: Routen anderer Kapitäne. Dieselbe Ware in denselben Hafen drückt nur den Preis.
+ */
+export function bestRoute(row, items, cap, haggle = 0, others = []) {
+  const ids = Object.keys(ISLANDS), at = Object.fromEntries(MAP.islands.map(i => [i.id, i.port]));
+  const taken = (to, item) => others.some(r => (r.b === to && r.out === item) || (r.a === to && r.back === item));
+  const top = (from, to) => items.map(item => ({ item, gain: taken(to, item) ? 0 : bestLoad(row(from, item), row(to, item), cap, Infinity, haggle).gain ?? 0 })).sort((x, y) => y.gain - x.gain)[0];
+  let best = null, score = -1;
+  for (const a of ids) for (const b of ids) {
+    if (a >= b) continue;
+    const out = top(a, b), back = top(b, a), gain = out.gain + back.gain;
+    const s = gain / (900 + Math.hypot(at[a].x - at[b].x, at[a].y - at[b].y));     // 900: so weit käme er, während er im Hafen lädt
+    if (s > score) { score = s; best = { a, b, out: out.gain > 0 ? out.item : null, back: back.gain > 0 ? back.item : null, gain }; }
+  }
+  if (best.gain > 0 || haggle > 0.3) return best;
+  return { ...bestRoute(row, items, cap, haggle + 0.08, others), gain: 0 };
+}
+
 /** Warum ein Kapitän im Hafen wartet */
 export const WHY = {
   preis: 'wartet, weil sich die Fahrt zu den Preisen von jetzt nicht lohnt',
@@ -230,7 +252,7 @@ export const AMMO = ['rundkugel', 'kettenkugel', 'kartaetsche'];
 /**
  * Schiff aus dem Profil an einen Kapitän übergeben. Solange er es führt, steht sein Zustand
  * nur hier: port (Hafen oder letzter Hafen), cond, ammo, food (Proviant), at 'port' | 'sea',
- * to (Ziel, auch nach einer Flucht), cargo, cost (Einkauf der Ladung), timer (Sekunden im Hafen),
+ * to (Ziel, auch nach einer Flucht), stores (Proviant für diese Fahrt), cargo, cost (Einkauf der Ladung), timer (Sekunden im Hafen),
  * care (Sekunden bis zum nächsten Flicken), why (warum er nicht fährt), lost (gesunken, noch nicht gebucht).
  */
 export function shipFor(s, items) {
@@ -238,9 +260,12 @@ export function shipFor(s, items) {
   return {
     id: s.id, type: s.type, name: s.name, insured: !!s.insured, port: s.port, cond: { hull: s.hull, rig: s.rig, crew: s.crew },
     ammo: Object.fromEntries(AMMO.map(t => [t, aboard(t)])), food: aboard('proviant'),
-    at: 'port', to: null, cargo: {}, cost: 0, timer: 0, care: 0, why: null, lost: false,
+    at: 'port', to: null, stores: 0, cargo: {}, cost: 0, timer: 0, care: 0, why: null, lost: false,
   };
 }
+
+/** Aufschlag auf seine Preise: unter 0 handelt er schlechter als der Spieler selbst */
+export const haggleOf = e => FLEET_RULES.haggle + (boost(e).haggle ?? 0);
 
 /** Laderaum samt Perk */
 export const capOf = e => Math.floor(SHIP_TYPES[e.ship.type].cargoCapacity * (1 + (e.role === 'haendler' ? boost(e).cap ?? 0 : 0)));
@@ -255,7 +280,7 @@ function restoreShip(d) {
     id: d.id, type: d.type, name: String(d.name ?? 'Schiff').slice(0, 40), insured: d.insured === true, port: d.port,
     cond: { hull: num(d.cond?.hull, 0, 100), rig: num(d.cond?.rig, 0, 100), crew: num(d.cond?.crew, 0, SHIP_TYPES[d.type].crewMax) },
     ammo: Object.fromEntries(AMMO.map(t => [t, Math.floor(num(d.ammo?.[t], 0, 10000))])), food: Math.floor(num(d.food, 0, 1000)),
-    at: d.at === 'sea' ? 'sea' : 'port', to: has(ISLANDS, d.to) ? d.to : null, cargo: counts(d.cargo), cost: num(d.cost, 0, 1e6),
+    at: d.at === 'sea' ? 'sea' : 'port', to: has(ISLANDS, d.to) ? d.to : null, stores: Math.floor(num(d.stores, 0, 1000)), cargo: counts(d.cargo), cost: num(d.cost, 0, 1e6),
     timer: num(d.timer, 0, HOUR), care: num(d.care, 0, HOUR), why: typeof d.why === 'string' ? d.why : null, lost: d.lost === true,
   };
 }

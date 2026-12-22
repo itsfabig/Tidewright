@@ -11,6 +11,7 @@ import * as C from '../src/crew/crew.js';
 import { BONUS_CAPS, FLEET_RULES } from '../src/config/mannschaft.js';
 import { MAP, islandById } from '../src/world/map.js';
 import { insurancePays } from '../src/config/schiffe.js';
+import { toWorldView } from '../src/client/net.js';
 import { setCourse, findEnemy, steer } from '../server/autopilot.mjs';
 import { startServer, sanitizePortRequest } from '../server/index.mjs';
 
@@ -142,7 +143,7 @@ test('Handelskapitän: fährt seine Route, auch wenn der Spieler auf See ist, un
   await g.wait(1800);
   const e = cap.get();
   assert.ok(e.earned > 0, `Gewinn ${e.earned}, ${e.ship.why}`);
-  assert.equal(g.crew().cash, 2000 + e.earned - (C.wage(e) * e.xp.haendler / HOUR - e.due | 0) , 'Kasse = Einlage + Gewinn - Lohn');
+  assert.equal(g.crew().cash, 2000 + e.earned - (C.wage(e) * e.xp.haendler / C.ROLES.haendler.learn / HOUR - e.due | 0) , 'Kasse = Einlage + Gewinn - Lohn');
   assert.match((await g.ask({ action: 'view' })).error, /auf See/);
 });
 
@@ -282,4 +283,36 @@ test('Anfragen des Browsers werden streng geprüft', () => {
   assert.equal(ok({ action: 'crew_cash', gold: 1.5 }), null);
   assert.equal(ok({ action: 'crew_shop', id: 0, shop: 1 }), null);
   assert.ok(FLEET_RULES.minCrew < 1 && Eco.isCargo('rum'));
+});
+
+test('Beste Menge und beste Route: große Mengen drücken den Preis, die Insel behält einen Rest', () => {
+  const row = stock => ({ base: 20, stock, target: 100 });
+  const load = C.bestLoad(row(300), row(10), 500);
+  assert.ok(load.gain > 0 && load.qty <= 300 - 100 * FLEET_RULES.spare);
+  assert.equal(C.bestLoad(row(300), row(10), 500, 10).why, 'kasse');
+  assert.equal(C.bestLoad(row(40), row(10), 500).why, 'markt');
+  assert.equal(C.bestLoad(row(100), row(300), 500).why, 'preis');
+  // Holz ist nur in Eichenholm billig und nur in Eisenfels gefragt, zurück geht es mit Eisen
+  const stock = { holz: { eichenholm: 300, eisenfels: 10 }, eisen: { eisenfels: 300, eichenholm: 10 } };
+  const best = C.bestRoute((port, item) => row(stock[item][port] ?? 100), ['holz', 'eisen'], 100);
+  const byPort = { [best.a]: best.out, [best.b]: best.back };
+  assert.deepEqual(byPort, { eichenholm: 'holz', eisenfels: 'eisen' });
+});
+
+test('Eigene Sicht im Browser: Schiffe der eigenen Kapitäne sind Freunde und nie der Gegner', () => {
+  const ship = (id, x, o = {}) => ({ ...Sim.createShip(id, 'x', id, x, 0, 0), kind: 'player', ...o });
+  const view = mine => {
+    const state = { ...Sim.createState(1), balls: [], ships: [ship('p1-1', 0), ship('e1-1', 50, { mine }), ship('p2-1', 300)] };
+    toWorldView({ you: 'p1-1', state }, new Map(), Sim.createShip);
+    return state;
+  };
+  assert.equal(view(true).ships.find(s => s.id === 'e1-1').team, 'player');
+  assert.equal(view(true).enemyId, 'p2-1');
+  assert.equal(view(false).enemyId, 'e1-1');
+});
+
+test('Beste Route: lohnt sich gerade nichts, gibt es trotzdem einen Vorschlag', () => {
+  const r = C.bestRoute(() => ({ base: 20, stock: 100, target: 100 }), ['holz'], 100, FLEET_RULES.haggle);
+  assert.equal(r.gain, 0);
+  assert.ok(r.out || r.back);
 });

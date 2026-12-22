@@ -204,10 +204,10 @@ export function createCrew({ workshops, fleet, eco, wind, presence, blocked = ()
       const e = member(en, u.id);
       if (!e?.ship) return;
       const s = e.ship;
-      Object.assign(s, { at: 'port', port, cond, ammo, cargo, timer: F.dwell, care: 5, why: null });
+      Object.assign(s, { at: 'port', port, cond, ammo, cargo, timer: Math.round(F.dwell * (1 - (C.boost(e).load ?? 0))), care: 5, why: null });
       en.dirty = true;
       if (e.role === 'krieger') { s.to = null; unload(u.owner, en, e); return; }
-      if (port !== s.to) { s.timer = 40; news(u.owner, en, `${e.name} ist vor einem Angriff nach ${portName(port)} geflohen und fährt bald weiter.`, true); return; }
+      if (port !== s.to) { s.timer = F.fled; s.food += Math.floor(s.stores / 2); s.stores = 0; news(u.owner, en, `${e.name} ist vor einem Angriff nach ${portName(port)} geflohen und fährt bald weiter.`, true); return; }
       sellCargo(en, e);
     });
   }
@@ -268,7 +268,7 @@ export function createCrew({ workshops, fleet, eco, wind, presence, blocked = ()
   // ------------------------------------------------------------ Im Hafen
 
   function sellCargo(en, e) {
-    const s = e.ship, h = C.boost(e).haggle ?? 0;
+    const s = e.ship, h = C.haggleOf(e);
     let gold = 0;
     for (const [i, n] of Object.entries(s.cargo)) gold += Math.floor(Eco.sell(eco(), s.port, i, n) * (1 + h));
     if (gold) note(`${e.name} (Handelskapitän von ${en.name ?? 'Gast'}) verkauft in ${portName(s.port)}: ${Object.entries(s.cargo).map(([i, n]) => `${n} ${nameOfGood(i)}`).join(', ')} für ${gold} Gold`, s.port);
@@ -306,15 +306,25 @@ export function createCrew({ workshops, fleet, eco, wind, presence, blocked = ()
       if (i in s.ammo) s.ammo[i] += n;
     }
     s.food = Math.max(0, s.food - food);
+    s.stores = food;
     fleet().launch({ owner, id: e.id, role: e.role, name: e.name, ship: s, to, cargo: s.cargo, cap: C.capOf(e), boost: C.boost(e) });
     Object.assign(s, { at: 'sea', to, why: null });
     en.dirty = true;
     return null;
   }
 
+  /** So viel von einer Ware bringen andere Handelskapitäne gerade schon in diesen Hafen */
+  function onTheWay(port, item) {
+    let n = 0;
+    for (const { all } of workshops.entries.values()) for (const { role, ship: s } of all.crew.list) if (role === 'haendler' && s?.to === port) n += s.cargo[item] ?? 0;
+    return n;
+  }
   /** Was lohnt sich von from nach to? Ware, die die Stadt dringend sucht, gibt sie nicht her. */
-  const bestLoad = (item, from, to, cap, cash, haggle) => (!item || blocked(from, item) ? { why: 'markt' }
-    : C.bestLoad(Eco.marketRow(eco(), from, item), Eco.marketRow(eco(), to, item), cap, cash, haggle));
+  function bestLoad(item, from, to, cap, cash, haggle) {
+    if (!item || blocked(from, item)) return { why: 'markt' };
+    const there = Eco.marketRow(eco(), to, item);
+    return C.bestLoad(Eco.marketRow(eco(), from, item), { ...there, stock: there.stock + onTheWay(to, item) }, cap, cash, haggle);
+  }
 
   function traderInPort(owner, en, e) {
     const s = e.ship, crew = en.all.crew;
@@ -338,12 +348,14 @@ export function createCrew({ workshops, fleet, eco, wind, presence, blocked = ()
     if (s.port !== a && s.port !== z) { s.why = go(secondsTo(a) <= secondsTo(z) ? a : z, 0); return; }
 
     const there = s.port === a ? z : a, [good, other] = s.port === a ? [out, back] : [back, out];
-    const cap = C.capOf(e), h = b.haggle ?? 0;
-    const legCost = C.wage(e) * secondsTo(there) / 3600 + provisionsFor(s.cond.crew, secondsTo(there)) * GOODS.proviant.base;
+    const cap = C.capOf(e), h = C.haggleOf(e);
+    const need = provisionsFor(s.cond.crew, secondsTo(there));
+    const legCost = C.wage(e) * secondsTo(there) / 3600 + (Eco.quoteBuy(eco(), s.port, 'proviant', need) ?? need * GOODS.proviant.base * 2) + F.wear;
     const load = bestLoad(good, s.port, there, cap, crew.cash - Math.ceil(legCost), h);
     const next = bestLoad(other, there, s.port, cap, Infinity, h);
     // Jede Strecke für sich oder hin und zurück zusammen muss sich lohnen
-    const worth = (load.gain ?? 0) >= legCost * F.minGain || (load.gain ?? 0) + (next.gain ?? 0) >= 2 * legCost * F.minGain;
+    const net = l => (l.gain ?? 0) - (l.cost ?? 0) * F.risk;
+    const worth = net(load) >= legCost * F.minGain || net(load) + net(next) >= 2 * legCost * F.minGain;
     if (!worth) { s.why = good ? load.why ?? 'preis' : next.why ?? 'preis'; return; }
     s.why = load.qty ? tryLoaded(load) : go(there, 0);
 

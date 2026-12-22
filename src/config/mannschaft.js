@@ -39,9 +39,9 @@ export const ROLES = {
     },
   },
   haendler: {
-    name: 'Handelskapitän', place: 'ship', learn: 1, wage: [25, 32, 40, 50, 60],
+    name: 'Handelskapitän', place: 'ship', learn: 3, wage: [25, 32, 40, 50, 60],
     about: 'Fährt mit einem deiner Schiffe eine feste Handelsroute, auch wenn du offline bist.',
-    each: { seamanship: 0.12, fight: 0.5 },
+    each: { seamanship: 0.12, fight: 0.5, load: 0.13, haggle: 0.01 },
     perks: {
       3: { a: { name: 'Feilscher', haggle: 0.02 }, b: { name: 'Stauer', cap: 0.15 } },
       5: { a: { name: 'Windhund', speed: 0.06 }, b: { name: 'Haudegen', fight: 2 } },
@@ -75,10 +75,13 @@ export const FLEET_RULES = {
   minCondition: 60,                // unter 60 % Rumpf oder Takelage läuft er nicht aus
   minCrew: 0.6,                    // und nicht mit weniger als 60 % der Leute
   // Handelskapitän
-  dwell: 150,                      // Sekunden zum Löschen und Laden
+  dwell: 600,                      // Sekunden zum Löschen und Laden auf Stufe 1, jede Stufe spart (load) davon
+  haggle: -0.06,                   // er kauft teurer ein und verkauft billiger als du, jede Stufe macht einen Teil davon gut
   wait: 60,                        // Sekunden, bis er wieder nach den Preisen sieht
   spare: 0.5,                      // die Insel behält so viel vom Normalbestand
   minGain: 1.15,                   // er fährt nur, wenn mehr herauskommt als die Kosten mal dieser Faktor
+  wear: 20, risk: 0.04,            // zu den Kosten zählt er auch Verschleiß (Gold je Fahrt) und Überfälle (Anteil am Wert der Ladung)
+  fled: 240,                       // Sekunden, die er nach einer Flucht im Hafen abwartet
   minQty: 5,
   roundPerGun: 12, chainPerGun: 4,
   // Kriegskapitän

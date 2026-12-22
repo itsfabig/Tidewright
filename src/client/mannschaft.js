@@ -12,7 +12,6 @@ import { GOODS, ISLANDS } from '../config/wirtschaft.js';
 import { SHIP_TYPES, insurancePays } from '../config/schiffe.js';
 import * as C from '../crew/crew.js';
 import * as WS from '../craft/workshop.js';
-import { MAP } from '../world/map.js';
 import { barrel, times, frameScene } from './workshopart.js';
 import { portrait } from './tavernart.js';
 
@@ -24,6 +23,7 @@ const EFFECT = {
   sell: n => `verkauft ${pct(n)} teurer`,
   wage: n => `${pct(n)} weniger Lohn für die Arbeiter`,
   haggle: n => `handelt überall ${pct(n)} bessere Preise aus`,
+  load: n => `lädt ${pct(n)} schneller`,
   cap: n => `+${pct(n)} Laderaum`,
   seamanship: n => `+${pct(n)} Segelkunst`,
   fight: n => `+${n.toLocaleString('de-DE')} Kampfkraft`,
@@ -154,26 +154,19 @@ export function createCrewScreen(ui) {
       !shops().length ? el('p', { className: 'hint' }, 'Du hast noch keine Werkstatt.') : s ? null : el('p', { className: 'ws-note' }, 'Ohne Werkstatt hat er nichts zu tun und bekommt auch keinen Lohn.')];
   }
 
-  /** Was eine Route gerade einbringt: { out, back, gain } */
+  const marketRow = (port, item) => { const p = ui.data().board[port].prices[item]; return { base: GOODS[item].base, stock: p.stock, target: p.target }; };
+  const holdOf = e => (e.ship ? C.capOf(e) : SHIP_TYPES.brigg.cargoCapacity);
+
+  /** Was eine Route gerade einbringt: { out, back } */
   function routeCheck(e, r) {
-    const cap = e.ship ? C.capOf(e) : SHIP_TYPES.brigg.cargoCapacity, h = C.boost(e).haggle ?? 0;
-    const row = (port, item) => { const p = ui.data().board[port]?.prices[item]; return { base: GOODS[item].base, stock: p.stock, target: p.target }; };
-    const leg = (item, from, to) => (item ? C.bestLoad(row(from, item), row(to, item), cap, Infinity, h) : null);
-    const out = leg(r.out, r.a, r.b), back = leg(r.back, r.b, r.a);
-    return { out, back, gain: (out?.gain ?? 0) + (back?.gain ?? 0) };
+    const leg = (item, from, to) => (item ? C.bestLoad(marketRow(from, item), marketRow(to, item), holdOf(e), Infinity, C.haggleOf(e)) : null);
+    return { out: leg(r.out, r.a, r.b), back: leg(r.back, r.b, r.a) };
   }
 
-  /** Beste Route zu den Preisen von jetzt, gemessen am Gewinn je Strecke */
+  /** Beste Route zu den Preisen von jetzt */
   function suggest(e) {
-    const ids = Object.keys(ISLANDS), items = Object.keys(GOODS).filter(ui.isCargo), at = id => MAP.islands.find(i => i.id === id).port;
-    let best = null;
-    for (const a of ids) for (const b of ids) {
-      if (a >= b) continue;
-      const top = (from, to) => items.map(i => ({ i, gain: routeCheck(e, from === a ? { a, b, out: i } : { a, b, back: i }).gain })).sort((x, y) => y.gain - x.gain)[0];
-      const out = top(a, b), back = top(b, a), score = (out.gain + back.gain) / (900 + Math.hypot(at(a).x - at(b).x, at(a).y - at(b).y));
-      if (!best || score > best.score) best = { score, r: { a, b, out: out.gain > 0 ? out.i : null, back: back.gain > 0 ? back.i : null } };
-    }
-    return best.r;
+    const { gain, ...route } = C.bestRoute(marketRow, Object.keys(GOODS).filter(ui.isCargo), holdOf(e), C.haggleOf(e), crew().list.filter(o => o !== e && o.route).map(o => o.route));
+    return route;
   }
 
   function routeView(e) {
@@ -194,7 +187,7 @@ export function createCrewScreen(ui) {
         dirty || !e.route ? btn('Route übernehmen', () => { drafts.delete(e.id); act({ action: 'crew_route', id: e.id, ...r }); }, { disabled: !valid }) : null,
         dirty ? btn('Verwerfen', change(() => drafts.delete(e.id)), { cls: 'plain' }) : null,
         btn('Beste Route von heute', change(() => drafts.set(e.id, suggest(e))), { cls: 'plain' })),
-      el('p', { className: 'hint' }, 'Ohne Lohn und Proviant gerechnet. Er fährt nur, wenn es sich zu den Preisen beim Ablegen lohnt.'));
+      el('p', { className: 'hint' }, 'Ohne Lohn und Proviant gerechnet. Er handelt etwas schlechter als du, mit jeder Stufe besser, und fährt nur, wenn es sich zu den Preisen beim Ablegen lohnt.'));
   }
 
   function shipPlace(e) {
@@ -254,7 +247,7 @@ export function createCrewScreen(ui) {
     const r = C.ROLES[e.role], l = C.levelOf(e), p = C.progress(e), [cls, text] = doing(e), away = e.ship?.at === 'sea';
     const bonus = effectText(C.boost({ ...e, perks: {} }), e.role), open = menu?.id === e.id ? menu.what : null;
     const toggle = what => change(() => { menu = open === what ? null : { id: e.id, what }; });
-    const learn = r.learn > 1 ? 'auf See, die Zeit zählt sechsfach' : 'Dienst';
+    const learn = r.learn > 1 ? `auf See, die Zeit zählt ${r.learn === 3 ? 'dreifach' : 'sechsfach'}` : 'Dienst';
     return el('div', { className: 'ws-paper mn-card' },
       el('div', { className: 'tv-head' }, portrait(e.look, e.name),
         el('div', { className: 'tv-info' },

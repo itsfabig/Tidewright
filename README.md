@@ -62,9 +62,9 @@ So spielt es sich:
 - **Neue Schiffe:** Die Werft verkauft Schaluppe (500 Gold), Brigg (1.500, größter Laderaum), Fregatte (3.500) und schwere Fregatte (9.000). Fregatten bauen nur Port Royal und Eichenholm. Du kannst bis zu fünf Schiffe besitzen und zwischen ihnen wechseln. Preise und Werte stehen in `src/config/schiffe.js`.
 - **Waren und Ketten:** 24 Waren in drei Produktionsketten: Schiffbau (Holz → Planken → Rumpfteile, Hanf → Tauwerk und Segeltuch), Eisen (Erz und Holzkohle → Eisen → Kanonen, Werkzeug, Munition) und Genuss (Baumwolle → Tuch → Kleidung, Zucker → Rum, Tabak → Zigarren). Jede Insel hat Schwerpunkte, jeden Rohstoff gibt es auf mindestens zwei Inseln.
 - **Werkstätten:** Der Knopf *Werkstätten* unten im Hafenfenster öffnet einen eigenen Bildschirm. Es gibt fünf Handwerke: Sägewerk, Schmiede, Weberei, Brennerei und Tabakstube. Jede Werkstatt kann nur die Rezepte ihres Handwerks und darf in jedem Hafen stehen. Du kannst bis zu drei führen (250, 750 und 2.000 Gold). Ob sich ein Ort lohnt, zeigt die Anzeige „Holz hier: billig, Planken hier: gefragt“.
-  - **Dauerproduktion:** Du wählst ein Rezept, und die Werkstatt stellt es in Schleife her, auch wenn du auf See oder abgemeldet bist. Sie hält an, wenn Rohstoffe fehlen, das Lager voll, die Kasse leer oder dein Stopp-Ziel erreicht ist.
+  - **Dauerproduktion:** Du wählst ein Rezept, und die Werkstatt stellt es in Schleife her. Sie arbeitet aber nur mit einem Verwalter oder solange du selbst in ihrem Hafen liegst, dann in einer Werkstatt gleichzeitig. Sie hält auch an, wenn Rohstoffe fehlen, das Lager voll, die Kasse leer oder dein Stopp-Ziel erreicht ist.
   - **Lager:** In der Ansicht *Lager* tippst du eine Ware an, wählst die Menge und verschiebst sie zwischen Laderaum, Hafenlager und Werkstatt. Das geht nur in dem Hafen, in dem die Werkstatt steht.
-  - **Verwalter:** Er kauft Rohstoffe bis zu deinem Höchstpreis und verkauft Ware ab deinem Mindestpreis. Löhne und Einkäufe zahlt er nur aus der Kasse der Werkstatt. Reine Automatik wirft mit Absicht kaum Gewinn ab, der kommt durch gute Standorte und eigene Fahrten.
+  - **Verwalter:** Ihn stellst du unter *Mannschaft* ein. Mit ihm läuft die Werkstatt auch, wenn du auf See oder abgemeldet bist. Er kauft Rohstoffe bis zu deinem Höchstpreis und verkauft Ware ab deinem Mindestpreis. Löhne und Einkäufe zahlt er nur aus der Kasse der Werkstatt. Reine Automatik wirft mit Absicht kaum Gewinn ab, der kommt durch gute Standorte und eigene Fahrten.
   - **Grundlinien:** Tempo, Ausbeute, Sparsamkeit, Qualität, Lager und Verwalter haben je fünf Stufen. Sie kosten Gold und Material und dauern 30 Minuten, 2 Stunden, 8 Stunden, 1 Tag und 3 Tage. Eine Werkstatt hat nur Platz für 18 der 30 Stufen, du musst dich also entscheiden.
   - **Wege:** Auf Stufe 3 und 5 wählst du je Linie einen von zwei Wegen, zum Beispiel *Massenware* (viel schneller, keine Meisterstücke) oder *Meisterstücke*. Die Wahl ist endgültig.
   - **Meisterstücke:** Mit etwas Qualität gelingt ab und zu ein Meisterstück. Ein Sammler zahlt dafür den Grundpreis des Durchgangs noch einmal in die Kasse, die Ware behältst du.
@@ -72,9 +72,20 @@ So spielt es sich:
   - **Alte Ausbauten** aus dem früheren Forschungsbaum rechnet der Server beim Laden in Stufen um: Ein fertiger Zweig wird zu einer fertigen Linie, freigeschaltete Rezepte bleiben, die Wege darfst du neu wählen. Eine neue Datenbank-Migration ist nicht nötig.
   - **Bericht:** Nach dem Anlegen steht im Hafenfenster, was in deiner Abwesenheit hergestellt, gekauft und verkauft wurde.
   - Produziert wird nur, solange der Server läuft, genau wie auf den Inseln. Mit `ZEITRAFFER=20` läuft alles zwanzigmal so schnell. Alle Zahlen stehen in `src/config/wirtschaft.js`.
+- **Mannschaft:** Der Knopf *Mannschaft* im Hafenfenster zeigt deine Angestellten. Du kannst zwei haben, jeder hat genau eine Aufgabe. So entscheidest du, ob du Handwerker, Händler oder Krieger bist.
+  - **Verwalter:** führt eine Werkstatt. Seinen Lohn nimmt er aus ihrer Kasse.
+  - **Handelskapitän:** fährt mit einem deiner Schiffe eine feste Route, auch wenn du offline bist. Du wählst zwei Häfen und die Ware für hin und zurück. Er läuft nur aus, wenn sich die Fahrt nach Lohn und Proviant lohnt.
+  - **Kriegskapitän:** segelt mit einem deiner Schiffe neben dir her, mit zweien sind es drei Schiffe. Er kämpft gegen jeden, der euch beschießt oder den du angreifst, auf andere Spieler schießt er nie zuerst.
+  - **Steuermann:** steuert dein eigenes Schiff auf der Seekarte besser als der einfache Autopilot und warnt früher.
+  - **Freischalten:** Platz 1 kostet 200 Gold und drei Fahrten in einen anderen Hafen. Platz 2 kostet 2.500 Gold, 40 Fahrten und einen Angestellten auf Stufe 3.
+  - **Können:** Mit den Dienststunden steigt jeder bis Stufe 5, auf Stufe 3 und 5 wählst du einen Perk. Der Lohn steigt mit. Wer die Aufgabe wechselt, arbeitet sich einen Tag lang ein und behält sein altes Können.
+  - **Mannschaftskasse:** Daraus kommen Lohn, Ware, Proviant, Kugeln und Reparaturen der Kapitäne, die Erlöse der Handelskapitäne gehen hinein.
+  - **Verlust:** Sinkt das Schiff eines Kapitäns, ist es weg (die Versicherung zahlt). Er selbst überlebt und fällt acht Stunden aus.
+  - **Umstieg:** Wer schon Werkstätten hatte, bekommt für die zwei am weitesten ausgebauten je einen Verwalter geschenkt.
+  - Freie Kapitäne aus der Taverne zählen nicht mit. Alle Zahlen stehen in `src/config/mannschaft.js`.
 - **Autopilot:** Auf See öffnet `N` (oder ein Tipp auf die Minikarte) die große Seekarte. Tippe auf einen Hafen oder auf Punkte im Meer und drück *Kurs setzen*, dann segelt dein Steuermann dorthin und umfährt Inseln.
   - Er braucht etwa 15 bis 20 % länger als ein guter Spieler. Selbst segeln lohnt sich also weiter.
-  - Er weicht Feinden nicht aus und schießt nicht. Kommt ein Pirat oder ein fremder Spieler in Sicht, läutet die Glocke. Lenken, Segel setzen oder Feuern übernimmt sofort.
+  - Er weicht Feinden nicht aus (das kann nur ein angestellter Steuermann mit dem Perk *Ausweicher*) und schießt nicht. Kommt ein Pirat oder ein fremder Spieler in Sicht, läutet die Glocke. Lenken, Segel setzen oder Feuern übernimmt sofort.
   - Er fährt nur eine Fahrt, solange du online bist, ohne Schleifen und ohne Handel. Im Nebel steuert er nicht (den gibt es erst mit der großen Karte).
   - Zahlen zum Nachstellen stehen in `src/world/course.js`.
 - **Taverne und freie Kapitäne:** Der Knopf *Taverne* im Hafenfenster zeigt die freien Kapitäne, die gerade dort liegen. Sie haben ein eigenes Schiff und fahren eine einzelne Fracht für dich.
@@ -133,13 +144,16 @@ npm run spieler -- 12 --mix haendler=4,handwerker=6,pirat=2
 npm run spieler -- 48 --ausbau nie             Werkstätten ohne Ausbau (oder lohnt, alles)
 npm run spieler -- 24 --fertig tief            Werkstätten ab dem Bau ausgebaut (breit: 6 Linien auf 3, tief: 3 auf 5)
 npm run spieler -- 24 --gilde 6 --gildenziel blockade     dazu 6 Spieler, die sich absprechen
+npm run spieler -- 24 --gilde 6 --gildenziel ueberfall --flotte 2    jeder Räuber hat 2 Kriegskapitäne (0 bis 2)
+npm run spieler -- 24 --dienststufe 5          alle Angestellten sind von Anfang an da und auf Stufe 5
+npm run spieler -- 24 --ohne-mannschaft        Vergleich: niemand stellt jemanden ein
 npm run spieler -- 24 --spieler 0              Vergleich: nur NPCs
 npm run spieler -- 1 --tempo 20                genau 20-mal so schnell wie echt
 ```
 
 Mit `--gilde` kommt eine Gruppe dazu, die zusammen online ist und den anderen schadet. `--gildenziel` bestimmt, wie: `blockade` (Proviant und Munition leer kaufen), `markt` (Waren leer kaufen und teuer zurückverkaufen), `auftrag` (Mangel erzeugen und den Stadtauftrag selbst beliefern), `ueberfall` (im Rudel vor den Häfen jagen) oder `alles`. `handel` ist der Vergleichslauf: gleich viele Köpfe, aber normale Händler. Mit `--gildengold 20000` ist die Gilde von Anfang an reich. Die Auswertung stellt dann Einzelspieler und Gilde gegenüber.
 
-Spielstile: `haendler`, `handwerker` (baut aus, was sich bezahlt macht), `ausbauer` (baut alles aus), `pirat` und `cozy` (kurze Sitzungen, Post, eine Werkstatt mit Verwalter). Weitere Optionen: `--startwert 7` für einen anderen Verlauf, `--dauer-online` ohne Pausen, `--json datei.json` für alle Messwerte. Am Ende stehen Verdienst je Spielstil, Goldmenge, Gewinn jeder Werkstatt, Preise, Lager und ob eine Insel stillsteht.
+Spielstile: `haendler` (zwei Handelskapitäne), `geleit` (Händler mit zwei Kriegskapitänen, nur über `--mix`), `handwerker` (zwei Verwalter, baut aus, was sich bezahlt macht), `ausbauer` (baut alles aus), `pirat` und `cozy` (kurze Sitzungen, Post, eine Werkstatt mit Verwalter). Weitere Optionen: `--startwert 7` für einen anderen Verlauf, `--dauer-online` ohne Pausen, `--json datei.json` für alle Messwerte. Am Ende stehen Verdienst je Spielstil, Goldmenge, Gewinn jeder Werkstatt, Preise, Lager und ob eine Insel stillsteht.
 
 ### Beobachter-Modus (God Mode)
 
@@ -247,10 +261,13 @@ src/
   config/
     wirtschaft.js       Konfiguration: Waren, Rezepte, Werkstatttypen, Grund- und Fachlinien, Inseln (zum Nachbalancieren)
     kapitaene.js        Freie Kapitäne: wer unterwegs ist, Heuer, Ausrüstung
+    mannschaft.js       Angestellte: Aufgaben, Löhne, Stufen, Perks, Freischaltung, Flotte
     wetter.js           Wetter: Sturmstufen, Flaute, Häufigkeit, Schäden, Notmast
     schiffe.js          Schiffe der Spieler: Preise, Laderaum, Versicherung
   craft/
     workshop.js         Werkstatt-Regeln: Dauerproduktion, Verwalter, Ausbau in Stufen, Standortanzeige
+  crew/
+    crew.js             Mannschaft-Regeln: Stufen, Lohn, Aufgaben, Handelsroute, Speicherformat, Umstieg
   client/               Alles, was nur im Browser läuft
     main.js             Spielschleife Einzelspieler: Eingabe, Simulation, Darstellung
     online.js           Spielschleife Mehrspieler: Eingabe an Server, Snapshots anzeigen
@@ -262,6 +279,8 @@ src/
     tavern.js           Taverne: freie Kapitäne, Auftrag, laufende Fahrten
     tavernart.js        Gezeichneter Schankraum und Porträts (SVG)
     taverne.css         Aussehen der Taverne
+    mannschaft.js       Mannschaft: Angestellte, Route, Kasse, Hinweis zum Umstieg
+    mannschaft.css      Aussehen der Mannschaft
     minimap.js          Minikarte mit Inseln, Schiffen, Schutzzonen und Postziel
     chart.js            Große Seekarte: Kurs für den Autopiloten, Leiste mit Alarm
     autopilot.css       Aussehen der Seekarte und der Leiste
@@ -299,6 +318,8 @@ server/
   autopilot.mjs         Steuermann auf dem Schiff eines Spielers: Kurs halten, Feinde melden
   captains.mjs          Freie Kapitäne in der Welt: Angebot, Ausrüstung, Fahrt, Reparatur
   charters.mjs          Frachtaufträge der Spieler an freie Kapitäne, Buchung und Speichern
+  crew.mjs              Mannschaft: Aktionen der Spieler, Geschäft der Kapitäne im Hafen
+  fleet.mjs             Schiffe der angestellten Kapitäne auf See: Handelsfahrt, Geleit, Kampf
   orders.mjs            Stadtaufträge mit Bonus und Postfahrten
   workshops.mjs         Lässt alle Werkstätten laufen, prüft und speichert die Aktionen der Spieler
   accounts.mjs          Anmeldung prüfen, Spielerdaten in Supabase lesen und schreiben
@@ -318,12 +339,13 @@ test/pirates.test.js    Tests für Rümpfe und Piratenstufen
 test/ships.test.js      Tests für Schiffsverlust, Versicherung und Werft
 test/orders.test.js     Tests für Stadtaufträge, Postfahrten und Einführung
 test/workshop.test.js   Tests für Warenliste, Rezepte, Werkstatt (Regeln, Speicher-Konto, Server) und Händlerrouten
+test/crew.test.js       Tests für Mannschaft, Handelskapitäne, Geleit und Umstieg
 test/spieler-sim.test.js Tests der Spieler-Simulation und des Servers ohne eigene Uhr
 scripts/serve.mjs       Mini-Webserver für npm start (auch vom Server genutzt)
 scripts/bots.mjs        KI-Kapitäne, die sich wie Spieler verbinden (npm run bots)
 scripts/wirtschaft-sim.mjs  Was bringen Werkstätten? Simulation ohne Browser (npm run simulation)
 scripts/spieler-sim.mjs KI-Spieler in der ganzen Spielwelt, vorgespult (npm run spieler)
-scripts/ki/             KI-Spieler: spieler.mjs (Spielstile, Segeln, Handel), gilde.mjs, werkstatt.mjs, auswertung.mjs
+scripts/ki/             KI-Spieler: spieler.mjs (Spielstile, Segeln, Handel), gilde.mjs, werkstatt.mjs, mannschaft.mjs, auswertung.mjs
 ```
 
 ## Architektur: Logik und Darstellung getrennt
@@ -355,7 +377,7 @@ Der Mehrspieler-Server importiert `src/sim/` direkt in Node.js.
 - **Eigene Sicht.** Renderer, HUD und Sound zeigen immer das Schiff `player` als eigenes. `toWorldView()` in `net.js` benennt die Schiffe im Snapshot entsprechend um.
 - **Wirtschaft.** Lager und Bevölkerung der Inseln liegen im Speicher des Servers (`src/world/economy.js`), werden jede Minute fortgeschrieben und in der Datenbank (`world_state`) gesichert. Kauf und Verkauf rechnet der Server zum Preis aus dem Lager, die Datenbank bucht Gold und Ware in einer Transaktion.
 
-**Bewusst noch nicht gebaut:** mehrere Server je Kartenzone, Speichern der Position auf See, Wracks, Gilden, Handwerker und Verwalter mit Stufen, Meisterzeit.
+**Bewusst noch nicht gebaut:** mehrere Server je Kartenzone, Speichern der Position auf See, Wracks, Gilden, Fähigkeiten des eigenen Kapitäns, Meisterzeit.
 
 ## Tests
 
