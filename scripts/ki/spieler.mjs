@@ -404,6 +404,8 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
 
     // Pirat ohne Munition: Postfahrt, bis er wieder welche bekommt
     armed = ['rundkugel', 'kettenkugel', 'kartaetsche'].reduce((a, t) => a + count(t, 'hold'), 0) >= 50;
+    // Ein Räuber der Gilde ohne Geld für Reparatur und Munition verdient es sich erst wieder mit Handel
+    if (guild && (view.profile.gold < 250 || ship().hull < 70 || ship().rig < 70)) armed = false;
     route = S.hunts && armed ? { dest: null, cargo: [] } : chooseRoute(wantPort, guild?.post !== here && view.profile.gold >= SEAT_GOLD ? guild?.post : null);
     if (route.dest) {
       // Baumaterial, das es am Ziel des Ausbaus nicht gibt, unterwegs einsammeln
