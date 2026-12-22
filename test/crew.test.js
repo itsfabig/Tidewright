@@ -114,8 +114,9 @@ test('Ohne Verwalter läuft eine Werkstatt nur, solange der Spieler im Hafen lie
   const g = await game(), shop = () => g.server.workshops.entries.get(g.captain).all.shops[0];
   await g.ok({ action: 'ws_build', kind: 'saegewerk' });
   await g.ok({ action: 'trade', item: 'holz', qty: 40, place: 'hold' });
-  await g.ok({ action: 'ws_set', shop: 1, recipe: 'planken' });
+  assert.match((await g.ok({ action: 'ws_set', shop: 1, recipe: 'planken' })).message, /Rezept gewählt: Planken. Es fehlen noch Rohstoffe/);
   await g.ok({ action: 'ws_put', shop: 1, item: 'holz', qty: 40 });
+  assert.match((await g.ok({ action: 'ws_set', shop: 1, recipe: 'planken' })).message, /Stellt jetzt laufend Planken her/);
   await g.wait(600);
   const made = shop().store.planken;
   assert.ok(made > 0 && shop().cash === 0, 'selbst arbeiten kostet keinen Lohn');
