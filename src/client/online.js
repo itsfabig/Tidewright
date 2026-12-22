@@ -137,8 +137,8 @@ net = connect(new URLSearchParams(location.search).get('server') || defaultUrl()
       if (msg.mail) setMail(msg.mail.current);
       if (msg.workshop) daily = msg.workshop.daily ?? null;
       if (msg.tavern) setHired(msg.tavern.mine);
-      if (msg.port) dockedAt = msg.port.id;          // Schiff gewechselt: anderer Hafen
-      Guide.onPort(msg);
+      if (msg.home) dockedAt = msg.home;             // Schiff gewechselt: anderer Hafen
+      if (!msg.port?.remote) Guide.onPort(msg);      // eine Stadt aus der Ferne ist kein eigener Hafen
       port.handle(msg);
     } else if (msg.type === 'sailed') {
       if (msg.error) port.sailFailed(msg.error);

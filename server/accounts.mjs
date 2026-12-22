@@ -57,6 +57,9 @@
 //        Auftrag an einen freien Kapitän: Gold und Ware (take wie oben) abbuchen und den Auftrag anlegen
 //   charterFinish(id, { id, port, gold, goods, details }) -> Profil oder null (schon gebucht)
 //        Auftrag vorbei: Gold gutschreiben, Ware ins Hafenlager in `port` legen, Auftrag löschen
+//   trade, workshopApply und charterStart nehmen auch remote: true (Migration 11). Dann liegt `port` in
+//        der Ferne: Das Schiff muss nicht dort sein, und bewegt wird nur das Hafenlager. Ob der Spieler
+//        dort einen Verwalter hat, prüft vorher der Server (server/index.mjs).
 //   charterLeg(id, { id, port, gold, goods, take, data }) -> { profile, cargo } oder null
 //        Ende der Hinfahrt: bucht das Ergebnis, nimmt Ware für die Rückfahrt aus dem Lager in
 //        port (höchstens, was da ist) und speichert data als Rückfahrt (Migration 10)
@@ -79,6 +82,10 @@ export function playerError(text) {
   err.player = text;
   return err;
 }
+
+const NOT_ABOARD = 'Dein Schiff liegt in einem anderen Hafen, von hier geht nur das Hafenlager.';
+const total = items => Object.values(items ?? {}).reduce((a, n) => a + n, 0);
+const tradeText = (item, qty, gold) => `${Math.abs(qty)} × ${GOODS[item]?.name ?? item} für ${gold} Gold ${qty > 0 ? 'gekauft' : 'verkauft'}.`;
 
 /** Parameter der Hafen-Aktionen für die SQL-Funktionen */
 const PORT_RPC = {
@@ -137,6 +144,20 @@ export async function createAccounts({ url, secret }) {
     return data;
   }
 
+  /** Buchung in einer Stadt, in der das Schiff nicht liegt: Gold, Hafenlager und auf Wunsch Werkstatt oder Auftrag */
+  async function remoteApply(id, { port, gold = 0, take = {}, give = {}, workshop = null, charter = null, message = null }) {
+    if (total(take.hold) || total(give.hold)) throw playerError(NOT_ABOARD);
+    try {
+      return await rpc('remote_apply', {
+        p_id: id, p_port: port, p_gold: gold, p_take: take.store ?? {}, p_give: give.store ?? {},
+        p_workshop: workshop, p_charter: charter, p_message: message,
+      });
+    } catch (err) {
+      if (err.missing) throw playerError('Der Zugriff aus der Ferne braucht die Datenbank-Migration 11 (docs/supabase.md).');
+      throw err;
+    }
+  }
+
   return {
     /** Kurzer Test beim Start: Schlüssel gültig, Migration eingespielt? Rückgabe: Fehlertext oder null */
     async check() {
@@ -173,8 +194,9 @@ export async function createAccounts({ url, secret }) {
         p_ammo: cond.ammo ?? {}, p_outcome: outcome, p_gold: gold, p_details: details,
       }),
     releaseShips: () => rpc('release_ships', {}),
-    trade: (id, { port, item, qty, gold, place }) =>
-      rpc('world_trade', { p_id: id, p_port: port, p_item: item, p_qty: qty, p_gold: gold, p_place: place }),
+    trade: (id, { port, item, qty, gold, place, remote = false }) => remote
+      ? remoteApply(id, { port, gold: qty > 0 ? gold : -gold, [qty > 0 ? 'give' : 'take']: { store: { [item]: Math.abs(qty) } }, message: tradeText(item, qty, gold) })
+      : rpc('world_trade', { p_id: id, p_port: port, p_item: item, p_qty: qty, p_gold: gold, p_place: place }),
     endVoyage: (id, ship, { port, cond, hold, wins = 0, lost = false, gold = 0, details = {} }) =>
       rpc('end_voyage', {
         p_id: id, p_ship: ship, p_port: port, p_hull: cond.hull, p_rig: cond.rig, p_crew: cond.crew,
@@ -191,8 +213,9 @@ export async function createAccounts({ url, secret }) {
       return rpc(...SHIP_RPC[action](id, args));
     },
     workshopGet: id => rpc('workshop_get', { p_id: id }),
-    workshopApply: (id, { version, port, data, gold = 0, take = {}, give = {}, message = null }) =>
-      rpc('workshop_apply', {
+    workshopApply: (id, { version, port, data, gold = 0, take = {}, give = {}, message = null, remote = false }) => remote
+      ? remoteApply(id, { port, gold, take, give, workshop: { version, data }, message })
+      : rpc('workshop_apply', {
         p_id: id, p_version: version, p_port: port, p_data: data, p_gold: gold,
         p_take: take, p_give: give, p_message: message,
       }),
@@ -200,8 +223,9 @@ export async function createAccounts({ url, secret }) {
       rpc('crew_apply', { p_id: id, p_version: version, p_data: data, p_gold: gold, p_change: { assign, release, lost, goods }, p_message: message }),
     workshopsAll: async () => (await rpc('workshops_all', {})) ?? [],
     workshopsSave: async rows => (await rpc('workshops_save', { p_rows: rows })) ?? [],
-    charterStart: (id, { id: charter, port, gold, take = {}, data, message = null }) =>
-      rpc('charter_start', { p_id: id, p_charter: charter, p_port: port, p_gold: gold, p_take: take, p_data: data, p_message: message }),
+    charterStart: (id, { id: charter, port, gold, take = {}, data, message = null, remote = false }) => remote
+      ? remoteApply(id, { port, gold, take, charter: { id: charter, data }, message })
+      : rpc('charter_start', { p_id: id, p_charter: charter, p_port: port, p_gold: gold, p_take: take, p_data: data, p_message: message }),
     charterFinish: (id, { id: charter, port, gold = 0, goods = {}, details = {} }) =>
       rpc('charter_finish', { p_id: id, p_charter: charter, p_port: port, p_gold: gold, p_goods: goods, p_details: details }),
     charterLeg: (id, { id: charter, port, gold = 0, goods = {}, take = {}, data }) =>
@@ -493,14 +517,14 @@ export function createMemoryAccounts(tokens = {}) {
       p.gold += gold;
       return profile(p);
     },
-    async trade(id, { port, item, qty, gold, place }) {
+    async trade(id, { port, item, qty, gold, place, remote = false }) {
       return transaction(id, p => {
-        const s = inPort(p), n = Math.abs(qty | 0), name = ITEM_TYPES[item]?.[0];
+        const s = remote ? null : inPort(p), n = Math.abs(qty | 0), name = ITEM_TYPES[item]?.[0];
         if (!name) throw playerError('Diese Ware gibt es nicht.');
-        if (s.port !== port) throw playerError('Dein Schiff liegt in einem anderen Hafen.');
+        if (s ? s.port !== port : place === 'hold') throw playerError(NOT_ABOARD);
         if (!n || n > R.maxTrade) throw playerError('Bitte zwischen 1 und 1000 Stück handeln.');
         if (!Number.isInteger(gold) || gold < 0) throw playerError('Ungültiger Preis.');
-        const where = place === 'hold' ? [null, s.id] : [port, null];
+        const where = place === 'hold' ? [null, s?.id] : [port, null];
         if (place === 'hold' && !isCargo(item)) throw playerError('In den Laderaum kommen nur Handelswaren.');
         if (qty > 0) {
           if (place === 'hold' && cargoAboard(p, s) + n > s.cargoCapacity) {
@@ -508,11 +532,11 @@ export function createMemoryAccounts(tokens = {}) {
           }
           if (p.gold < gold) throw playerError(`Das kostet ${gold} Gold, du hast nur ${p.gold}.`);
           p.gold -= gold; add(p, item, n, ...where);
-          return `${n} × ${name} für ${gold} Gold gekauft.`;
+          return tradeText(item, qty, gold);
         }
         take(p, item, n, ...where);
         p.gold += gold;
-        return `${n} × ${name} für ${gold} Gold verkauft.`;
+        return tradeText(item, qty, gold);
       });
     },
     async endVoyage(id, shipId, { port, cond, hold = {}, wins = 0, lost = false, gold = 0 }) {
@@ -568,11 +592,11 @@ export function createMemoryAccounts(tokens = {}) {
       const w = get(id).workshop;
       return w ? clone(w) : null;
     },
-    async workshopApply(id, { version, port, data, gold = 0, take: out = {}, give: back = {}, message = null }) {
+    async workshopApply(id, { version, port, data, gold = 0, take: out = {}, give: back = {}, message = null, remote = false }) {
       let ws;
       const res = transaction(id, p => {
-        const s = inPort(p);
-        if (s.port !== port) throw playerError('Dein Schiff liegt in einem anderen Hafen als die Werkstatt.');
+        const s = remote ? null : inPort(p);
+        if (s ? s.port !== port : total(out.hold) || total(back.hold)) throw playerError(s ? 'Dein Schiff liegt in einem anderen Hafen als die Werkstatt.' : NOT_ABOARD);
         const cur = p.workshop?.version ?? 0;
         if (version !== cur) {
           throw playerError(!cur ? 'Du hast noch keine Werkstatt.' : version === 0 ? 'Du hast schon eine Werkstatt.' : 'Die Werkstatt hat sich gerade geändert. Bitte noch einmal.');
@@ -642,10 +666,10 @@ export function createMemoryAccounts(tokens = {}) {
       }
       return saved;
     },
-    async charterStart(id, { id: charter, port, gold, take: out = {}, data, message = null }) {
+    async charterStart(id, { id: charter, port, gold, take: out = {}, data, message = null, remote = false }) {
       return transaction(id, p => {
-        const s = inPort(p);
-        if (s.port !== port) throw playerError('Dein Schiff liegt in einem anderen Hafen.');
+        const s = remote ? null : inPort(p);
+        if (s ? s.port !== port : total(out.hold)) throw playerError(NOT_ABOARD);
         pay(p, gold);
         for (const [item, n] of Object.entries(out.store ?? {})) take(p, item, n, port, null);
         for (const [item, n] of Object.entries(out.hold ?? {})) take(p, item, n, null, s.id);

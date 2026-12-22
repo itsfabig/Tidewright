@@ -106,11 +106,11 @@ export function managerMarket(eco, port, blocked = () => false) {
   };
 }
 
-/** Bestände des Spielers im Hafen: Hafenlager ('store') und Laderaum ('hold') */
-function counter(profile, port) {
-  const ship = activeShip(profile);
+/** Bestände des Spielers im Hafen: Hafenlager ('store') und Laderaum ('hold'). remote: Sein Schiff liegt woanders */
+function counter(profile, port, remote) {
+  const ship = remote ? null : activeShip(profile);
   return (item, place) => (profile?.items ?? [])
-    .filter(i => i.type === item && (place === 'hold' ? i.ship === ship?.id : i.port === port))
+    .filter(i => i.type === item && (place === 'hold' ? ship && i.ship === ship.id : i.port === port))
     .reduce((a, i) => a + i.quantity, 0);
 }
 
@@ -128,11 +128,12 @@ function fitsAboard(profile, item, n) {
  * Eine Aktion auf dem Entwurf `all` ausführen (reine Planung).
  * Rückgabe: { gold, take, give, message } für store.workshopApply
  */
-function plan(all, { action, args }, { profile, port, now, timeScale }) {
-  const count = counter(profile, port);
+function plan(all, { action, args }, { profile, port, now, timeScale, remote = false }) {
+  const count = counter(profile, port, remote);
   const have = item => count(item, 'store') + count(item, 'hold');
   const check = r => { if (r?.error) throw playerError(r.error); return r; };
 
+  if (remote && (args.place === 'hold' || action === 'ws_load')) throw playerError('Dein Schiff liegt nicht hier, umladen kannst du nur vor Ort.');
   if (action === 'ws_build') {
     const gold = WS.buildCost(all), name = WS.WORKSHOP_TYPES[args.kind].name;
     if (gold == null) throw playerError(`Mehr als ${WS.MAX_SHOPS} Werkstätten kannst du nicht führen.`);
@@ -356,6 +357,9 @@ export function createWorkshops({ eco, blocked = () => false, portOf = () => nul
       };
     },
 
+    /** Städte, in denen gerade ein Verwalter des Spielers arbeitet: [{ port, name }] */
+    townsOf: captain => { const e = entries.get(captain); return e && !e.broken ? Crew.townsOf(e.all, now()) : []; },
+
     /** Mannschaft des Spielers für die Anzeige */
     crewOf: captain => entries.get(captain)?.all.crew ?? null,
 
@@ -373,8 +377,8 @@ export function createWorkshops({ eco, blocked = () => false, portOf = () => nul
       });
     },
 
-    /** Aktion eines Spielers. port: Hafen, in dem sein Schiff liegt. */
-    async action(store, captain, req, { port, name }) {
+    /** Aktion eines Spielers. port: Hafen, in dem sein Schiff liegt. remote: Stadt, in der ihn sein Verwalter vertritt */
+    async action(store, captain, req, { port, name, remote = false }) {
       const e = await entry(store, captain, name);
       return locked(e, async () => {
         run(e);
@@ -385,10 +389,10 @@ export function createWorkshops({ eco, blocked = () => false, portOf = () => nul
         }
         const { profile } = await store.portState(captain);
         const all = structuredClone(e.all);
-        const p = (req.action.startsWith('crew_') ? planCrew : req.action.startsWith('daily_') ? planDaily : plan)(all, req, { profile, port, now: now(), timeScale });
+        const p = (req.action.startsWith('crew_') ? planCrew : req.action.startsWith('daily_') ? planDaily : plan)(all, req, { profile, port, now: now(), timeScale, remote });
         const res = await book(e, captain, () => (p.ships
           ? store.crewApply(captain, { version: e.version, data: all, gold: p.gold ?? 0, message: p.message, ...p.ships })
-          : store.workshopApply(captain, { version: e.version, port, data: all, gold: p.gold ?? 0, take: p.take, give: p.give, message: p.message })));
+          : store.workshopApply(captain, { version: e.version, port, data: all, gold: p.gold ?? 0, take: p.take, give: p.give, message: p.message, remote })));
         e.all = all; e.version = res.workshop.version; e.dirty = false;
         const { workshop, ...rest } = res;
         return rest;

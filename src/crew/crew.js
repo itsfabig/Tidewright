@@ -119,6 +119,16 @@ export function mateOf(crew, now) {
 
 export const managerOf = (crew, shopId, now) => crew.list.find(e => e.role === 'verwalter' && e.shop === shopId && !absence(e, now)) ?? null;
 
+/** Städte, in denen ein Verwalter den Spieler vertritt: [{ port, name }]. Dort handelt er auch aus der Ferne. */
+export function townsOf(all, now) {
+  const out = [];
+  for (const s of all.shops) {
+    const m = managerOf(all.crew, s.id, now);
+    if (m && !out.some(t => t.port === s.port)) out.push({ port: s.port, name: m.name });
+  }
+  return out;
+}
+
 /**
  * Jede Werkstatt bekommt shop.staff: { by: 'manager', id, boost }, { by: 'self' } oder
  * { by: null }. port: Hafen, in dem der Spieler gerade ist (online und nicht auf See),
