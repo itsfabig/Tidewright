@@ -1,23 +1,32 @@
 // =====================================================================
 // FRACHTAUFTRÄGE an freie Kapitäne (Taverne). Ein Spieler heuert einen
-// Kapitän für genau eine Fahrt an und gibt ihm Ware mit.
+// Kapitän für genau eine Fahrt an, auf Wunsch hin und zurück.
 //
 // Der Browser schickt { type: 'port', action: 'cap_...', ... }:
-//   cap_hire { captain, to, cargo: { hold, store, market }, sell, max }
+//   cap_hire { captain, to, cargo: { hold, store, market }, sell, back, max }
 //        cargo: Ware { ware: menge } aus Laderaum, Hafenlager und frisch vom Markt
 //        sell:  am Ziel verkaufen (true) oder ins eigene Hafenlager legen
+//        back:  Rückfahrt in den Starthafen { cargo: { store, market }, sell } oder null. Die Ware
+//               kommt aus dem eigenen Hafenlager am Ziel oder wird dort frisch gekauft.
+//               Mit Rückfahrt darf die Hinfahrt leer sein (Ware abholen).
 //        max:   Gesamtpreis, den der Spieler gesehen hat. Ist es teurer geworden, passiert nichts.
 //   cap_seen                       Berichte gelesen
 //
 // Geld: Der ganze Preis verlässt sofort die Kasse des Spielers. Die Anzahlung
 // bekommt der Kapitän (davon rüstet er aus), der Rest liegt beim Wirt. Kommt
 // das Schiff an, bekommt ihn der Kapitän, sinkt es, geht er zurück.
+// Für Ware, die er am Ziel kaufen soll, bekommt er Einkaufsgeld mit (Preis von
+// jetzt plus Reserve). Was davon übrig bleibt, kommt nach dem Einkauf zurück.
+//
+// Rückfahrt: Am Ziel wird die Hinfahrt gebucht und der Auftrag umgeschrieben
+// (charter_leg), Start und Ziel sind dann vertauscht. Ab da ist er ein ganz
+// normaler Auftrag mit `leg: 'zurueck'`.
 //
 // Speichern: Beim Anheuern bucht die Datenbank Gold und Ware ab und legt den
 // Auftrag an (charter_start), am Ende bucht sie das Ergebnis und löscht ihn
 // (charter_finish), jeweils als eine Transaktion. Ein Auftrag kann so nie
 // doppelt ausgezahlt werden. Startet der Server neu, läuft der Kapitän mit
-// derselben Ladung noch einmal aus dem Starthafen aus.
+// derselben Ladung noch einmal aus dem letzten Hafen aus.
 //
 // Später kommen Geleitschutz und fest angestellte Kapitäne dazu. Dafür hat
 // jeder Auftrag ein `kind` (bisher nur 'fracht').
@@ -26,29 +35,34 @@
 import { randomUUID } from 'node:crypto';
 import { MAP, islandById } from '../src/world/map.js';
 import * as Eco from '../src/world/economy.js';
-import { CAPTAIN_RULES as R } from '../src/config/kapitaene.js';
+import { CAPTAIN_RULES as R, purseFor } from '../src/config/kapitaene.js';
 import { SHIP_TYPES } from '../src/config/schiffe.js';
 import { playerError } from './accounts.mjs';
 
 const { GOODS, isCargo } = Eco;
 const RETRY = 30;                // Sekunden, bis eine gescheiterte Buchung wiederholt wird
 const NEWS_MAX = 10;
-const SOURCES = ['hold', 'store', 'market'];
+const SOURCES = ['hold', 'store', 'market'], BACK_SOURCES = ['store', 'market'];
+const NOBODY = '00000000-0000-0000-0000-000000000000';
 
 const total = items => Object.values(items).reduce((a, n) => a + n, 0);
 const portName = id => islandById(id)?.name ?? id;
 const goodsText = items => Object.entries(items).filter(([, n]) => n > 0).map(([i, n]) => `${n} ${GOODS[i]?.name ?? i}`).join(', ');
 
-/** Anfrage prüfen. Rückgabe: { action, args } oder null */
-export function sanitizeCharterRequest(msg) {
-  if (msg?.action === 'cap_seen') return { action: 'cap_seen', args: {} };
-  if (msg?.action !== 'cap_hire') return null;
-  if (typeof msg.captain !== 'string' || msg.captain.length > 16 || typeof msg.to !== 'string' || !islandById(msg.to)) return null;
-  if (!Number.isInteger(msg.max) || msg.max < 0 || !msg.cargo || typeof msg.cargo !== 'object') return null;
+/** Mengen aus mehreren Quellen zusammenzählen */
+function sum(...parts) {
+  const all = {};
+  for (const items of parts) for (const [item, n] of Object.entries(items)) all[item] = (all[item] || 0) + n;
+  return all;
+}
+
+/** Ladung aus einer Anfrage: { quelle: { ware: menge } } oder null, wenn etwas nicht stimmt */
+function readCargo(raw, sources) {
+  if (!raw || typeof raw !== 'object') return null;
   const cargo = {};
-  for (const src of SOURCES) {
+  for (const src of sources) {
     cargo[src] = {};
-    const from = msg.cargo[src];
+    const from = raw[src];
     if (from == null) continue;
     if (typeof from !== 'object') return null;
     for (const [item, n] of Object.entries(from)) {
@@ -56,7 +70,24 @@ export function sanitizeCharterRequest(msg) {
       cargo[src][item] = n;
     }
   }
-  return { action: 'cap_hire', args: { captain: msg.captain, to: msg.to, cargo, sell: msg.sell === true, max: msg.max } };
+  return cargo;
+}
+
+/** Anfrage prüfen. Rückgabe: { action, args } oder null */
+export function sanitizeCharterRequest(msg) {
+  if (msg?.action === 'cap_seen') return { action: 'cap_seen', args: {} };
+  if (msg?.action !== 'cap_hire') return null;
+  if (typeof msg.captain !== 'string' || msg.captain.length > 16 || typeof msg.to !== 'string' || !islandById(msg.to)) return null;
+  if (!Number.isInteger(msg.max) || msg.max < 0) return null;
+  const cargo = readCargo(msg.cargo, SOURCES);
+  if (!cargo) return null;
+  let back = null;
+  if (msg.back != null) {
+    const load = readCargo(msg.back.cargo, BACK_SOURCES);
+    if (!load) return null;
+    back = { cargo: load, sell: msg.back.sell === true };
+  }
+  return { action: 'cap_hire', args: { captain: msg.captain, to: msg.to, cargo, sell: msg.sell === true, back, max: msg.max } };
 }
 
 /**
@@ -69,6 +100,7 @@ export function createCharters({ eco, captains, orders, onNews = () => {}, note 
   const list = new Map();          // Auftrags-ID -> Auftrag
   const news = new Map();          // Kapitän (Spieler) -> [{ text, bad }]
   const failed = new Map();        // Konten-Schnittstelle -> Text (Migration fehlt oder Datenbank weg)
+  const oneWay = new Set();        // Konten-Schnittstellen ohne Migration 10: nur einfache Fahrten
   const starting = new Map();      // Spieler -> Aufträge, die gerade gebucht werden
 
   const mine = owner => [...list.values()].filter(c => c.owner === owner);
@@ -94,6 +126,9 @@ export function createCharters({ eco, captains, orders, onNews = () => {}, note 
         ch.captainId = c.id;
         list.set(ch.id, ch);
       }
+      // Ohne Migration 10 ließe sich eine Rückfahrt am Ziel nicht buchen, also gar nicht erst anbieten
+      try { await store.charterLeg(NOBODY, { id: NOBODY, port: MAP.islands[0].id, data: {} }); oneWay.delete(store); }
+      catch (err) { oneWay.add(store); log(`Keine Rückfahrten für freie Kapitäne, vermutlich fehlt die Datenbank-Migration 10 (docs/supabase.md): ${err.message}`); }
     } catch (err) {
       failed.set(store, err.missing ? 'Freie Kapitäne brauchen die Datenbank-Migration 8 (docs/supabase.md).' : 'Die Taverne ist gerade geschlossen, die Datenbank antwortet nicht.');
       log(`Aufträge der freien Kapitäne nicht geladen: ${err.message}`);
@@ -102,18 +137,19 @@ export function createCharters({ eco, captains, orders, onNews = () => {}, note 
 
   // ------------------------------------------------------------ Anheuern
 
-  async function hire(store, owner, { captain, to, cargo, sell, max }, { port, name }) {
+  async function hire(store, owner, { captain, to, cargo, sell, back = null, max }, { port, name }) {
     if (failed.has(store)) throw playerError(failed.get(store));
+    if (back && oneWay.has(store)) throw playerError('Rückfahrten brauchen die Datenbank-Migration 10 (docs/supabase.md).');
     const c = captains().get(captain);
     if (!c || c.port !== port || !captains().hireable(c)) throw playerError('Dieser Kapitän ist nicht mehr frei.');
     if (to === port) throw playerError('Da liegt das Schiff schon.');
     if (mine(owner).length + (starting.get(owner) ?? 0) >= R.maxPerPlayer) throw playerError(`Mehr als ${R.maxPerPlayer} Fahrten gleichzeitig kannst du nicht in Auftrag geben.`);
     if (!captains().fit(c)) throw playerError(`${c.name} muss das Schiff erst reparieren.`);
 
-    const load = {};
-    for (const src of SOURCES) for (const [item, n] of Object.entries(cargo[src])) load[item] = (load[item] || 0) + n;
-    if (!total(load)) throw playerError('Gib dem Kapitän Ware mit.');
-    if (total(load) > c.cap) throw playerError(`In den Laderaum passen nur ${c.cap} Stück.`);
+    const load = sum(...SOURCES.map(src => cargo[src])), home = back ? sum(...BACK_SOURCES.map(src => back.cargo[src])) : {};
+    if (back && !total(home)) throw playerError('Wähl Ware für die Rückfahrt.');
+    if (!total(load) && !back) throw playerError('Gib dem Kapitän Ware mit.');
+    if (total(load) > c.cap || total(home) > c.cap) throw playerError(`In den Laderaum passen nur ${c.cap} Stück.`);
 
     // Ware vom Markt: nichts, was die Stadt selbst dringend sucht
     const stock = eco().ports[port].stock;
@@ -128,14 +164,23 @@ export function createCharters({ eco, captains, orders, onNews = () => {}, note 
         goodsGold += Eco.buy(eco(), port, item, n);
         bought.push([item, n]);
       }
-      const q = captains().quote(c, to);
+      // Einkauf am Ziel: Der Preis kann bis dahin steigen, darum mit Reserve
+      let there = 0;
+      for (const [item, n] of Object.entries(back?.cargo.market ?? {})) {
+        if (orders.find(to, item)) throw playerError(`${GOODS[item].name} wird in ${portName(to)} dringend gesucht. Die Stadt gibt nichts davon ab.`);
+        const gold = Eco.quoteBuy(eco(), to, item, n);
+        if (gold == null) throw playerError(`In ${portName(to)} gibt es gerade nur ${Math.floor(eco().ports[to].stock[item])} ${GOODS[item].name}.`);
+        there += gold;
+      }
+      const purse = purseFor(there);
+      const q = captains().quote(c, to, !!back);
       if (q.kit.missing) throw playerError(`Hier gibt es nicht genug Proviant. ${c.name} kann nicht auslaufen.`);
-      const gold = q.price + goodsGold;
+      const gold = q.price + goodsGold + purse;
       if (gold > max) throw playerError(`Die Preise haben sich geändert, es kostet jetzt ${gold} Gold. Bitte noch einmal bestätigen.`);
       undoKit = captains().buyKit(c, q.kit);
 
       const ch = {
-        id: randomUUID(), kind: 'fracht', from: port, to, cargo: load, sell, price: q.price, advance: q.advance, rest: q.rest, goodsGold,
+        id: randomUUID(), kind: 'fracht', from: port, to, cargo: load, sell, price: q.price, advance: q.advance, rest: q.rest, goodsGold, purse, leg: 'hin', back,
         captain: captains().snapshot(c), captainName: c.name, shipName: `${SHIP_TYPES[c.hull].name} ${c.shipName}`,
       };
       const free = captains().reserve(c);
@@ -144,7 +189,7 @@ export function createCharters({ eco, captains, orders, onNews = () => {}, note 
       try {
         res = await store.charterStart(owner, {
           id: ch.id, port, gold, take: { hold: cargo.hold, store: cargo.store }, data: ch,
-          message: `${c.name} läuft mit ${goodsText(load)} nach ${portName(to)} aus. ${q.advance} Gold Anzahlung, ${q.rest} Gold liegen beim Wirt.`,
+          message: `${c.name} läuft ${total(load) ? `mit ${goodsText(load)}` : 'leer'} nach ${portName(to)} aus${back ? ` und kommt mit ${goodsText(home)} zurück` : ''}. ${q.advance} Gold Anzahlung, ${q.rest} Gold liegen beim Wirt.`,
         });
       } finally {
         free();
@@ -153,7 +198,7 @@ export function createCharters({ eco, captains, orders, onNews = () => {}, note 
       Object.assign(ch, { owner, ownerName: name, store, captainId: c.id, result: null });
       list.set(ch.id, ch);
       captains().launch(c, to, load, ch);
-      note(`${name} heuert ${c.name} an: ${goodsText(load)} von ${portName(port)} nach ${portName(to)} für ${q.price} Gold`, port);
+      note(`${name} heuert ${c.name} an: ${goodsText(load) || 'leer'} von ${portName(port)} nach ${portName(to)}${back ? `, zurück mit ${goodsText(home)},` : ''} für ${q.price} Gold`, port);
       return res;
     } catch (err) {
       undo();
@@ -169,6 +214,8 @@ export function createCharters({ eco, captains, orders, onNews = () => {}, note 
     ch.settling = true;
     const r = ch.result;
     try {
+      if (r.next && ch.owner) { await turn(ch, r); return; }
+      r.free?.();
       const profile = ch.owner ? await ch.store.charterFinish(ch.owner, { id: ch.id, port: r.port, gold: r.gold, goods: r.goods, details: { ausgang: r.outcome } }) : null;
       list.delete(ch.id);
       report(ch, r.text, { bad: r.bad, profile });
@@ -180,12 +227,41 @@ export function createCharters({ eco, captains, orders, onNews = () => {}, note 
     }
   }
 
-  /** Kapitän ist am Ziel: Ware ausladen oder verkaufen */
+  /** Hinfahrt buchen, Ware aus dem Lager dazunehmen und den Kapitän zurückschicken */
+  async function turn(ch, r) {
+    const res = await ch.store.charterLeg(ch.owner, { id: ch.id, port: r.port, gold: r.gold, goods: r.goods, take: r.take, data: r.next });
+    r.free();
+    if (!res) { list.delete(ch.id); return; }              // Auftrag gibt es in der Datenbank nicht mehr
+    const c = captains().get(ch.captainId), { cargo } = res;
+    Object.assign(ch, r.next, { cargo, result: null });
+    captains().sendOn(c, ch.to, cargo, ch);
+    const missing = Object.fromEntries(Object.entries(r.want).map(([item, n]) => [item, n - (cargo[item] ?? 0)]).filter(([, n]) => n > 0));
+    const load = total(cargo) ? `Zurück nach ${portName(ch.to)} geht es mit ${goodsText(cargo)}.` : `Zurück nach ${portName(ch.to)} fährt das Schiff leer.`;
+    const short = total(missing) ? ` Nicht zu bekommen: ${goodsText(missing)}.` : '';
+    const change = r.change ? ` ${r.change} Gold Einkaufsgeld sind übrig und wieder bei dir.` : '';
+    report(ch, `${r.text} ${load}${short}${change}`, { bad: r.bad || total(missing) > 0, profile: res.profile });
+  }
+
+  /** Einkauf für die Rückfahrt mit dem Einkaufsgeld, so viel wie dafür zu haben ist. Rückgabe: { goods, spent } */
+  function shop(port, wanted, purse) {
+    const goods = {};
+    let spent = 0;
+    for (const [item, want] of Object.entries(wanted)) {
+      if (orders.find(port, item)) continue;
+      let n = Math.min(want, Math.floor(eco().ports[port].stock[item]));
+      while (n > 0 && Eco.quoteBuy(eco(), port, item, n) > purse - spent) n--;
+      if (n > 0) { spent += Eco.buy(eco(), port, item, n); goods[item] = n; }
+    }
+    return { goods, spent };
+  }
+
+  /** Kapitän ist am Ziel: Ware ausladen oder verkaufen, danach vielleicht zurück */
   function arrived({ captain, job: ch, port, cargo }) {
     const lost = total(ch.cargo) - total(cargo);
     const short = lost > 0 ? ` ${lost} Stück gingen auf der Flucht über Bord.` : '';
     let gold = 0, bonus = 0, text;
-    if (ch.sell || !ch.owner) {                            // ohne Besitzer (Gast ist weg) bleibt die Ware auf der Insel
+    if (!total(ch.cargo)) text = `${captain.name} ist in ${portName(port)} angekommen.`;
+    else if (ch.sell || !ch.owner) {                            // ohne Besitzer (Gast ist weg) bleibt die Ware auf der Insel
       for (const [item, n] of Object.entries(cargo)) {
         bonus += ch.owner ? orders.deliver(port, item, n).gold : 0;
         gold += Eco.sell(eco(), port, item, n);
@@ -195,15 +271,33 @@ export function createCharters({ eco, captains, orders, onNews = () => {}, note 
     } else text = `${captain.name} ist in ${portName(port)} angekommen. ${goodsText(cargo) || 'Nichts'} liegt in deinem Hafenlager.${short}`;
     note(`${captain.name} bringt ${goodsText(cargo) || 'nichts'} für ${ch.ownerName} nach ${portName(port)}${ch.sell ? ` und verkauft es für ${gold} Gold` : ''}`, port);
     ch.result = { outcome: 'angekommen', port, gold, goods: ch.sell ? {} : cargo, text, bad: lost > 0 };
+    if (ch.back && ch.owner) planReturn(ch, captain);
     settle(ch);
   }
 
-  /** Schiff verloren: Ladung weg, der Rest vom Honorar geht zurück */
+  /** Hinfahrt ist zu Ende: einkaufen und den Auftrag für die Rückfahrt vorbereiten. Gebucht wird in turn(). */
+  function planReturn(ch, c) {
+    const r = ch.result, { cargo, sell } = ch.back, { goods, spent } = shop(r.port, cargo.market, ch.purse);
+    r.free = captains().reserve(c);
+    captains().restock(c);
+    r.change = ch.purse - spent;
+    r.gold += r.change;
+    r.take = cargo.store;
+    r.want = sum(cargo.store, cargo.market);
+    r.next = {
+      kind: ch.kind, from: r.port, to: ch.from, cargo: goods, sell, price: ch.price, advance: ch.advance, rest: ch.rest, goodsGold: spent,
+      purse: 0, leg: 'zurueck', back: null, captain: captains().snapshot(c), captainName: ch.captainName, shipName: ch.shipName,
+    };
+    if (spent) note(`${c.name} kauft für ${ch.ownerName} in ${portName(r.port)} ${goodsText(goods)} für ${spent} Gold`, r.port);
+  }
+
+  /** Schiff verloren: Ladung weg, Restzahlung und Einkaufsgeld gehen zurück */
   function lost({ captain, job: ch }) {
+    const purse = ch.purse ?? 0;
     note(`${captain.name} ist mit der Ladung von ${ch.ownerName} verloren gegangen`, ch.from);
     ch.result = {
-      outcome: 'verloren', port: ch.from, gold: ch.rest, goods: {}, bad: true,
-      text: `${captain.name} wurde auf dem Weg nach ${portName(ch.to)} besiegt. Deine Ladung ist verloren, ${ch.rest} Gold Restzahlung bekommst du zurück.`,
+      outcome: 'verloren', port: ch.from, gold: ch.rest + purse, goods: {}, bad: true,
+      text: `${captain.name} wurde auf dem Weg nach ${portName(ch.to)} besiegt. ${total(ch.cargo) ? 'Deine Ladung ist verloren, ' : ''}${ch.rest} Gold Restzahlung${purse ? ` und ${purse} Gold Einkaufsgeld` : ''} bekommst du zurück.`,
     };
     settle(ch);
   }
@@ -225,7 +319,8 @@ export function createCharters({ eco, captains, orders, onNews = () => {}, note 
     const c = captains().get(ch.captainId);
     return {
       id: ch.id, captainId: ch.captainId, captain: ch.captainName, look: ch.captain.look, ship: ch.shipName, from: ch.from, to: ch.to, cargo: ch.cargo, sell: ch.sell,
-      price: ch.price, rest: ch.rest, seconds: ch.result ? 0 : captains().remaining(c),
+      leg: ch.leg ?? 'hin', back: ch.back ? { cargo: sum(...BACK_SOURCES.map(src => ch.back.cargo[src])), sell: ch.back.sell } : null,
+      price: ch.price, rest: ch.rest, purse: ch.purse ?? 0, seconds: ch.result ? 0 : captains().remaining(c),
       state: ch.result ? 'booking' : c.state === 'fleeing' ? 'fleeing' : c.shipId ? 'sailing' : 'shelter', at: c.shipId ? null : c.port,
     };
   });
@@ -237,14 +332,13 @@ export function createCharters({ eco, captains, orders, onNews = () => {}, note 
     view(store, owner, port) {
       const base = { news: news.get(owner) ?? [], mine: running(owner), max: R.maxPerPlayer };
       if (failed.has(store)) return { ...base, captains: [], unavailable: failed.get(store) };
+      const offer = q => ({ seconds: q.seconds, danger: q.danger, price: q.price, advance: q.advance, rest: q.rest, kit: q.kit.items, kitGold: q.kit.gold, missing: q.kit.missing });
       return {
-        ...base,
+        ...base, oneWay: oneWay.has(store),
         captains: captains().list.filter(c => c.port === port && captains().hireable(c)).map(c => ({
           ...publicCaptain(c), fit: captains().fit(c),
-          quotes: Object.fromEntries(MAP.islands.filter(i => i.id !== port).map(i => {
-            const q = captains().quote(c, i.id);
-            return [i.id, { seconds: q.seconds, danger: q.danger, price: q.price, advance: q.advance, rest: q.rest, kit: q.kit.items, kitGold: q.kit.gold, missing: q.kit.missing }];
-          })),
+          // je Ziel: einfache Fahrt, dazu `round` für hin und zurück
+          quotes: Object.fromEntries(MAP.islands.filter(i => i.id !== port).map(i => [i.id, { ...offer(captains().quote(c, i.id)), round: offer(captains().quote(c, i.id, true)) }])),
         })),
       };
     },
