@@ -1,50 +1,91 @@
 // =====================================================================
-// WERKSTÄTTEN auf dem Server: Anfragen aus dem Hafenfenster prüfen,
-// mit den Regeln aus src/craft/workshop.js planen und über die
-// Konten-Schnittstelle (accounts.mjs) als eine Transaktion speichern.
+// WERKSTÄTTEN auf dem Server: Die Produktion aller Spieler läuft hier im
+// Arbeitsspeicher weiter, auch wenn sie auf See oder abgemeldet sind.
+// Die Regeln stehen in src/craft/workshop.js.
 //
 // Der Browser schickt { type: 'port', action: 'ws_...', ... }:
-//   ws_build                         Werkstatt im aktuellen Hafen bauen
-//   ws_craft   { item, batches }      Auftrag starten
-//   ws_upgrade { branch }             Ausbau eines Zweigs starten
-//   ws_collect { item, qty, place }   fertige Ware ins Hafenlager ('store') oder in den Laderaum ('hold')
+//   ws_build   { kind }                    Werkstatt dieses Typs im aktuellen Hafen bauen
+//   ws_type    { shop, kind }              alte Werkstatt: Handwerk einmalig wählen
+//   ws_set     { shop, recipe, target }    Rezept für die Dauerproduktion, Stopp-Ziel (beides darf null sein)
+//   ws_rule    { shop, side, item, price } Verwalter: side 'buy' bis Preis, 'sell' ab Preis, null = aus
+//   ws_cash    { shop, gold }              Kasse: einzahlen (+) oder entnehmen (-)
+//   ws_put     { shop, item, qty }         Rohstoffe aus Hafenlager und Laderaum einlagern
+//   ws_collect { shop, item, qty, from, place }   Ware abholen: from 'store' | 'input', place 'store' (Hafenlager) | 'hold'
+//   ws_upgrade { shop, node }              Ausbau im Forschungsbaum starten
+//   ws_close   { shop }                    Werkstatt aufgeben (Ware ins Hafenlager, Kasse zurück)
+//   ws_seen                                Bericht gelesen
 //
-// Timer laufen in echter Zeit (Date.now() des Servers). Mit ZEITRAFFER
-// laufen sie entsprechend schneller.
+// Gold des Spielers und Ware im Hafen ändern sich nur bei diesen Aktionen,
+// jeweils als eine Transaktion in der Datenbank. Der Verwalter arbeitet nur
+// mit Kasse und Lager der Werkstatt, deshalb genügt es, seinen Stand jede
+// Minute zu sichern, zusammen mit der Wirtschaft der Inseln. Steht der
+// Server, steht auch die Produktion: Die Inseln laufen dann ja auch nicht.
 // =====================================================================
 
 import * as WS from '../src/craft/workshop.js';
-import { GOODS, isCargo } from '../src/world/economy.js';
+import * as Eco from '../src/world/economy.js';
 import { islandById } from '../src/world/map.js';
 import { playerError } from './accounts.mjs';
 
+const { GOODS, isCargo } = Eco;
+const RETRY = 30000;             // ms, bis nach einem Datenbankfehler neu geladen wird
+const NOTE_EVERY = 300;          // Sekunden zwischen zwei Sammelmeldungen je Werkstatt für den Beobachter
+
 const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
+const has = (obj, key) => typeof key === 'string' && Object.hasOwn(obj, key);
 
 /** Werkstatt-Anfrage prüfen. Rückgabe: { action, args } oder null */
 export function sanitizeWorkshopRequest(msg) {
   const a = msg?.action;
-  if (a === 'ws_build') return { action: a, args: {} };
-  if (a === 'ws_craft') {
-    const batches = int(msg.batches, 1, WS.WORKSHOP.maxBatches);
-    if (typeof msg.item !== 'string' || !Object.hasOwn(WS.RECIPES, msg.item) || !batches) return null;
-    return { action: a, args: { item: msg.item, batches } };
+  if (a === 'ws_seen') return { action: a, args: {} };
+  if (a === 'ws_build') return has(WS.WORKSHOP_TYPES, msg.kind) ? { action: a, args: { kind: msg.kind } } : null;
+  const shop = int(msg?.shop, 1, 1e9);
+  if (!shop) return null;
+  const ok = args => ({ action: a, args: { shop, ...args } });
+  if (a === 'ws_type') return has(WS.WORKSHOP_TYPES, msg.kind) ? ok({ kind: msg.kind }) : null;
+  if (a === 'ws_set') {
+    const target = msg.target == null ? null : int(msg.target, 1, WS.LIMITS.target);
+    if (msg.target != null && !target) return null;
+    if (msg.recipe != null && !has(WS.RECIPES, msg.recipe)) return null;
+    return ok({ recipe: msg.recipe ?? null, target });
   }
-  if (a === 'ws_upgrade') {
-    if (!WS.BRANCHES.includes(msg.branch)) return null;
-    return { action: a, args: { branch: msg.branch } };
+  if (a === 'ws_rule') {
+    const price = msg.price == null ? null : WS.cleanPrice(msg.price);
+    if ((msg.price != null && price == null) || !has(GOODS, msg.item) || (msg.side !== 'buy' && msg.side !== 'sell')) return null;
+    return ok({ side: msg.side, item: msg.item, price });
+  }
+  if (a === 'ws_cash') {
+    const gold = int(msg.gold, -1e9, WS.LIMITS.cash);
+    return gold ? ok({ gold }) : null;
+  }
+  if (a === 'ws_put') {
+    const qty = int(msg.qty, 1, 100000);
+    return qty && has(GOODS, msg.item) ? ok({ item: msg.item, qty }) : null;
   }
   if (a === 'ws_collect') {
-    if (typeof msg.item !== 'string' || !Object.hasOwn(GOODS, msg.item)) return null;
     const qty = msg.qty == null ? 0 : int(msg.qty, 1, 100000);
-    if (qty == null) return null;
-    return { action: a, args: { item: msg.item, qty, place: msg.place === 'hold' ? 'hold' : 'store' } };
+    if (qty == null || !has(GOODS, msg.item)) return null;
+    return ok({ item: msg.item, qty, from: msg.from === 'input' ? 'input' : 'store', place: msg.place === 'hold' ? 'hold' : 'store' });
   }
+  if (a === 'ws_upgrade') return has(WS.TREE, msg.node) ? ok({ node: msg.node }) : null;
+  if (a === 'ws_close') return ok({});
   return null;
 }
 
 const activeShip = profile => profile?.ships.find(s => s.id === profile.activeShip) ?? profile?.ships[0];
 const portName = id => islandById(id)?.name ?? id;
-const goodsText = items => Object.entries(items).map(([i, n]) => `${n} ${GOODS[i]?.name ?? i}`).join(', ');
+const goodsText = items => Object.entries(items).filter(([, n]) => n > 0).map(([i, n]) => `${n} ${GOODS[i]?.name ?? i}`).join(', ');
+const nameOf = shop => WS.WORKSHOP_TYPES[shop.type]?.name ?? 'Werkstatt';
+
+/** Markt einer Insel für den Verwalter. blocked(port, item): wird von der Stadt gesucht und nicht verkauft */
+export function managerMarket(eco, port, blocked = () => false) {
+  return {
+    quoteBuy: (item, n) => (blocked(port, item) ? null : Eco.quoteBuy(eco, port, item, n)),
+    buy: (item, n) => Eco.buy(eco, port, item, n),
+    quoteSell: (item, n) => Eco.quoteSell(eco, port, item, n),
+    sell: (item, n) => Eco.sell(eco, port, item, n),
+  };
+}
 
 /** Bestände des Spielers im Hafen: Hafenlager ('store') und Laderaum ('hold') */
 function counter(profile, port) {
@@ -55,70 +96,69 @@ function counter(profile, port) {
 }
 
 /**
- * Werkstatt für das Hafenfenster: Daten mit verbuchten Timern, Stufen,
- * Serverzeit und Zeitraffer (damit der Browser Countdowns zeigen kann).
+ * Eine Aktion auf dem Entwurf `all` ausführen (reine Planung).
+ * Rückgabe: { gold, take, give, message } für store.workshopApply
  */
-export async function workshopView(store, captain, { now = Date.now(), timeScale = 1 } = {}, saved = undefined) {
-  let cur = saved;
-  if (cur === undefined) {
-    // Fehlt die Migration, soll wenigstens der Rest des Hafens funktionieren
-    try { cur = await store.workshopGet(captain); } catch (err) {
-      return { exists: false, unavailable: err.player || 'Die Werkstätten sind gerade nicht erreichbar.', buildGold: WS.WORKSHOP.buildGold, now, timeScale };
-    }
-  }
-  const ws = WS.restoreWorkshop(cur?.data);
-  if (!ws) return { exists: false, buildGold: WS.WORKSHOP.buildGold, now, timeScale };
-  WS.settle(ws, now);
-  return {
-    exists: true, data: ws, version: cur.version, effects: WS.effects(ws), used: WS.storeUsed(ws),
-    portName: portName(ws.port), now, timeScale,
-  };
-}
-
-/**
- * Eine Werkstatt-Aktion ausführen. port: Hafen, in dem das Schiff liegt.
- * Rückgabe: Ergebnis von store.workshopApply ({ profile, port, workshop, message }).
- */
-export async function workshopAction(store, captain, { action, args }, { port, now = Date.now(), timeScale = 1 }) {
-  const st = await store.portState(captain);
-  const profile = st.profile;
+function plan(all, { action, args }, { profile, port, now, timeScale }) {
   const count = counter(profile, port);
   const have = item => count(item, 'store') + count(item, 'hold');
-  const cur = await store.workshopGet(captain);
-  const ws = WS.restoreWorkshop(cur?.data);
-  const apply = (data, extra) => store.workshopApply(captain, { version: cur?.version ?? 0, port, data, ...extra });
+  const check = r => { if (r?.error) throw playerError(r.error); return r; };
 
   if (action === 'ws_build') {
-    if (ws) throw playerError(`Du hast schon eine Werkstatt in ${portName(ws.port)}.`);
-    if (profile.gold < WS.WORKSHOP.buildGold) throw playerError(`Die Werkstatt kostet ${WS.WORKSHOP.buildGold} Gold, du hast nur ${profile.gold}.`);
-    return apply(WS.createWorkshop(port), { gold: WS.WORKSHOP.buildGold, message: `Deine Werkstatt in ${portName(port)} steht.` });
+    const gold = WS.buildCost(all), name = WS.WORKSHOP_TYPES[args.kind].name;
+    if (gold == null) throw playerError(`Mehr als ${WS.MAX_SHOPS} Werkstätten kannst du nicht führen.`);
+    if (profile.gold < gold) throw playerError(`Die Werkstatt kostet ${gold} Gold, du hast nur ${profile.gold}.`);
+    all.shops.push(WS.createShop(all.nextId++, port, args.kind, now));
+    return { gold, message: `${name} in ${portName(port)} gebaut. Wähle ein Rezept und fülle die Kasse.` };
   }
-  if (!ws) throw playerError('Du hast noch keine Werkstatt.');
-  if (ws.port !== port) throw playerError(`Deine Werkstatt liegt in ${portName(ws.port)}. Segle dorthin, um sie zu benutzen.`);
-  WS.settle(ws, now);
+  const shop = all.shops.find(s => s.id === args.shop);
+  if (!shop) throw playerError('Diese Werkstatt gibt es nicht.');
+  if (shop.port !== port) throw playerError(`Diese Werkstatt liegt in ${portName(shop.port)}. Segle dorthin, um sie einzustellen.`);
 
-  if (action === 'ws_craft') {
-    const plan = WS.planCraft(ws, args.item, args.batches, now, have, timeScale);
-    if (plan.error) throw playerError(plan.error);
-    WS.startJob(ws, plan.job);
-    return apply(ws, {
-      take: WS.splitTake(plan.take, count),
-      message: `Auftrag gestartet: ${plan.job.qty} ${GOODS[args.item].name} aus ${goodsText(plan.take)}.`,
-    });
+  if (action === 'ws_type') {
+    if (shop.type) throw playerError('Das Handwerk dieser Werkstatt steht schon fest.');
+    shop.type = args.kind;
+    return { message: `Deine Werkstatt ist jetzt: ${nameOf(shop)}.` };
   }
-  if (action === 'ws_upgrade') {
-    const plan = WS.planUpgrade(ws, args.branch, now, have, profile.gold, timeScale);
-    if (plan.error) throw playerError(plan.error);
-    ws.upgrade = plan.upgrade;
-    const b = WS.WORKSHOP.branches[args.branch];
-    return apply(ws, {
-      gold: plan.gold, take: WS.splitTake(plan.items, count),
-      message: `Ausbau begonnen: ${b.name} auf Stufe ${plan.upgrade.to}.`,
-    });
+  if (action === 'ws_close') {
+    const goods = { ...shop.store };
+    for (const [i, n] of Object.entries(shop.input)) goods[i] = (goods[i] || 0) + n;
+    all.shops = all.shops.filter(s => s !== shop);
+    return { gold: -shop.cash, give: { store: goods }, message: `${nameOf(shop)} aufgegeben. Kasse und Ware gehören wieder dir.` };
+  }
+  if (!shop.type) throw playerError('Wähle zuerst ein Handwerk für diese Werkstatt.');
+
+  if (action === 'ws_set') {
+    if (args.recipe && !WS.canMake(shop, args.recipe)) throw playerError(`${GOODS[args.recipe].name} kann diese Werkstatt nicht herstellen.`);
+    shop.recipe = args.recipe; shop.target = args.target;
+    if (!args.recipe) return { message: 'Produktion angehalten.' };
+    return { message: `Stellt jetzt laufend ${GOODS[args.recipe].name} her${args.target ? `, bis ${args.target} im Lager liegen` : ''}.` };
+  }
+  if (action === 'ws_rule') {
+    if (args.price == null) delete shop[args.side][args.item];
+    else {
+      const known = WS.recipesOf(shop.type).includes(args.item) || shop.store[args.item];
+      if (args.side === 'buy' ? !WS.inputsOf(shop.type).includes(args.item) : !known) throw playerError(`${GOODS[args.item].name} passt nicht zu dieser Werkstatt.`);
+      shop[args.side][args.item] = args.price;
+    }
+    const price = args.price?.toLocaleString('de-DE'), verb = args.side === 'buy' ? 'kauft' : 'verkauft';
+    return { message: `Verwalter ${verb} ${GOODS[args.item].name} ${price == null ? 'nicht mehr' : `${args.side === 'buy' ? 'bis' : 'ab'} ${price} Gold`}.` };
+  }
+  if (action === 'ws_cash') {
+    const gold = Math.max(args.gold, -shop.cash);
+    if (!gold) throw playerError('Die Kasse ist leer.');
+    if (gold > profile.gold) throw playerError(`Du hast nur ${profile.gold} Gold.`);
+    if (shop.cash + gold > WS.LIMITS.cash) throw playerError(`In die Kasse passen höchstens ${WS.LIMITS.cash} Gold.`);
+    shop.cash += gold;
+    return { gold, message: gold > 0 ? `${gold} Gold in die Kasse gelegt.` : `${-gold} Gold aus der Kasse genommen.` };
+  }
+  if (action === 'ws_put') {
+    const n = check(WS.planPut(shop, args.item, args.qty, have(args.item)));
+    WS.putIn(shop, args.item, n);
+    return { take: WS.splitTake({ [args.item]: n }, count), message: `${n} ${GOODS[args.item].name} in die Werkstatt gebracht.` };
   }
   if (action === 'ws_collect') {
-    let n = WS.planCollect(ws, args.item, args.qty);
-    if (n.error) throw playerError(n.error);
+    let n = check(WS.planCollect(shop, args.item, args.qty, args.from));
     if (args.place === 'hold') {
       if (!isCargo(args.item)) throw playerError(`${GOODS[args.item].name} kommt nicht in den Laderaum, nimm das Hafenlager.`);
       const ship = activeShip(profile);
@@ -126,11 +166,188 @@ export async function workshopAction(store, captain, { action, args }, { port, n
       n = Math.min(n, (ship?.cargoCapacity ?? 100) - aboard);
       if (n <= 0) throw playerError('Der Laderaum ist voll.');
     }
-    WS.takeFromStore(ws, args.item, n);
-    return apply(ws, {
-      give: { [args.place]: { [args.item]: n } },
-      message: `${n} ${GOODS[args.item].name} ${args.place === 'hold' ? 'in den Laderaum' : 'ins Hafenlager'} gebracht.`,
-    });
+    WS.takeOut(shop, args.item, n, args.from);
+    return { give: { [args.place]: { [args.item]: n } }, message: `${n} ${GOODS[args.item].name} ${args.place === 'hold' ? 'in den Laderaum' : 'ins Hafenlager'} gebracht.` };
+  }
+  if (action === 'ws_upgrade') {
+    const p = check(WS.planUpgrade(shop, args.node, now, have, profile.gold, timeScale));
+    shop.upgrade = p.upgrade;
+    return { gold: p.gold, take: WS.splitTake(p.items, count), message: `Ausbau begonnen: ${WS.nodeName(shop.type, args.node)}.` };
   }
   throw playerError('Unbekannte Aktion.');
+}
+
+/**
+ * Alle laufenden Werkstätten.
+ * eco(): Wirtschaftszustand. blocked(port, item): Stadtauftrag offen.
+ * note(text, port): Eintrag für den Beobachter. now: Uhr in ms (Tests).
+ */
+export function createWorkshops({ eco, blocked = () => false, note = () => {}, log = () => {}, timeScale = 1, now = Date.now }) {
+  const entries = new Map();       // Kapitän -> { store, name, all, version, at, dirty, busy, lock, broken }
+  const failed = new Map();        // Konten-Schnittstelle -> { text, at } (Migration fehlt oder Datenbank weg)
+
+  function adopt(store, captain, saved, name) {
+    const e = { store, name, all: WS.restoreWorkshops(saved?.data, now()), version: saved?.version ?? 0, at: now(), dirty: false, busy: 0, lock: Promise.resolve(), notes: new Map() };
+    entries.set(captain, e);
+    return e;
+  }
+
+  /** Werkstätten aller Konten laden, damit sie auch ohne ihren Besitzer laufen */
+  async function loadAll(store) {
+    try {
+      const rows = await store.workshopsAll();
+      for (const r of rows) if (!entries.has(r.owner)) adopt(store, r.owner, r, r.name);
+      failed.delete(store);
+    } catch (err) {
+      failed.set(store, { text: err.missing ? 'Die Werkstätten brauchen die Datenbank-Migration 7 (docs/supabase.md).' : 'Die Werkstätten sind gerade nicht erreichbar.', at: now() });
+      log(`Werkstätten nicht geladen: ${err.message}`);
+    }
+  }
+
+  async function entry(store, captain, name) {
+    const f = failed.get(store);
+    if (f && now() - f.at > RETRY) await loadAll(store);
+    if (failed.has(store)) throw playerError(failed.get(store).text);
+    let e = entries.get(captain);
+    if (!e || e.broken) {
+      const saved = await store.workshopGet(captain);
+      e = entries.get(captain);                              // inzwischen von einer anderen Anfrage geladen?
+      if (!e || e.broken) e = adopt(store, captain, saved, name);
+    }
+    if (name) e.name = name;
+    return e;
+  }
+
+  /** Nacheinander arbeiten: Solange die Datenbank schreibt, bleibt der Stand unverändert */
+  async function locked(e, fn) {
+    const before = e.lock;
+    let release;
+    e.lock = new Promise(ok => { release = ok; });
+    e.busy++;
+    await before;
+    try { return await fn(); } finally { e.busy--; release(); }
+  }
+
+  /** Produktion bis jetzt weiterlaufen lassen */
+  function run(e) {
+    const t = now(), seconds = Math.max(0, t - e.at) / 1000 * timeScale;
+    e.at = t;
+    for (const shop of e.all.shops) {
+      const up = WS.settleUpgrade(shop, t);
+      if (up) { e.dirty = true; note(`${e.name ?? 'Gast'}: ${nameOf(shop)} in ${portName(shop.port)} ausgebaut${shop.type ? `: ${WS.nodeName(shop.type, up.node)}` : ''}`, shop.port); }
+      if (!shop.type) continue;
+      const halt = shop.halt;
+      const cash = shop.cash, goods = JSON.stringify(shop.store);
+      WS.advance(shop, seconds, managerMarket(eco(), shop.port, blocked));
+      if (!shop.halt || halt !== shop.halt || cash !== shop.cash || goods !== JSON.stringify(shop.store)) e.dirty = true;
+      report(e, shop, t);
+    }
+  }
+
+  /** Beobachter: alle paar Minuten eine Zeile statt jeder einzelnen Buchung */
+  function report(e, shop, t) {
+    const r = shop.report, last = e.notes.get(shop.id);
+    const cur = { t, since: r.since, made: { ...r.made }, sold: Object.fromEntries(Object.entries(r.sold).map(([i, s]) => [i, s.n])) };
+    if (!last || last.since !== r.since) { e.notes.set(shop.id, cur); return; }
+    if (t - last.t < NOTE_EVERY * 1000 / timeScale) return;
+    const diff = k => goodsText(Object.fromEntries(Object.entries(cur[k]).map(([i, n]) => [i, n - (last[k][i] ?? 0)])));
+    const made = diff('made'), sold = diff('sold');
+    if (made || sold) note(`${e.name ?? 'Gast'}, ${nameOf(shop)} in ${portName(shop.port)}: ${[made && `hergestellt ${made}`, sold && `verkauft ${sold}`].filter(Boolean).join(', ')}`, shop.port);
+    e.notes.set(shop.id, cur);
+  }
+
+  return {
+    entries, loadAll,
+
+    /** Jede Sekunde aufrufen */
+    tick() { for (const e of entries.values()) if (!e.busy && !e.broken) run(e); },
+
+    /** Gast ist weg: seine Werkstätten auch */
+    remove: captain => entries.delete(captain),
+
+    /** Kapitän läuft aus: Ab jetzt zählt der nächste Bericht */
+    startReport(captain) {
+      const e = entries.get(captain);
+      if (e) for (const s of e.all.shops) s.report = WS.newReport(now());
+    },
+
+    /** Daten für das Hafenfenster. withReport: Bericht über die Abwesenheit zeigen */
+    async view(store, captain, { name, withReport = false } = {}) {
+      let e;
+      try { e = await entry(store, captain, name); } catch (err) {
+        return { shops: [], unavailable: err.player || 'Die Werkstätten sind gerade nicht erreichbar.', now: now(), timeScale };
+      }
+      if (!e.busy) run(e);
+      return {
+        shops: e.all.shops.map(s => ({ ...s, report: undefined, portName: portName(s.port) })),
+        buildGold: WS.buildCost(e.all), now: now(), timeScale,
+        news: withReport ? e.all.shops.filter(WS.hasNews).map(s => ({ id: s.id, type: s.type, portName: portName(s.port), halt: s.halt, recipe: s.recipe, ...s.report })) : [],
+      };
+    },
+
+    /** Aktion eines Spielers. port: Hafen, in dem sein Schiff liegt. */
+    async action(store, captain, req, { port, name }) {
+      const e = await entry(store, captain, name);
+      return locked(e, async () => {
+        run(e);
+        if (req.action === 'ws_seen') {
+          for (const s of e.all.shops) s.report = WS.newReport(now());
+          e.dirty = true;
+          return {};
+        }
+        const { profile } = await store.portState(captain);
+        const all = structuredClone(e.all);
+        const p = plan(all, req, { profile, port, now: now(), timeScale });
+        let res;
+        try {
+          res = await store.workshopApply(captain, { version: e.version, port, data: all, gold: p.gold ?? 0, take: p.take, give: p.give, message: p.message });
+        } catch (err) {
+          // Ob gebucht wurde, ist unklar, oder der Stand in der Datenbank ist neuer: beim nächsten Mal neu laden
+          if (!err.player || /gerade geändert|schon eine Werkstatt|noch keine Werkstatt/.test(err.player)) e.broken = true;
+          throw err;
+        }
+        e.all = all; e.version = res.workshop.version; e.dirty = false;
+        const { workshop, ...rest } = res;
+        return rest;
+      });
+    },
+
+    /** Zwischenstand aller laufenden Werkstätten sichern */
+    async save() {
+      // Unklarer Stand nach einem Datenbankfehler: neu laden, auch wenn der Besitzer nicht da ist
+      for (const [owner, e] of [...entries]) {
+        if (!e.broken || e.busy) continue;
+        try { await entry(e.store, owner, e.name); } catch (err) { log(`Werkstatt nicht neu geladen: ${err.message}`); }
+      }
+      const byStore = new Map();
+      for (const [owner, e] of entries) {
+        if (!e.dirty || e.busy || e.broken || !e.version || !e.store.workshopsSave) continue;
+        if (!byStore.has(e.store)) byStore.set(e.store, []);
+        byStore.get(e.store).push([owner, e]);
+      }
+      for (const [store, list] of byStore) {
+        let open;
+        const gate = new Promise(ok => { open = ok; });
+        const locks = list.map(([, e]) => locked(e, () => gate));
+        try {
+          const saved = new Map((await store.workshopsSave(list.map(([owner, e]) => ({ owner, version: e.version, data: e.all })))).map(r => [r.owner, r.version]));
+          for (const [owner, e] of list) {
+            if (saved.has(owner)) { e.version = saved.get(owner); e.dirty = false; }
+            else e.broken = true;                            // jemand anderes hat gespeichert
+          }
+        } catch (err) {
+          log(`Werkstätten nicht gespeichert: ${err.message}`);
+        } finally {
+          open();
+          await Promise.all(locks);
+        }
+      }
+    },
+
+    /** Für den Beobachter: alle Werkstätten mit Besitzer und Zustand */
+    overview: () => [...entries.values()].flatMap(e => e.all.shops.map(s => ({
+      port: s.port, owner: e.name ?? 'Gast', type: nameOf(s), recipe: s.recipe, halt: s.halt && WS.HALT[s.halt], cash: s.cash,
+      store: s.store, nodes: s.nodes.length,
+    }))),
+  };
 }

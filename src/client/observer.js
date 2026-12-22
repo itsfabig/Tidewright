@@ -49,7 +49,7 @@ const camera = renderer.camera ?? null;
 // ------------------------------------------------------------ Zustand
 
 let state = null, holds = {}, info = {};
-let goods = [], history = [], ports = {}, log = [], econTime = 0, speed = 1, sampleEvery = 15;
+let goods = [], shops = [], history = [], ports = {}, log = [], econTime = 0, speed = 1, sampleEvery = 15;
 let acc = 0, last = performance.now();
 const focus = { x: MAP.w / 2, y: MAP.h / 2 };
 let follow = null;           // Schiffs-ID, der die Kamera folgt
@@ -120,6 +120,7 @@ function onGod(msg) {
 }
 
 function onEco(msg) {
+  shops = msg.shops ?? [];
   ports = msg.ports; econTime = msg.eco; speed = msg.speed ?? speed;
   if (msg.sample) {
     history.push(msg.sample);
@@ -373,8 +374,19 @@ function renderPorts() {
       <tbody>${rows}</tbody>
     </table>
     <div class="muted small">⚒ = wird hier hergestellt. Lager-% ist der Anteil am Normalbestand (100 % = Grundpreis). Zeile anklicken für Details.</div>
+    ${shopTable()}
     <div id="goodDetail">${goodDetail(gi)}</div>`;
   for (const c of el.querySelectorAll('.chart')) attachHover(c);
+}
+
+/** Werkstätten der Spieler in diesem Hafen */
+function shopTable() {
+  const list = shops.filter(s => s.port === portSel);
+  if (!list.length) return '<h4>Werkstätten der Spieler</h4><div class="muted">Hier steht keine.</div>';
+  const name = id => goods.find(g => g.id === id)?.name ?? id;
+  return `<h4>Werkstätten der Spieler (${list.length})</h4>
+    <table class="otable"><thead><tr><th>Werkstatt</th><th>Stellt her</th><th class="num" title="Fertige Ausbauten">Ausbau</th><th class="num">Kasse</th></tr></thead><tbody>${list.map(s =>
+    `<tr><td>${esc(s.type)}<small> ${esc(s.owner)}</small></td><td>${s.recipe ? esc(name(s.recipe)) : '–'}${s.halt ? `<br><small class="low">${esc(s.halt)}</small>` : ''}</td><td class="num">${fmt(s.nodes)}</td><td class="num">${fmt(s.cash)}</td></tr>`).join('')}</tbody></table>`;
 }
 
 /** Verlauf einer Ware in diesem Hafen (Lager, Preis) und Vergleich mit den anderen Häfen */

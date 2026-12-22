@@ -61,7 +61,7 @@ body>main>#controls{display:none}
 .bar.sails i{background:linear-gradient(#c2b189,#8f7d58)}
 .bar.crew i{background:linear-gradient(#cf9a48,#94652a)}
 .bar.water i{background:linear-gradient(#5b9ec4,#2f6b90)}
-.bar span,.port-meter span,.port-meter.ws-store span{color:#fff8e6;text-shadow:0 1px 2px #000,0 0 2px #000}
+.bar span,.port-meter span{color:#fff8e6;text-shadow:0 1px 2px #000,0 0 2px #000}
 .bar.water:has(i[style*="width: 0%"]){display:none}            /* kein Wasser im Schiff: Balken weg */
 
 /* ---- Schiffszustand: eigenes Schiff unten links, das nächste Schiff oben rechts ---- */

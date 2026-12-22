@@ -53,27 +53,95 @@ export const GOODS = {
 
 /**
  * Rezepte: Eingänge und Ausgang je Durchgang, Dauer eines Durchgangs in
- * Sekunden (Werkstatt ohne Ausbau) und die Stufe des Zweigs "Handwerke",
- * ab der die Werkstatt das Rezept kann. Die Inseln stellen mit denselben
- * Verhältnissen her (Eingänge pro Stück = in / out).
+ * Sekunden (bei Tempo 100 %) und Lohn in Gold je Durchgang. Die Inseln
+ * stellen mit denselben Verhältnissen her (Eingänge pro Stück = in / out).
+ *
+ * Der Lohn ist so gewählt, dass zum Grundpreis kaum etwas übrig bleibt:
+ * Rohstoffe vom Markt holen und gleich hier verkaufen soll niemanden reich
+ * machen. Gewinn bringen ein guter Standort und eigene Fahrten.
  */
 export const RECIPES = {
-  holzkohle:   { in: { holz: 1 },                     out: 1,  seconds: 20,  tier: 1, craft: 'Köhlerei' },
-  planken:     { in: { holz: 1 },                     out: 1,  seconds: 30,  tier: 1, craft: 'Zimmerei' },
-  tauwerk:     { in: { hanf: 2 },                     out: 1,  seconds: 30,  tier: 1, craft: 'Seilerei' },
-  segeltuch:   { in: { hanf: 3 },                     out: 2,  seconds: 40,  tier: 1, craft: 'Weberei' },
-  tuch:        { in: { baumwolle: 2 },                out: 1,  seconds: 40,  tier: 1, craft: 'Weberei' },
-  proviant:    { in: { fisch: 1, getreide: 1 },       out: 4,  seconds: 30,  tier: 1, craft: 'Küche' },
-  eisen:       { in: { eisenerz: 1, holzkohle: 1 },   out: 1,  seconds: 60,  tier: 2, craft: 'Schmiede' },
-  werkzeug:    { in: { eisen: 1, holz: 1 },           out: 1,  seconds: 90,  tier: 2, craft: 'Schmiede' },
-  rundkugel:   { in: { eisen: 1 },                    out: 25, seconds: 60,  tier: 2, craft: 'Schmiede' },
-  kettenkugel: { in: { eisen: 1 },                    out: 10, seconds: 60,  tier: 2, craft: 'Schmiede' },
-  kartaetsche: { in: { eisen: 1 },                    out: 25, seconds: 60,  tier: 2, craft: 'Schmiede' },
-  rum:         { in: { zucker: 1 },                   out: 1,  seconds: 90,  tier: 2, craft: 'Brennerei' },
-  zigarren:    { in: { tabak: 1 },                    out: 1,  seconds: 90,  tier: 2, craft: 'Tabakstube' },
-  rumpfteile:  { in: { planken: 3, eisen: 1 },        out: 1,  seconds: 180, tier: 3, craft: 'Zimmerei' },
-  kanone:      { in: { eisen: 4, holzkohle: 2 },      out: 1,  seconds: 240, tier: 3, craft: 'Schmiede' },
-  kleidung:    { in: { tuch: 2 },                     out: 1,  seconds: 150, tier: 3, craft: 'Schneiderei' },
+  // Sägewerk
+  planken:     { in: { holz: 1 },                     out: 1,  seconds: 30,  wage: 3 },
+  holzkohle:   { in: { holz: 1 },                     out: 1,  seconds: 20,  wage: 1 },
+  rumpfteile:  { in: { planken: 3, eisen: 1 },        out: 1,  seconds: 180, wage: 3 },
+  // Schmiede
+  eisen:       { in: { eisenerz: 1, holzkohle: 1 },   out: 1,  seconds: 60,  wage: 1 },
+  werkzeug:    { in: { eisen: 1, holz: 1 },           out: 1,  seconds: 90,  wage: 2 },
+  rundkugel:   { in: { eisen: 1 },                    out: 25, seconds: 60,  wage: 2 },
+  kettenkugel: { in: { eisen: 1 },                    out: 10, seconds: 60,  wage: 1 },
+  kartaetsche: { in: { eisen: 1 },                    out: 25, seconds: 60,  wage: 2 },
+  kanone:      { in: { eisen: 4, holzkohle: 2 },      out: 1,  seconds: 240, wage: 6 },
+  // Weberei
+  tuch:        { in: { baumwolle: 2 },                out: 1,  seconds: 40,  wage: 1 },
+  segeltuch:   { in: { hanf: 3 },                     out: 2,  seconds: 40,  wage: 1 },
+  tauwerk:     { in: { hanf: 2 },                     out: 1,  seconds: 30,  wage: 1 },
+  kleidung:    { in: { tuch: 2 },                     out: 1,  seconds: 150, wage: 3 },
+  // Brennerei und Tabakstube
+  rum:         { in: { zucker: 1 },                   out: 1,  seconds: 90,  wage: 5 },
+  zigarren:    { in: { tabak: 1 },                    out: 1,  seconds: 90,  wage: 4 },
+  // Nur die Inseln selbst, bis es eine Bäckerei oder Räucherei gibt
+  proviant:    { in: { fisch: 1, getreide: 1 },       out: 4,  seconds: 30,  wage: 1 },
+};
+
+/**
+ * Werkstatttypen: Jede Werkstatt kann nur die Rezepte ihres Typs. Jeder Typ
+ * darf in jedem Hafen stehen, ob es sich lohnt, entscheiden die Preise dort.
+ * start: Rezepte ab dem Bau. tree: Namen der Ausbauten im Forschungsbaum
+ * (Werkzeug t1-t4, Handwerk h1-h3, Lager l1-l4), Kosten siehe WORKSHOP.tree.
+ * unlock: Ausbau, der weitere Rezepte freischaltet, statt die Ausbeute zu heben.
+ */
+export const WORKSHOP_TYPES = {
+  saegewerk: {
+    name: 'Sägewerk', about: 'Holz wird zu Planken, Holzkohle und Rumpfteilen',
+    start: ['planken', 'holzkohle'],
+    unlock: { h1: ['rumpfteile'] },
+    tree: {
+      t1: 'Bügelsägen', t2: 'Wasserrad', t3: 'Gattersäge', t4: 'Doppelgatter',
+      h1: 'Mallboden', h2: 'Feine Sägeblätter', h3: 'Schablonen vom Schiffbaumeister',
+      l1: 'Holzplatz', l2: 'Trockenschuppen', l3: 'Lagerhalle', l4: 'Eigener Holzkai',
+    },
+  },
+  schmiede: {
+    name: 'Schmiede', about: 'Erz und Holzkohle werden zu Eisen, daraus Kanonen, Werkzeug und Munition',
+    start: ['eisen'],
+    unlock: { h1: ['werkzeug', 'rundkugel', 'kettenkugel', 'kartaetsche'], h2: ['kanone'] },
+    tree: {
+      t1: 'Zweiter Amboss', t2: 'Großer Blasebalg', t3: 'Fallhammer', t4: 'Hammerwerk am Wasser',
+      h1: 'Gussformen', h2: 'Geschützgießerei', h3: 'Hochofen',
+      l1: 'Erzbunker', l2: 'Kohlenschuppen', l3: 'Zeughaus', l4: 'Eigener Erzkai',
+    },
+  },
+  weberei: {
+    name: 'Weberei', about: 'Baumwolle wird zu Tuch und Kleidung, Hanf zu Segeltuch und Tauwerk',
+    start: ['tuch', 'segeltuch', 'tauwerk'],
+    unlock: { h1: ['kleidung'] },
+    tree: {
+      t1: 'Spinnräder', t2: 'Trittwebstuhl', t3: 'Schnellschütze', t4: 'Großer Websaal',
+      h1: 'Schneiderstube', h2: 'Feine Webkämme', h3: 'Musterbücher',
+      l1: 'Ballenlager', l2: 'Tuchkammer', l3: 'Speicherhaus', l4: 'Eigener Tuchkai',
+    },
+  },
+  brennerei: {
+    name: 'Brennerei', about: 'Zucker wird zu Rum',
+    start: ['rum'],
+    unlock: {},
+    tree: {
+      t1: 'Gärbottiche', t2: 'Zweite Brennblase', t3: 'Zuckermühle', t4: 'Große Brennhalle',
+      h1: 'Kupferkessel', h2: 'Kühlschlange', h3: 'Eichenfässer',
+      l1: 'Fasskeller', l2: 'Gewölbe', l3: 'Rumspeicher', l4: 'Eigener Rumkai',
+    },
+  },
+  tabakstube: {
+    name: 'Tabakstube', about: 'Tabak wird zu Zigarren',
+    start: ['zigarren'],
+    unlock: {},
+    tree: {
+      t1: 'Schneidbretter', t2: 'Zigarrenpressen', t3: 'Rollsaal', t4: 'Manufaktur',
+      h1: 'Trockenboden', h2: 'Deckblattauslese', h3: 'Zedernkisten',
+      l1: 'Blattkammer', l2: 'Humidor', l3: 'Speicherhaus', l4: 'Eigener Tabakkai',
+    },
+  },
 };
 
 /**
@@ -131,46 +199,34 @@ export const ECONOMY_RULES = {
 };
 
 /**
- * Die eigene Werkstatt: eine pro Spieler, in einem Hafen seiner Wahl.
- * Drei Ausbauzweige mit langen Timern. Stufe 1 hat man nach dem Bau.
- * Jede weitere Stufe kostet Gold und Material aus dem Hafenlager oder
- * Laderaum und braucht `minutes` Bauzeit. Es baut immer nur ein Zweig.
+ * Eigene Werkstätten: begrenzte Plätze pro Kapitän, jede weitere kostet mehr.
+ *
+ * tree: der Ausbau- und Forschungsbaum, für alle Typen gleich gebaut, die Namen
+ * stehen beim Typ. col/row: Platz im Baum. needs: Ausbauten, die fertig sein müssen.
+ * Jeder Ausbau kostet Gold und Material aus Hafenlager oder Laderaum und
+ * braucht `minutes` Bauzeit. Pro Werkstatt läuft immer nur einer.
+ *   speed     hebt das Tempo (0.25 = 25 Prozentpunkte)
+ *   capacity  mehr Plätze, je für Rohstoffe und für fertige Ware
+ *   yield     zusätzliche Ware aus denselben Rohstoffen (0.05 = 5 %),
+ *             entfällt, wenn der Ausbau beim Typ Rezepte freischaltet (unlock)
  */
 export const WORKSHOP = {
-  buildGold: 250,
-  maxBatches: 50,                 // höchstens so viele Durchgänge pro Auftrag
-  branches: {
-    werkbank: {
-      name: 'Werkbänke',
-      about: 'Mehr Aufträge gleichzeitig und schnellere Arbeit',
-      levels: [
-        { slots: 1, speed: 1 },
-        { slots: 1, speed: 0.8,  gold: 300,  items: { planken: 20, werkzeug: 2 },                minutes: 10 },
-        { slots: 2, speed: 0.8,  gold: 800,  items: { planken: 40, werkzeug: 6, eisen: 10 },     minutes: 60 },
-        { slots: 2, speed: 0.65, gold: 2000, items: { rumpfteile: 4, werkzeug: 12 },             minutes: 240 },
-        { slots: 3, speed: 0.55, gold: 5000, items: { rumpfteile: 10, werkzeug: 25, kanone: 1 }, minutes: 720 },
-      ],
-    },
-    lager: {
-      name: 'Lager',
-      about: 'Mehr Platz für fertige Ware im Werkstattlager',
-      levels: [
-        { capacity: 100 },
-        { capacity: 250,  gold: 200,  items: { planken: 30 },                minutes: 10 },
-        { capacity: 500,  gold: 600,  items: { planken: 60, tauwerk: 10 },   minutes: 60 },
-        { capacity: 1000, gold: 1500, items: { rumpfteile: 4, tauwerk: 20 }, minutes: 240 },
-        { capacity: 2000, gold: 4000, items: { rumpfteile: 10, eisen: 30 },  minutes: 720 },
-      ],
-    },
-    handwerk: {
-      name: 'Handwerke',
-      about: 'Schaltet schwierigere Rezepte frei',
-      levels: [
-        { tier: 1 },
-        { tier: 2, gold: 400,  items: { planken: 20, holzkohle: 20 },        minutes: 20 },
-        { tier: 3, gold: 1500, items: { eisen: 20, werkzeug: 8, tuch: 10 },  minutes: 120 },
-      ],
-    },
+  buildGold: [250, 750, 2000],    // Preis der ersten, zweiten, dritten Werkstatt. Die Länge ist die Zahl der Plätze.
+  autoSpeed: 0.5,                 // Dauerproduktion läuft bewusst langsam: halbes Tempo der Rezepte
+  bufferBatches: 10,              // so viele Durchgänge Rohstoffe hält der Verwalter vorrätig
+  capacity: 100,                  // Plätze ohne Ausbau
+  tree: {
+    t1: { col: 0, row: 0, needs: [],           speed: 0.25,    gold: 300,  items: { planken: 20, werkzeug: 2 },                minutes: 10 },
+    t2: { col: 0, row: 1, needs: ['t1'],       speed: 0.35,    gold: 800,  items: { planken: 40, werkzeug: 6, eisen: 10 },     minutes: 60 },
+    t3: { col: 0, row: 2, needs: ['t2'],       speed: 0.4,     gold: 2000, items: { rumpfteile: 4, werkzeug: 12 },             minutes: 240 },
+    t4: { col: 0, row: 3, needs: ['t3', 'h2'], speed: 0.5,     gold: 5000, items: { rumpfteile: 10, werkzeug: 25, kanone: 1 }, minutes: 720 },
+    h1: { col: 1, row: 0, needs: [],           yield: 0.05,    gold: 400,  items: { planken: 20, holzkohle: 20 },              minutes: 20 },
+    h2: { col: 1, row: 1, needs: ['h1', 't1'], yield: 0.05,    gold: 1500, items: { eisen: 20, werkzeug: 8, tuch: 10 },        minutes: 120 },
+    h3: { col: 1, row: 2, needs: ['h2', 'l2'], yield: 0.05,    gold: 3500, items: { eisen: 40, werkzeug: 15, tuch: 20 },       minutes: 480 },
+    l1: { col: 2, row: 0, needs: [],           capacity: 150,  gold: 200,  items: { planken: 30 },                             minutes: 10 },
+    l2: { col: 2, row: 1, needs: ['l1'],       capacity: 250,  gold: 600,  items: { planken: 60, tauwerk: 10 },                minutes: 60 },
+    l3: { col: 2, row: 2, needs: ['l2'],       capacity: 500,  gold: 1500, items: { rumpfteile: 4, tauwerk: 20 },              minutes: 240 },
+    l4: { col: 2, row: 3, needs: ['l3'],       capacity: 1000, gold: 4000, items: { rumpfteile: 10, eisen: 30 },               minutes: 720 },
   },
 };
 
