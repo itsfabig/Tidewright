@@ -194,6 +194,20 @@ Ohne diese Migration läuft das Spiel weiter, nur die Taverne ist für angemelde
 
 Startet der Server neu, während ein Kapitän unterwegs ist, läuft er mit derselben Ladung noch einmal aus dem Starthafen aus.
 
+## Migration 9 einspielen: Mannschaft
+
+Damit angemeldete Spieler ihren Kapitänen Schiffe geben können, braucht die Datenbank eine neunte Migration. Spieler, Schiffe, Gold und Werkstätten bleiben erhalten.
+
+1. Neueste Dateien holen (**Fetch origin** bzw. **Pull origin**).
+2. Inhalt von `supabase/migrations/20261227000000_mannschaft.sql` komplett kopieren.
+3. Im Supabase-Dashboard **SQL Editor** → **New query**, einfügen, **Run**.
+4. Unten sollte **Success. No rows returned** stehen.
+5. Den Spielserver neu starten.
+
+Spiel sie am besten ein, bevor der neue Spielserver startet. Ohne sie läuft das Spiel weiter, und Verwalter und Steuermann arbeiten auch. Kapitäne bekommen aber kein Schiff, und die Fahrten für den ersten Platz zählen nur bei Spielern, die schon eine Werkstatt haben. Gäste haben alles sofort.
+
+Startet der Server neu, während ein Handelskapitän unterwegs ist, läuft er mit derselben Ladung noch einmal aus dem letzten Hafen aus.
+
 ### So spielt sich die offene Welt
 
 - **Fünf Inseln** mit eigenem Charakter: Port Royal (Hauptstadt: Rum, Zigarren, Kleidung, Proviant), Eichenholm (Holz, Planken, Hanf, Rumpfteile), Eisenfels (Erz, Eisen, Kanonen, Werkzeug, Kugeln), Zuckerbucht (Zucker, Tabak, Baumwolle, Getreide) und Fischerhuk (Fisch, Getreide, Segeltuch, Tuch). Von Rand zu Rand segelt man etwa 5 bis 10 Minuten.
@@ -225,11 +239,11 @@ Im **Table Editor** siehst du unter `event_log` jeden Kauf, jede Reparatur und j
 | Tabelle | Inhalt |
 | --- | --- |
 | `players` | Kapitänsname, Gold, Heimathafen, Siege, Niederlagen, aktives Schiff |
-| `ships` | Schiffe mit Typ, Name, Rumpf, Takelage, Mannschaft, Status (im Hafen, auf See, versenkt), Hafen |
+| `ships` | Schiffe mit Typ, Name, Rumpf, Takelage, Mannschaft, Status (im Hafen, auf See, versenkt), Hafen und welcher Angestellte es führt |
 | `market` | Reserve aus Migration 2 (die Preise macht jetzt der Spielserver aus `world_state`) |
 | `world_state` | Inselwirtschaft als JSON: Lager und Bevölkerung aller Inseln (nur der Spielserver liest und schreibt) |
 | `items` | Gegenstände mit Typ und Menge, jeweils genau an einem Ort: Hafenlager oder Schiff |
-| `workshops` | Werkstätten eines Spielers als JSON: Handwerk, Ausbauten, Lager, Kasse und Regeln des Verwalters |
+| `workshops` | Werkstätten eines Spielers als JSON: Handwerk, Ausbauten, Lager, Kasse und Regeln des Verwalters. Dazu die Mannschaft: Angestellte, Können, Kasse, Route und der Zustand ihrer Schiffe |
 | `charters` | Laufende Aufträge an freie Kapitäne: Ziel, Ladung, Bezahlung und der Kapitän (Gold und Ware sind schon abgebucht) |
 | `ports`, `ship_types`, `item_types` | Stammdaten: Häfen, Schiffstypen, Warentypen |
 | `event_log` | Protokoll: neuer Spieler, Käufe, Verkäufe, Reparaturen, Ausfahrten, Siege, Niederlagen |

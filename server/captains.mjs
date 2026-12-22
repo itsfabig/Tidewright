@@ -27,6 +27,34 @@ import { NPC_RULES } from './npc.mjs';
 const R = CAPTAIN_RULES;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
+/** Fahrtzeit in Sekunden zwischen zwei Häfen, geschätzt für ein volles Schiff. skill: Segelkunst 0..1, speed: Tempo des Schiffs */
+export function travelSeconds(wind, from, to, skill, speed) {
+  const a = islandById(from).port, b = islandById(to).port;
+  return Math.max(60, (dist(a, b) - 400) / cruiseSpeed(bearingTo(a, b), wind, skill, speed * sailTrim(skill)) + 15);
+}
+
+/** Proviant und Kugeln vom Markt: { items, gold, missing } (missing: Ware, ohne die ein Kapitän nicht ausläuft) */
+export function shoppingList(eco, port, { food, ammo }) {
+  const items = {}, stock = eco.ports[port].stock;
+  let gold = 0;
+  const take = (item, need) => {
+    const n = Math.max(0, Math.min(need, Math.floor(stock[item])));
+    if (n > 0) { items[item] = n; gold += Eco.quoteBuy(eco, port, item, n); }
+    return Math.max(0, need - n);
+  };
+  // Ist der Proviant knapp, tun es auch Getreide und Fisch
+  let hungry = food;
+  for (const item of ['proviant', 'getreide', 'fisch']) hungry = take(item, hungry);
+  for (const [item, n] of Object.entries(ammo)) take(item, n);
+  return { items, gold, missing: hungry > 0 ? 'proviant' : null };
+}
+
+/** Verhalten eines Handelsschiffs auf See (merchant.mjs) aus Kampfkraft 1 bis 5 und Segelkunst 0..1 */
+export const traitsOf = (fight, seamanship) => ({
+  fights: fight >= 3, strikeHull: 0.6 - 0.08 * fight, strikeCrew: 0.6 - 0.08 * fight, combat: Math.min(1, 0.15 + 0.12 * fight),
+  seamanship, sight: 0.75 + 0.5 * seamanship,
+});
+
 /** Kanonen je Seite: Wer wenig vom Kämpfen hält, hat auch weniger davon */
 const gunsOf = p => Math.max(2, Math.round(SHIP_TYPES[p.hull].guns * (0.4 + 0.12 * p.fight)));
 
@@ -84,29 +112,13 @@ export function createCaptains(ctx, { pool = R.pool, onArrive = () => {}, onLost
     return near.length;
   };
 
-  /** Fahrtzeit in Sekunden, geschätzt für ein volles Schiff */
-  function travelTime(c, from, to) {
-    const a = islandById(from).port, b = islandById(to).port, s = skillShare(c.sail);
-    const speed = cruiseSpeed(bearingTo(a, b), ctx.state.wind, s, SHIP_TYPES[c.hull].speed * sailTrim(s));
-    return Math.max(60, (dist(a, b) - 400) / speed + 15);
-  }
+  const travelTime = (c, from, to) => travelSeconds(ctx.state.wind, from, to, skillShare(c.sail), SHIP_TYPES[c.hull].speed);
 
-  /** Einkaufsliste vor der Fahrt: { items, gold, missing } (missing: Ware, ohne die er nicht ausläuft) */
-  function outfit(c, seconds) {
-    const items = {}, stock = eco.ports[c.port].stock;
-    let gold = 0;
-    const take = (item, need) => {
-      const n = Math.max(0, Math.min(need, Math.floor(stock[item])));
-      if (n > 0) { items[item] = n; gold += Eco.quoteBuy(eco, c.port, item, n); }
-      return need - n;
-    };
-    // Ist der Proviant knapp, tun es auch Getreide und Fisch
-    let hungry = provisionsFor(c.crewMax, seconds);
-    for (const item of ['proviant', 'getreide', 'fisch']) hungry = take(item, hungry);
-    take('rundkugel', c.guns * R.roundPerGun - c.ammo.rundkugel);
-    take('kettenkugel', c.guns * R.chainPerGun - c.ammo.kettenkugel);
-    return { items, gold, missing: hungry > 0 ? 'proviant' : null };
-  }
+  /** Einkaufsliste vor der Fahrt */
+  const outfit = (c, seconds) => shoppingList(eco, c.port, {
+    food: provisionsFor(c.crewMax, seconds),
+    ammo: { rundkugel: c.guns * R.roundPerGun - c.ammo.rundkugel, kettenkugel: c.guns * R.chainPerGun - c.ammo.kettenkugel },
+  });
 
   /** Angebot für eine Fahrt: Zeit, Ausrüstung, Gefahr und Preis */
   function quote(c, to) {
@@ -137,10 +149,7 @@ export function createCaptains(ctx, { pool = R.pool, onArrive = () => {}, onLost
     ship.captain = c.id;
     ctx.hold(ship.id).items = { ...cargo };
     ctx.updateLoad(ship);
-    c.traits = {
-      fights: c.fight >= 3, strikeHull: 0.6 - 0.08 * c.fight, strikeCrew: 0.6 - 0.08 * c.fight, combat: 0.15 + 0.12 * c.fight,
-      seamanship: s, sight: 0.75 + 0.5 * s,
-    };
+    c.traits = traitsOf(c.fight, s);
     c.shipId = ship.id; c.dest = to; c.job = job;
     merchant.start(c, ship);
     return ship;

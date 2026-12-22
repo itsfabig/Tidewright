@@ -168,6 +168,10 @@ export function createObserver({ world, now = () => Date.now() }) {
     for (const c of o.captains) {
       info[c.shipId] = { role: 'spieler', captain: c.name ?? c.label, origin: c.origin, wins: c.wins, gold: c.gold, ...shipInfo(c) };
     }
+    // Schiffe unter angestellten Kapitänen: Der Name steht in Klammern hinter dem Schiff
+    for (const u of world.fleet?.units.values() ?? []) {
+      info[u.shipId] = { role: u.role === 'haendler' ? 'haendler' : 'spieler', captain: u.name, state: u.state, dest: u.dest, target: u.target };
+    }
     for (const s of o.state.ships) if (!info[s.id]) info[s.id] = { role: s.abandon || /\(verlassen\)$/.test(s.name) ? 'verlassen' : s.kind === 'trader' ? 'haendler' : s.kind === 'pirate' ? 'pirat' : 'spieler' };
     const events = fx;
     fx = [];

@@ -114,7 +114,8 @@ export function toView(state, myId) {
  *    vollständigen Schiffen ergänzt (aus dem letzten Stand oder frisch),
  *    damit Renderer und Vorhersage überall dieselben Felder finden.
  *  * Das eigene Schiff heißt 'player', sein Team 'player'. Andere Spieler
- *    bekommen das Team 'enemy', Händler und Piraten behalten ihres.
+ *    bekommen das Team 'enemy', Händler und Piraten behalten ihres. Schiffe der
+ *    eigenen Kapitäne (mine) gehören zum Team 'player' und sind nie der Gegner.
  *  * Liegt man im Hafen, steht ein unsichtbares Kamera-Schiff (ghost) vor
  *    der Einfahrt, damit Renderer und HUD weiter ein 'player' finden.
  *  * state.enemyId: das nächste andere Schiff (für HUD und Zielpfeil).
@@ -137,7 +138,7 @@ export function toWorldView(msg, cache, createShip) {
   cache.clear();
   for (const [k, v] of next) cache.set(k, v);
 
-  const teamOf = s => (s.id === myId ? 'player' : s.kind === 'trader' || s.kind === 'pirate' ? s.team : 'enemy');
+  const teamOf = s => (s.id === myId || s.mine ? 'player' : s.kind === 'trader' || s.kind === 'pirate' ? s.team : 'enemy');
   const ids = { [myId]: 'player' };
   for (const s of state.ships) { s.team = teamOf(s); if (s.id === myId) s.id = 'player'; }
   if (!myId) {
@@ -149,7 +150,7 @@ export function toWorldView(msg, cache, createShip) {
   const me = state.ships.find(s => s.id === 'player');
   let best = null, bd = 1300;
   if (myId) for (const s of state.ships) {
-    if (s === me || !s.alive || s.far) continue;
+    if (s === me || !s.alive || s.far || s.mine) continue;
     const d = Math.hypot(s.x - me.x, s.y - me.y);
     if (d < bd) { bd = d; best = s; }
   }

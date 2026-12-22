@@ -33,9 +33,10 @@ const CAMP_TIME = 600;           // nach so vielen Sekunden wechselt es zum näc
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-/** Gemeinsamer Stand der Gilde und die Aufgabe jedes Mitglieds */
-export function createGuild({ goal, random }) {
+/** Gemeinsamer Stand der Gilde und die Aufgabe jedes Mitglieds. ownerOf(shipId): Wem gehört das Schiff eines angestellten Kapitäns? */
+export function createGuild({ goal, random, ownerOf = () => null }) {
   const ships = new Map();       // Konto -> Schiff, das gerade auf See ist
+  const members = new Set();
   const ports = MAP.islands.map(i => i.id);
   const start = random() * 1800;
   let prey = null;
@@ -48,8 +49,8 @@ export function createGuild({ goal, random }) {
       const n = goal === 'alles' ? i >> 1 : i;
       return { role: raids ? 'raeuber' : sits ? 'markt' : 'handel', ring: goal === 'auftrag', post: sits ? ports[n % ports.length] : null, blocks: goal === 'blockade' || (goal === 'alles' && sits) };
     },
-    report(captain, ship) { if (ship) ships.set(captain, ship); else ships.delete(captain); },
-    has: shipId => [...ships.values()].includes(shipId),
+    report(captain, ship) { members.add(captain); if (ship) ships.set(captain, ship); else ships.delete(captain); },
+    has: shipId => [...ships.values()].includes(shipId) || members.has(ownerOf(shipId)),
     /** Gemeinsames Ziel: Wen einer sieht, den jagen alle. seen: was dieses Mitglied gerade sieht */
     prey(state, self, seen) {
       const free = o => o?.alive && !o.protected && !safeZoneAt(MAP, o.x, o.y);

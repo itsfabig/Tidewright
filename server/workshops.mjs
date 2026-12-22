@@ -3,6 +3,11 @@
 // Arbeitsspeicher weiter, auch wenn sie auf See oder abgemeldet sind.
 // Die Regeln stehen in src/craft/workshop.js.
 //
+// Eine Werkstatt läuft nur mit einem Verwalter oder solange der Spieler in
+// ihrem Hafen liegt (staffShops in src/crew/crew.js). Die Angestellten werden
+// zusammen mit den Werkstätten gespeichert, ihre Aktionen (crew_...) stehen
+// in crew.mjs.
+//
 // Der Browser schickt { type: 'port', action: 'ws_...', ... }:
 //   ws_build   { kind }                    Werkstatt dieses Typs im aktuellen Hafen bauen
 //   ws_type    { shop, kind }              alte Werkstatt: Handwerk einmalig wählen
@@ -28,6 +33,8 @@
 import * as WS from '../src/craft/workshop.js';
 import * as Eco from '../src/world/economy.js';
 import { islandById } from '../src/world/map.js';
+import * as Crew from '../src/crew/crew.js';
+import { planCrew } from './crew.mjs';
 import { playerError } from './accounts.mjs';
 
 const { GOODS, isCargo } = Eco;
@@ -216,14 +223,15 @@ function plan(all, { action, args }, { profile, port, now, timeScale }) {
 /**
  * Alle laufenden Werkstätten.
  * eco(): Wirtschaftszustand. blocked(port, item): Stadtauftrag offen.
+ * portOf(captain): Hafen, in dem der Spieler gerade liegt, null auf See oder offline.
  * note(text, port): Eintrag für den Beobachter. now: Uhr in ms (Tests).
  */
-export function createWorkshops({ eco, blocked = () => false, note = () => {}, log = () => {}, timeScale = 1, now = Date.now }) {
+export function createWorkshops({ eco, blocked = () => false, portOf = () => null, note = () => {}, log = () => {}, timeScale = 1, now = Date.now }) {
   const entries = new Map();       // Kapitän -> { store, name, all, version, at, dirty, busy, lock, broken }
   const failed = new Map();        // Konten-Schnittstelle -> { text, at } (Migration fehlt oder Datenbank weg)
 
   function adopt(store, captain, saved, name) {
-    const e = { store, name, all: WS.restoreWorkshops(saved?.data, now()), version: saved?.version ?? 0, at: now(), dirty: false, busy: 0, lock: Promise.resolve(), notes: new Map() };
+    const e = { store, captain, name, all: WS.restoreWorkshops(saved?.data, now()), version: saved?.version ?? 0, at: now(), dirty: false, busy: 0, lock: Promise.resolve(), notes: new Map() };
     entries.set(captain, e);
     return e;
   }
@@ -268,6 +276,8 @@ export function createWorkshops({ eco, blocked = () => false, note = () => {}, l
   function run(e) {
     const t = now(), seconds = Math.max(0, t - e.at) / 1000 * timeScale;
     e.at = t;
+    const crew = e.all.crew;
+    Crew.staffShops(e.all, portOf(e.captain), t);
     for (const shop of e.all.shops) {
       const up = WS.settleUpgrade(shop, t);
       if (up) { e.dirty = true; note(`${e.name ?? 'Gast'}: ${nameOf(shop)} in ${portName(shop.port)} ausgebaut: ${WS.levelName(up.line, up.to)}`, shop.port); }
@@ -277,6 +287,15 @@ export function createWorkshops({ eco, blocked = () => false, note = () => {}, l
       WS.advance(shop, seconds, managerMarket(eco(), shop.port, blocked));
       if (!shop.halt || halt !== shop.halt || cash !== shop.cash || goods !== JSON.stringify(shop.store)) e.dirty = true;
       report(e, shop, t);
+      // Der Verwalter bekommt seinen Lohn aus der Kasse der Werkstatt, solange sie läuft
+      const m = shop.staff.by === 'manager' && !shop.halt && crew.list.find(o => o.id === shop.staff.id);
+      if (!m) continue;
+      const level = Crew.levelOf(m);
+      Crew.work(m, seconds);
+      m.due = Math.min(m.due, Crew.CREW_RULES.maxDebt);
+      const paid = Crew.payWage(m, shop.cash);
+      shop.cash -= paid; shop.report.wages += paid;
+      if (Crew.levelOf(m) > level) crew.news = [...crew.news, { text: `${m.name} ist jetzt Verwalter auf Stufe ${level + 1}.${Crew.openPerks(m).length ? ' Du kannst einen Perk wählen.' : ''}`, bad: false }].slice(-Crew.CREW_RULES.newsMax);
     }
   }
 
@@ -290,6 +309,16 @@ export function createWorkshops({ eco, blocked = () => false, note = () => {}, l
     const made = diff('made'), sold = diff('sold');
     if (made || sold) note(`${e.name ?? 'Gast'}, ${nameOf(shop)} in ${portName(shop.port)}: ${[made && `hergestellt ${made}`, sold && `verkauft ${sold}`].filter(Boolean).join(', ')}`, shop.port);
     e.notes.set(shop.id, cur);
+  }
+
+  /** Buchen. Danach ist klar, ob der Stand im Speicher noch stimmt. */
+  async function book(e, captain, fn) {
+    try { return await fn(); } catch (err) {
+      if (err.missing) throw playerError('Kapitäne auf eigenen Schiffen brauchen die Datenbank-Migration 9 (docs/supabase.md).');
+      // Ob gebucht wurde, ist unklar, oder der Stand in der Datenbank ist neuer: beim nächsten Mal neu laden
+      if (!err.player || /gerade geändert|schon eine Werkstatt|noch keine Werkstatt/.test(err.player)) e.broken = true;
+      throw err;
+    }
   }
 
   return {
@@ -316,9 +345,26 @@ export function createWorkshops({ eco, blocked = () => false, note = () => {}, l
       if (!e.busy) run(e);
       return {
         shops: e.all.shops.map(s => ({ ...s, report: undefined, portName: portName(s.port) })),
-        buildGold: WS.buildCost(e.all), now: now(), timeScale,
+        buildGold: WS.buildCost(e.all), now: now(), timeScale, crew: e.all.crew,
         news: withReport ? e.all.shops.filter(WS.hasNews).map(s => ({ id: s.id, type: s.type, portName: portName(s.port), halt: s.halt, recipe: s.recipe, ...s.report })) : [],
       };
+    },
+
+    /** Mannschaft des Spielers für die Anzeige */
+    crewOf: captain => entries.get(captain)?.all.crew ?? null,
+
+    /**
+     * Änderung ohne Zutun des Spielers buchen (z. B. ein gesunkenes Schiff).
+     * fn(all) ändert den Entwurf und gibt { gold, ships } für store.crewApply zurück.
+     */
+    commit(captain, fn) {
+      const e = entries.get(captain);
+      return locked(e, async () => {
+        const all = structuredClone(e.all), p = fn(all);
+        const res = await book(e, captain, () => e.store.crewApply(captain, { version: e.version, data: all, gold: p.gold ?? 0, ...p.ships }));
+        e.all = all; e.version = res.workshop.version; e.dirty = false;
+        return res;
+      });
     },
 
     /** Aktion eines Spielers. port: Hafen, in dem sein Schiff liegt. */
@@ -333,15 +379,10 @@ export function createWorkshops({ eco, blocked = () => false, note = () => {}, l
         }
         const { profile } = await store.portState(captain);
         const all = structuredClone(e.all);
-        const p = plan(all, req, { profile, port, now: now(), timeScale });
-        let res;
-        try {
-          res = await store.workshopApply(captain, { version: e.version, port, data: all, gold: p.gold ?? 0, take: p.take, give: p.give, message: p.message });
-        } catch (err) {
-          // Ob gebucht wurde, ist unklar, oder der Stand in der Datenbank ist neuer: beim nächsten Mal neu laden
-          if (!err.player || /gerade geändert|schon eine Werkstatt|noch keine Werkstatt/.test(err.player)) e.broken = true;
-          throw err;
-        }
+        const p = (req.action.startsWith('crew_') ? planCrew : plan)(all, req, { profile, port, now: now(), timeScale });
+        const res = await book(e, captain, () => (p.ships
+          ? store.crewApply(captain, { version: e.version, data: all, gold: p.gold ?? 0, message: p.message, ...p.ships })
+          : store.workshopApply(captain, { version: e.version, port, data: all, gold: p.gold ?? 0, take: p.take, give: p.give, message: p.message })));
         e.all = all; e.version = res.workshop.version; e.dirty = false;
         const { workshop, ...rest } = res;
         return rest;
@@ -357,7 +398,7 @@ export function createWorkshops({ eco, blocked = () => false, note = () => {}, l
       }
       const byStore = new Map();
       for (const [owner, e] of entries) {
-        if (!e.dirty || e.busy || e.broken || !e.version || !e.store.workshopsSave) continue;
+        if (!e.dirty || e.busy || e.broken || !e.store.workshopsSave) continue;
         if (!byStore.has(e.store)) byStore.set(e.store, []);
         byStore.get(e.store).push([owner, e]);
       }
@@ -369,7 +410,7 @@ export function createWorkshops({ eco, blocked = () => false, note = () => {}, l
           const saved = new Map((await store.workshopsSave(list.map(([owner, e]) => ({ owner, version: e.version, data: e.all })))).map(r => [r.owner, r.version]));
           for (const [owner, e] of list) {
             if (saved.has(owner)) { e.version = saved.get(owner); e.dirty = false; }
-            else e.broken = true;                            // jemand anderes hat gespeichert
+            else if (e.version) e.broken = true;                            // jemand anderes hat gespeichert
           }
         } catch (err) {
           log(`Werkstätten nicht gespeichert: ${err.message}`);

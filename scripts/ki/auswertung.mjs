@@ -7,6 +7,7 @@
 import { GOODS, ISLANDS, WORKSHOP_TYPES } from '../../src/config/wirtschaft.js';
 import * as Eco from '../../src/world/economy.js';
 import { unitPrice } from '../../src/port/rules.js';
+import { ROLES } from '../../src/config/mannschaft.js';
 import * as WS from '../../src/craft/workshop.js';
 import { STYLES, EARLY, INVEST } from './spieler.mjs';
 import { evaluate, prebuilt } from './werkstatt.mjs';
@@ -22,7 +23,8 @@ export function createMeter({ server, accounts, crew }) {
   let lastPos = new Map();
   const halts = {};              // Werkstätten: Messungen je Zustand
   const profiles = () => [...accounts.players.values()];
-  const cash = captain => (server.workshops.entries.get(captain)?.all.shops ?? []).reduce((a, s) => a + s.cash, 0);
+  const purse = captain => server.workshops.crewOf(captain)?.cash ?? 0;
+  const cash = captain => (server.workshops.entries.get(captain)?.all.shops ?? []).reduce((a, s) => a + s.cash, 0) + purse(captain);
 
   function sample() {
     const eco = server.world.economy, ports = {};
@@ -74,13 +76,13 @@ export function createMeter({ server, accounts, crew }) {
   }
 
   function finish() {
-    for (const p of crew) p.finish();
+    for (const p of crew) p.finish(accounts.players.get(p.stats.captain)?.gold);
     const eco = server.world.economy;
     const players = crew.map(({ stats }) => {
       const p = accounts.players.get(stats.captain);
       const flow = Object.fromEntries(Object.entries(stats.flow).map(([k, n]) => [k, Math.round(n)]));
       if (!p) return { ...stats, flow, gold: 0, cash: 0, goods: 0, income: 0 };
-      const income = Object.entries(flow).filter(([k]) => !INVEST.has(k)).reduce((a, [, n]) => a + n, 0);   // ohne Restware, siehe unten
+      const income = Object.entries(flow).filter(([k]) => !INVEST.has(k)).reduce((a, [, n]) => a + n, 0) + purse(stats.captain);   // ohne Restware, siehe unten
       // Ware an Bord und in den Hafenlagern, vorsichtig bewertet
       const goods = Math.round(p.items.filter(i => Eco.isCargo(i.type)).reduce((a, i) => a + GOODS[i.type].base * 0.9 * i.quantity, 0));
       return { ...stats, flow, goods, gold: p.gold, cash: cash(stats.captain), ships: p.ships.map(s => s.type), income };
@@ -147,7 +149,7 @@ const pct = n => `${f(n * 100)} %`;
 const FLOWS = {
   verkauf: 'Verkauf', stadtauftrag: 'Bonus aus Stadtaufträgen', kopfgeld: 'Kopfgeld', post: 'Postfahrten', einkauf: 'Einkauf',
   ausruestung: 'Mannschaft, Proviant, Munition', reparatur: 'Reparatur', werkstatt: 'Werkstattbau', ausbau: 'Ausbau', ausbaumaterial: 'Material für Ausbau',
-  schiffe: 'Schiffskauf', versicherung: 'Versicherung (Saldo)', blockade: 'Proviant und Munition weggekauft', notration: 'Notrationen', kasse: 'Werkstattkassen (Saldo)',
+  schiffe: 'Schiffskauf', versicherung: 'Versicherung (Saldo)', blockade: 'Proviant und Munition weggekauft', notration: 'Notrationen', handgeld: 'Angestellte eingestellt', mannschaft: 'Mannschaftskasse (Saldo)', kasse: 'Werkstattkassen (Saldo)',
 };
 
 /**
@@ -163,6 +165,7 @@ export function compareGroups(r) {
       losses: add(p => p.losses) / hours, toGuild: add(p => p.lostTo.gilde ?? 0) / hours, lostGoods: add(p => p.lostGoods) / hours,
       stuck: add(p => p.stuckSeconds) / 3600 / hours, trips: add(p => p.trips) / hours,
       orders: add(p => p.flow.stadtauftrag ?? 0) / hours, blocked: add(p => p.blocked), blockGold: -add(p => p.flow.blockade ?? 0) / hours,
+      ships: -add(p => (p.flow.schiffe ?? 0) + (p.flow.versicherung ?? 0)) / hours, captains: add(p => p.crewLost) / hours,
       wealth: add(p => p.gold + p.cash + p.goods),
     };
   };
@@ -193,11 +196,22 @@ export function printReport(r) {
   if (c.guild) {
     const { solo, guild, share } = compareGroups(r);
     out(`\nGilde (${c.goal})             Einzelspieler        Gilde`);
-    for (const [label, k, d, p] of [['Verdienst/Std. online', 'perHour', 0], ['Verluste/Std. online', 'losses', 2], ['  davon durch die Gilde', 'toGuild', 2], ['Festgelegen', 'stuck', 0, true], ['Fahrten/Std. online', 'trips', 1], ['Auftragsbonus/Std. online', 'orders', 0]]) {
+    for (const [label, k, d, p] of [['Verdienst/Std. online', 'perHour', 0], ['Verluste/Std. online', 'losses', 2], ['  davon durch die Gilde', 'toGuild', 2], ['Kapitäne versenkt/Std.', 'captains', 2], ['Neue Schiffe, Gold/Std.', 'ships', 0], ['Festgelegen', 'stuck', 0, true], ['Fahrten/Std. online', 'trips', 1], ['Auftragsbonus/Std. online', 'orders', 0]]) {
       const v = n => (p ? pct(n) : f(n, d)).padStart(13);
       out(`${label.padEnd(27)} ${v(solo[k])} ${v(guild[k])}`);
     }
     out(`${c.guild} von ${c.players + c.guild} Spielern gehören ${pct(share)} des Vermögens`);
+  }
+  const staff = r.players.flatMap(p => p.crew);
+  if (staff.length) {
+    out('\nAngestellte              Anzahl  Stufe  Arbeit (Std.)  mit Schiff  Gewinn/Std. Arbeit nach Lohn');
+    for (const [role, { name }] of Object.entries(ROLES)) {
+      const list = staff.filter(e => e.role === role), hours = list.reduce((a, e) => a + e.hours, 0);
+      if (!list.length) continue;
+      const net = role === 'haendler' && hours ? f(list.reduce((a, e) => a + e.earned - e.wage * e.hours, 0) / hours) : '–';
+      out(`${name.padEnd(24)} ${f(list.length).padStart(6)} ${f(mean(list.map(e => e.level)), 1).padStart(6)} ${f(hours).padStart(14)} ${f(list.filter(e => e.ship).length).padStart(11)} ${net.padStart(30)}`);
+    }
+    out(`Schiffe von Kapitänen verloren: ${f(r.players.reduce((a, p) => a + p.crewLost, 0))}`);
   }
   if (r.shops.length) {
     out('\nWerkstätten (Gewinn pro Stunde Weltzeit, ohne Bau und Ausbau)');

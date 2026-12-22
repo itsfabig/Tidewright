@@ -45,6 +45,14 @@
 //        take/give: { store: { ware: n }, hold: { ware: n } } (Hafenlager bzw. Laderaum
 //        des Schiffs, das in `port` liegt). version: die gelesene Version (0 = neu bauen),
 //        passt sie nicht mehr, wird nichts geändert.
+//   crewApply(id, { version, data, gold, assign, release, lost, goods, message }) -> wie workshopApply
+//        Mannschaft speichern, wenn sich dabei ein Schiff ändert (Migration 9). Der Spieler muss
+//        dafür nicht im Hafen sein. Höchstens eines davon:
+//        assign:  { ship, captain }  Schiff an einen Kapitän übergeben (captain: Nummer des Angestellten)
+//        release: { ship, port, hull, rig, crew, items, goods }  zurücknehmen. items: was an Munition und
+//                 Proviant jetzt an Bord ist, goods: Ladung, kommt ins Hafenlager
+//        lost:    { ship }           gesunken, weg mit allem an Bord
+//        goods:   { port, items }    Beute ins Hafenlager
 //   charterStart(id, { id, port, gold, take, data, message }) -> { profile, port, message }
 //        Auftrag an einen freien Kapitän: Gold und Ware (take wie oben) abbuchen und den Auftrag anlegen
 //   charterFinish(id, { id, port, gold, goods, details }) -> Profil oder null (schon gebucht)
@@ -185,6 +193,8 @@ export async function createAccounts({ url, secret }) {
         p_id: id, p_version: version, p_port: port, p_data: data, p_gold: gold,
         p_take: take, p_give: give, p_message: message,
       }),
+    crewApply: (id, { version, data, gold = 0, message = null, assign, release, lost, goods }) =>
+      rpc('crew_apply', { p_id: id, p_version: version, p_data: data, p_gold: gold, p_change: { assign, release, lost, goods }, p_message: message }),
     workshopsAll: async () => (await rpc('workshops_all', {})) ?? [],
     workshopsSave: async rows => (await rpc('workshops_save', { p_rows: rows })) ?? [],
     charterStart: (id, { id: charter, port, gold, take = {}, data, message = null }) =>
@@ -212,7 +222,7 @@ const portName = id => islandById(id)?.name ?? id;
 function newShip(id, type, name, port, starter = false) {
   const { name: typeName, crewMax, ammoCapacity, provisionsCapacity, cargoCapacity } = SHIP_TYPES[type];
   return { id, type, typeName, name, hull: 100, rig: 100, crew: crewMax, crewMax, ammoCapacity, provisionsCapacity, cargoCapacity,
-    insured: false, starter, status: 'im_hafen', port, portName: portName(port) };
+    insured: false, starter, captain: null, status: 'im_hafen', port, portName: portName(port) };
 }
 
 /**
@@ -313,7 +323,7 @@ export function createMemoryAccounts(tokens = {}) {
       if (s.id !== id) throw playerError('Übernimm zuerst das Kommando auf dem Schiff, das du verkaufen willst.');
       if (s.starter) throw playerError('Ein geschenktes Schiff kannst du nicht verkaufen.');
       if (cargoAboard(p, s) > 0) throw playerError('Räum zuerst den Laderaum.');
-      const rest = p.ships.filter(o => o !== s && o.status === 'im_hafen').reverse();
+      const rest = p.ships.filter(o => o !== s && o.status === 'im_hafen' && !o.captain).reverse();
       const next = rest.find(o => o.port === s.port) ?? rest[0];
       if (!next) throw playerError('Dein letztes Schiff kannst du nicht verkaufen.');
       for (const i of p.items.filter(x => x.ship === s.id)) add(p, i.type, i.quantity, s.port, null);
@@ -334,6 +344,7 @@ export function createMemoryAccounts(tokens = {}) {
       inPort(p);
       const s = p.ships.find(o => o.id === id && o.status === 'im_hafen');
       if (!s) throw playerError('Dieses Schiff liegt nicht im Hafen.');
+      if (s.captain) throw playerError('Dieses Schiff führt einer deiner Kapitäne.');
       p.activeShip = s.id;
       return `Du führst jetzt die ${s.name}.`;
     },
@@ -531,7 +542,7 @@ export function createMemoryAccounts(tokens = {}) {
       const payout = s.insured ? insurance : 0;
       p.items = p.items.filter(i => i.ship !== s.id);
       p.ships = p.ships.filter(o => o !== s);
-      let next = p.ships.filter(o => o.status === 'im_hafen').at(-1);
+      let next = p.ships.filter(o => o.status === 'im_hafen' && !o.captain).at(-1);
       const replaced = !next;
       if (!next) {
         next = newShip(shipId(p), SHIP_RULES.starter, randomShipName(), p.homePort, true);
@@ -577,6 +588,42 @@ export function createMemoryAccounts(tokens = {}) {
       });
       return { ...res, workshop: clone(ws) };
     },
+    async crewApply(id, { version, data, gold = 0, message = null, assign, release, lost, goods }) {
+      let ws;
+      const res = transaction(id, p => {
+        const cur = p.workshop?.version ?? 0;
+        if (version !== cur) throw playerError('Die Werkstatt hat sich gerade geändert. Bitte noch einmal.');
+        if (p.gold < gold) throw playerError(`Das kostet ${gold} Gold, du hast nur ${p.gold}.`);
+        p.gold -= gold;
+        const captained = shipId => {
+          const s = p.ships.find(o => o.id === shipId && o.captain);
+          if (!s) throw playerError('Dieses Schiff führt kein Kapitän.');
+          return s;
+        };
+        if (assign) {
+          const s = p.ships.find(o => o.id === assign.ship);
+          if (!s || s.captain || s.status !== 'im_hafen' || s.id === p.activeShip) throw playerError('Dieses Schiff ist nicht frei.');
+          if (cargoAboard(p, s) > 0) throw playerError('Räum zuerst den Laderaum.');
+          s.captain = assign.captain;
+        }
+        if (release) {
+          const s = captained(release.ship);
+          Object.assign(s, { captain: null, port: release.port, portName: portName(release.port), hull: release.hull, rig: release.rig, crew: release.crew });
+          p.items = p.items.filter(i => i.ship !== s.id);
+          for (const [item, n] of Object.entries(release.items)) add(p, item, n, null, s.id);
+          for (const [item, n] of Object.entries(release.goods ?? {})) add(p, item, n, release.port, null);
+        }
+        if (lost) {
+          const s = captained(lost.ship);
+          p.items = p.items.filter(i => i.ship !== s.id);
+          p.ships = p.ships.filter(o => o !== s);
+        }
+        if (goods) for (const [item, n] of Object.entries(goods.items)) add(p, item, n, goods.port, null);
+        p.workshop = ws = { data: clone(data), version: cur + 1 };
+        return message;
+      });
+      return { ...res, workshop: clone(ws) };
+    },
     async workshopsAll() {
       return [...players.values()].filter(p => p.workshop).map(p => ({ owner: p.id, name: p.name, ...clone(p.workshop) }));
     },
@@ -584,7 +631,7 @@ export function createMemoryAccounts(tokens = {}) {
       const saved = [];
       for (const { owner, version, data } of rows) {
         const p = players.get(owner);
-        if (p?.workshop?.version !== version) continue;
+        if (!p || (p.workshop?.version ?? 0) !== version) continue;      // 0: noch nichts gespeichert, neu anlegen
         p.workshop = { data: clone(data), version: version + 1 };
         saved.push({ owner, version: version + 1 });
       }

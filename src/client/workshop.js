@@ -9,6 +9,7 @@
 
 import { GOODS } from '../config/wirtschaft.js';
 import * as WS from '../craft/workshop.js';
+import { levelOf as crewLevel, wage as crewWage } from '../crew/crew.js';
 import { sceneOf } from './workshopart.js';
 
 const VIEWS = [['work', 'Werkstatt'], ['stock', 'Lager'], ['manager', 'Verwalter'], ['tree', 'Ausbau']];
@@ -45,6 +46,7 @@ export const effectText = (def, times = 1) => Object.entries(EFFECT_TEXT).filter
 /**
  * ui: Helfer aus port.js
  *   el, fmt, fmtLeft, btn(label, onclick, { disabled, cls }), act(msg), render(), close(), clearMessage()
+ *   openCrew(): Fenster „Mannschaft“ öffnen
  *   data(), gold(), count(item, 'port' | 'ship'), market(item), cargoRoom(), cargoCap(), goodsAt('port' | 'ship'), isCargo(item), message()
  */
 export function createWorkshopScreen(ui) {
@@ -103,7 +105,16 @@ export function createWorkshopScreen(ui) {
             : btn(full ? 'Kein Platz frei' : `Bauen für ${fmt(w.buildGold)} G`, () => { selected = 'last'; act({ action: 'ws_build', kind: type }); }, { disabled: full || ui.gold() < w.buildGold }))))));
   }
 
-  const awayNote = shop => el('p', { className: 'ws-note' }, `Du liegst in ${ui.data().port?.name}. Die Werkstatt arbeitet weiter, einstellen kannst du sie nur in ${shop.portName}.`);
+  const awayNote = shop => el('p', { className: 'ws-note' }, `Du liegst in ${ui.data().port?.name}. ${shop.staff?.by === 'manager' ? 'Der Verwalter arbeitet weiter' : 'Ohne Verwalter steht die Werkstatt, solange du weg bist'}, einstellen kannst du sie nur in ${shop.portName}.`);
+
+  /** Wer führt diese Werkstatt? Mit Weg zur Mannschaft */
+  function staffNote(shop) {
+    const e = ui.data().crew?.list.find(m => m.id === shop.staff?.id);
+    const text = e ? `${e.name} führt diese Werkstatt (Stufe ${crewLevel(e)}, ${crewWage(e)} G Lohn je Stunde aus dieser Kasse).`
+      : shop.staff?.by === 'self' ? 'Hier arbeitest du selbst, solange du im Hafen liegst. Es fällt kein Lohn an, aber niemand kauft Rohstoffe nach oder verkauft. Die Regeln unten gelten erst mit einem Verwalter.'
+        : 'Hier arbeitet gerade niemand. Die Regeln unten gelten erst, wenn du einen Verwalter einsetzt.';
+    return el('div', { className: e ? 'ws-row' : 'ws-note' }, el('span', {}, text, ' '), btn('Zur Mannschaft', ui.openCrew, { cls: 'plain' }));
+  }
 
   // ------------------------------------------------------------ Ansicht Werkstatt
 
@@ -290,7 +301,7 @@ export function createWorkshopScreen(ui) {
           btn(p != null ? 'An' : 'Aus', () => set(p != null ? null : side === 'buy' ? suggestBuy(item) : suggestSell(item)), { disabled: !here, cls: `toggle ${p != null ? 'on' : 'plain'}` })));
     };
 
-    return el('div', { className: 'ws-paper' }, here ? null : awayNote(shop), el('div', { className: 'ws-cols' },
+    return el('div', { className: 'ws-paper' }, here ? null : awayNote(shop), staffNote(shop), el('div', { className: 'ws-cols' },
       el('section', {},
         el('h3', {}, 'Kasse'),
         el('div', { className: 'ws-cash' }, `${fmt(shop.cash)} Gold`),

@@ -296,7 +296,7 @@ test('Umstieg vom Forschungsbaum: kein Ausbau, kein Rezept und keine Ware geht v
 test('Gespeicherter Stand überlebt Speichern und Laden, Unsinn wird verworfen', () => {
   const s = Object.assign(WS.createShop(7, 'eisenfels', 'schmiede', 100), { recipe: 'eisen', target: 50, cash: 500, input: { eisenerz: 9, holzkohle: 9 }, buy: { eisenerz: 5.5 }, sell: { eisen: 18 } });
   WS.advance(s, 200, fakeMarket({ eisen: 1 }));
-  const all = { v: 3, nextId: 8, shops: [s] };
+  const all = { ...WS.emptyWorkshops(), nextId: 8, shops: [s] };
   assert.deepEqual(WS.restoreWorkshops(JSON.parse(JSON.stringify(all))), all);
   const bad = WS.restoreWorkshops({ shops: [{ id: 1, port: 'eisenfels', type: '__proto__', levels: { tempo: 9, lager: 2, x: 1 }, perks: { lager3: 'a', x3: 'a' }, xp: { x: 1 }, recipe: 'planken', cash: -5, target: 1e9, buy: { gold: 3, eisen: -1 }, batch: { item: 'gold' } }, { id: 'x' }, null] });
   assert.equal(bad.shops.length, 1);
@@ -422,6 +422,9 @@ test('Lager: Menge und Ort wählbar, Umladen zwischen Schiff und Hafenlager', as
 test('Produktion läuft ohne den Besitzer weiter und übersteht einen Neustart', async () => {
   const { acc, eco, make, run, act, blocked } = await bench(), w = make();
   await act(w, 'ws_build', { kind: 'saegewerk' });
+  w.entries.get('u1').all.crew.trips = 3;
+  await act(w, 'crew_hire', { role: 'verwalter' });
+  await act(w, 'crew_shop', { id: 1, shop: 1 });
   await act(w, 'ws_set', { shop: 1, recipe: 'planken', target: null });
   await act(w, 'ws_cash', { shop: 1, gold: 500 });
   await act(w, 'ws_rule', { shop: 1, side: 'buy', item: 'holz', price: 50 });
@@ -546,7 +549,7 @@ test('Server: Gast baut ein Sägewerk, stellt Planken her und lädt sie ein', as
     await new Promise(r => setTimeout(r, 4300));
     v = await ok({ action: 'view' });
     assert.deepEqual(v.workshop.shops[0].store, { planken: 5 });
-    assert.equal(v.workshop.shops[0].halt, 'rohstoffe');
+    assert.equal(v.workshop.shops[0].halt, 'leer', 'ohne Verwalter kauft niemand nach');
     v = await ok({ action: 'ws_collect', shop: 1, item: 'planken', qty: 5, place: 'hold' });
     assert.deepEqual(v.workshop.shops[0].store, {});
     assert.equal(v.profile.items.find(i => i.type === 'planken' && i.ship).quantity, 5);

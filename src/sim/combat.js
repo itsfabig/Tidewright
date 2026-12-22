@@ -94,7 +94,7 @@ function fireGun(state, s, side, i, events) {
   const hv = v * Math.cos(el);
   const dx = Math.sin(yaw), dy = -Math.cos(yaw);
   state.balls.push({
-    id: state.nextBallId++, owner: s.id, ammo, salvo: s.salvo ? s.salvo.n : 0, double: !!s.salvo?.double,
+    id: state.nextBallId++, owner: s.id, team: s.team, ...(s.crewMul ? { crewMul: s.crewMul } : {}), ammo, salvo: s.salvo ? s.salvo.n : 0, double: !!s.salvo?.double,
     x: ox, y: oy, z: oz, sx: ox, sy: oy,
     vx: dx * hv + fx * s.speed, vy: dy * hv + fy * s.speed, vz: v * Math.sin(el),
     age: 0, wet: false, rigHit: null,
@@ -112,7 +112,7 @@ export function updateBalls(state, dt, events, map = null) {
     b.age += dt;
     let gone = false;
     for (const s of state.ships) {
-      if (!s.alive || s.id === b.owner || s.protected) continue;
+      if (!s.alive || s.id === b.owner || s.protected || s.team === b.team) continue;      // die eigene Flotte trifft man nicht
       if (Math.abs(b.x - s.x) > c.length * s.size || Math.abs(b.y - s.y) > c.length * s.size) continue;
       if (b.z <= c.hullTop * s.size && b.z >= -c.draft && insideHull(s, b.x, b.y)) {
         hitHull(state, s, b, events); gone = true; break;
@@ -174,7 +174,7 @@ function hitHull(state, s, b, events) {
   s.structure -= structDmg;
 
   // Mannschaftsverluste: hinter intaktem Panzer weniger
-  const crewLoss = between(state, A.crew) * (rake ? 2.5 : 1) * (armor.hp > 0 ? 0.6 : 1);
+  const crewLoss = between(state, A.crew) * (b.crewMul ?? 1) * (rake ? 2.5 : 1) * (armor.hp > 0 ? 0.6 : 1);
   s.crew = Math.max(0, s.crew - crewLoss);
 
   // Kanonen zerstören
