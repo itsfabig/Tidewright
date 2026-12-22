@@ -9,7 +9,7 @@
 //   npm run simulation                    6 Stunden, 20 Werkstätten
 //   npm run simulation -- 12 --werkstaetten 50 --ausbau
 //
-// --ausbau: alle Werkstätten voll ausgebaut statt frisch gebaut.
+// --ausbau: alle Werkstätten mit drei fertigen Linien statt frisch gebaut.
 // Jede Werkstatt nimmt den Ort und das Rezept, die gerade den meisten
 // Gewinn pro Minute versprechen, und stellt stündlich neu um.
 // =====================================================================
@@ -19,6 +19,7 @@ import { managerMarket } from '../server/workshops.mjs';
 import { ISLANDS, GOODS, WORKSHOP_TYPES } from '../src/config/wirtschaft.js';
 import * as WS from '../src/craft/workshop.js';
 import * as Eco from '../src/world/economy.js';
+import { prebuilt } from './ki/werkstatt.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 ? Number(args[i + 1]) : def; };
@@ -33,15 +34,17 @@ function rng(seed) {
   return () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 }
 
+const boardOf = eco => Object.fromEntries(Object.entries(Eco.priceBoard(eco)).map(([p, prices]) => [p, { prices }]));
+
 /** Bestes Rezept und bester Ort nach Gewinn pro Minute zu heutigen Preisen */
 function bestSite(eco, shop, random) {
   let best = null;
   for (const port of shop ? [shop.port] : Object.keys(ISLANDS)) {
     for (const type of shop ? [shop.type] : Object.keys(WORKSHOP_TYPES)) {
-      const probe = shop ?? { ...WS.createShop(0, port, type), nodes: FULL ? Object.keys(WS.TREE) : [] };
+      const probe = shop ?? FULL ? prebuilt(WS.createShop(0, port, type), 'tief', boardOf(eco), true) : WS.createShop(0, port, type);
       for (const item of WS.recipesOf(type).filter(r => WS.canMake(probe, r))) {
-        const site = WS.siteReport(item, i => Eco.marketRow(eco, port, i));
-        const score = (site.profit ?? -99) / WS.batchOf(probe, item).seconds * (0.6 + 0.8 * random());
+        const site = WS.siteReport(item, i => Eco.marketRow(eco, port, i), probe);
+        const score = (site.perHour ?? -9e5) * (0.6 + 0.8 * random());
         if (!best || score > best.score) best = { port, type, item, score };
       }
     }
@@ -52,14 +55,15 @@ function bestSite(eco, shop, random) {
 /** Rezept und Preisgrenzen: in der Mitte zwischen heutigem Einkauf und Erlös, damit kein Durchgang Verlust macht */
 function setUp(eco, shop, item) {
   shop.recipe = item; shop.buy = {}; shop.sell = {};
-  const r = WS.RECIPES[item], n = 5;
+  const r = WS.RECIPES[item], b = WS.batchOf(shop, item), fx = WS.effects(shop), n = 5;
   const price = {};
-  for (const i of Object.keys(r.in)) price[i] = (Eco.quoteBuy(eco, shop.port, i, r.in[i] * n) ?? Infinity) / (r.in[i] * n);
-  const cost = Object.entries(r.in).reduce((a, [i, k]) => a + price[i] * k, 0);
-  const k = Math.sqrt((Eco.quoteSell(eco, shop.port, item, r.out * n) / n - r.wage) / cost);
+  for (const i of Object.keys(r.in)) price[i] = (Eco.quoteBuy(eco, shop.port, i, r.in[i] * n) ?? Infinity) / (r.in[i] * n) * (1 - fx.buy);
+  const cost = Object.entries(b.use).reduce((a, [i, k]) => a + price[i] * k, 0);
+  const out = b.out + b.bonus, pay = b.quality * b.master - b.wage;
+  const k = Math.sqrt((Eco.quoteSell(eco, shop.port, item, r.out * n) / n / r.out * out * (1 + fx.sell) + pay) / cost);
   if (!(k > 1)) { shop.recipe = null; shop.sell[item] = 0.1; return; }          // lohnt sich gerade nicht: Rest verkaufen
   for (const i in price) shop.buy[i] = WS.cleanPrice(price[i] * k);
-  shop.sell[item] = WS.cleanPrice((cost * k + r.wage) / r.out);
+  shop.sell[item] = WS.cleanPrice(Math.max(0.1, (cost * k - pay) / out));
 }
 
 function simulate(count) {
@@ -70,7 +74,7 @@ function simulate(count) {
     if (min === 30) {                                        // erst einspielen lassen
       for (let i = 0; i < count; i++) {
         const b = bestSite(eco, null, random), s = WS.createShop(i + 1, b.port, b.type);
-        if (FULL) s.nodes = Object.keys(WS.TREE);
+        if (FULL) Object.assign(s, prebuilt(s, 'tief', boardOf(eco), true));
         s.cash = START; setUp(eco, s, b.item); shops.push(s);
       }
     } else if (min > 30 && min % 60 === 30) for (const s of shops) setUp(eco, s, bestSite(eco, s, random).item);
