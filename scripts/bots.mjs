@@ -201,7 +201,7 @@ function startBot(n, role) {
   // ------------------------------------------------------------ Verbindung
 
   function connect() {
-    ws = new WebSocket(URL);
+    ws = new WebSocket(URL, { perMessageDeflate: false });
     ws.on('open', () => { log('verbunden'); send({ type: 'hello', bot: true, name }); });
     ws.on('message', data => {
       let msg;
