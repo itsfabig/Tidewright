@@ -129,7 +129,7 @@ test('Im Netzwerk: gesuchte Ware ist gesperrt, wer sie liefert, bekommt den Bonu
     const sold = await ask({ action: 'trade', item: m.item, qty: -5, place: 'hold' });
     assert.match(sold.message, /Bonus für den Stadtauftrag/);
     assert.ok(Math.abs(sold.profile.gold - before - plain - 5 * o.bonus) <= 1, 'Marktpreis plus Bonus');
-    assert.equal(sold.orders.find(x => x.item === m.item).left, o.left - 5);
+    assert.equal(sold.orders.find(x => x.port === 'port_royal' && x.item === m.item).left, o.left - 5);
 
     const again = await ask({ action: 'trade', item: m.item, qty: -5, place: 'hold' });
     assert.ok(again.error, 'ohne Ware kein Verkauf');

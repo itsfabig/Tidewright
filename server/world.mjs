@@ -18,12 +18,14 @@
 // =====================================================================
 
 import * as Sim from '../src/sim/index.js';
-import { MAP, DOCK_RADIUS, islandById, safeZoneAt } from '../src/world/map.js';
+import { MAP, DOCK_RADIUS, islandById, isLand, safeZoneAt } from '../src/world/map.js';
 import * as Eco from '../src/world/economy.js';
 import { createWeather, updateWeather, spawnCell, stormDamage, prudentSail, WEATHER_TYPES, JURY_RIG } from '../src/world/weather.js';
 import { createNpcs } from './npc.mjs';
 import { createCaptains } from './captains.mjs';
 import { createFleet } from './fleet.mjs';
+import { createConvoys } from './convoys.mjs';
+import { SALVAGE } from '../src/config/pve.js';
 import { setCourse, steer } from './autopilot.mjs';
 
 /** Simulationsschritt in Sekunden (wie im Browser) */
@@ -39,12 +41,14 @@ export const WORLD_RULES = {
   defeatReport: 6,         // Sekunden nach der Niederlage geht der Kapitän in den Hafen
   removeDead: 25,          // Wracks verschwinden nach dieser Zeit
   crateLife: 150, crateRadius: 70,
-  lootShare: { struck: 0.6, sunk: 0.3 },
+  lootShare: { struck: 0.6, sunk: 0.3 },     // Ladung von Händlern und Spielern (Piraten: SALVAGE in src/config/pve.js)
   bounty: { pirate: 80 },  // falls am Schiff keins steht (Piraten: npc.mjs, PIRATE_TYPES)
   killCredit: 60,          // Sekunden: so lange zählt ein Treffer als Sieg
 };
 const W = WORLD_RULES;
 
+/** Gegenstand -> Munitionsart der Simulation */
+const AMMO_OF = Object.fromEntries(Object.entries(Sim.CONFIG.ammo).map(([a, def]) => [def.item, a]));
 const FIRE = new Set(['port', 'starboard', 'auto']);
 const REPAIR = new Set(['hull', 'rig']);
 const ABILITY = new Set(Object.keys(Sim.CONFIG.abilities));
@@ -103,6 +107,7 @@ const emptyInput = () => ({ rudder: 0, aim: null, sailSet: null, fire: null, amm
  *   weather       true (Standard), false (immer schön) oder eine Wetterart (WEATHER_TYPES), die sofort vor Port Royal liegt
  *   captains      Freie Kapitäne: Optionen für createCaptains (captains.mjs) oder false (Standard)
  *   fleet         Schiffe der angestellten Kapitäne: Optionen für createFleet (fleet.mjs) oder false (Standard)
+ *   onConvoy      Geleitschutz vorbei, siehe onEnd in convoys.mjs
  *   onVoyageEnd({ playerId, voyage, ship, port, outcome, cargo })
  *       Eine Fahrt ist vorbei: 'angelegt' (in einen Hafen gesegelt),
  *       'niederlage' (besiegt, das Schiff ist verloren) oder
@@ -111,7 +116,7 @@ const emptyInput = () => ({ rudder: 0, aim: null, sailSet: null, fire: null, amm
  *   onEvents(list) alle Ereignisse der Welt, etwa zehnmal pro Sekunde
  *       (für den Beobachter-Modus, server/observer.mjs)
  */
-export function createWorld({ random = Math.random, economy = null, economySpeed = 1, npcs = {}, captains: freeCaptains = false, fleet = false, weather = true, onVoyageEnd = null, onEvents = null } = {}) {
+export function createWorld({ random = Math.random, economy = null, economySpeed = 1, npcs = {}, captains: freeCaptains = false, fleet = false, weather = true, onVoyageEnd = null, onEvents = null, onConvoy = () => {} } = {}) {
   const map = MAP;
   const state = Sim.createState((random() * 2 ** 31) | 0);
   Object.assign(state, { ships: [], map: map.id, openWorld: true, crates: [], nextCrateId: 1 });
@@ -135,6 +140,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     if (crew != null) s.crew = s.crewMax = crew;
     if (guns != null) { for (const side of ['port', 'starboard']) s.guns[side] = s.guns[side].map((_, i) => i < guns); s.gunsFitted = guns; }
     if (loadout) Sim.applyLoadout(s, loadout);
+    if (s.ammoStock) s.ammoFull = { ...s.ammoStock };       // mehr Kugeln als beim Auslaufen nimmt er unterwegs nicht auf
     state.ships.push(s);
     holds.set(id, { items: {}, cap });
     return s;
@@ -145,10 +151,10 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     holds.delete(id);
   }
 
-  function addCrate(x, y, items) {
+  function addCrate(x, y, items, life = W.crateLife) {
     const clean = Object.fromEntries(Object.entries(items).filter(([, n]) => n > 0));
     if (!total(clean)) return null;
-    const c = { id: state.nextCrateId++, x, y, items: clean, until: state.time + W.crateLife };
+    const c = { id: state.nextCrateId++, x, y, items: clean, until: state.time + life };
     state.crates.push(c);
     return c;
   }
@@ -159,6 +165,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
   };
   const npcCtl = npcs === false ? null : createNpcs(npcCtx, npcs);
   const captainCtl = freeCaptains ? createCaptains(npcCtx, freeCaptains) : null;
+  const convoyCtl = createConvoys(npcCtx, { shipOf: id => captains.get(id)?.shipId ?? null, joined: id => captains.has(id), onEnd: e => onConvoy(e) });
   const fleetCtl = fleet ? createFleet(npcCtx, { shipOf: id => captains.get(id)?.shipId ?? null, ...fleet }) : null;
 
   // ------------------------------------------------------------ Spieler
@@ -279,6 +286,23 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     s.cargoLoad = h && h.cap ? Math.min(1, total(h.items) / h.cap) : 0;
   }
 
+  /** Wer steuert dieses Schiff? Spieler-ID oder null */
+  const playerOf = shipId => { for (const [id, c] of captains) if (c.shipId === shipId) return id; return null; };
+
+  /** Treibgut eines Piraten: seine Ladung und dazu Planken, Segeltuch und Kugeln, in zwei Kisten um das Wrack */
+  function spillPirate(s, h, how) {
+    const share = SALVAGE.share[how], part = items => Object.fromEntries(Object.entries(items ?? {}).map(([i, n]) => [i, Math.floor(n * share)]));
+    const [near, far] = SALVAGE.scatter;
+    let a = random() * Math.PI * 2;
+    for (const items of [part(h.items), part(s.gear)]) {
+      const r = near + random() * (far - near);
+      let x = s.x + Math.sin(a) * r, y = s.y - Math.cos(a) * r;
+      if (isLand(map, x, y, 40)) { x = s.x; y = s.y; }
+      addCrate(x, y, items, SALVAGE.crateLife);
+      a += Math.PI * (0.7 + 0.6 * random());
+    }
+  }
+
   /** Kisten einsammeln: wer drüber segelt, nimmt, was in den Laderaum passt */
   function collectCrates() {
     const keep = [];
@@ -290,13 +314,29 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
         if (!h) continue;
         let room = h.cap - total(h.items);
         const got = {};
-        for (const [item, n] of Object.entries(c.items)) {
-          const k = Math.min(n, room);
-          if (k <= 0) continue;
-          h.items[item] = (h.items[item] || 0) + k; c.items[item] -= k; room -= k; got[item] = k;
+        // Das Wertvollste zuerst, falls der Platz knapp wird
+        for (const [item, n] of Object.entries(c.items).sort((a, b) => Eco.GOODS[b[0]].base - Eco.GOODS[a[0]].base)) {
+          let k;
+          if (Eco.isCargo(item)) {
+            k = Math.min(n, room);
+            if (k <= 0) continue;
+            h.items[item] = (h.items[item] || 0) + k; room -= k;
+          } else {
+            // Kugeln ersetzen nur, was seit dem Auslaufen verschossen wurde
+            const a = AMMO_OF[item];
+            k = s.ammoStock && a ? Math.min(n, Math.max(0, (s.ammoFull?.[a] ?? 0) - s.ammoStock[a])) : 0;
+            if (k <= 0) continue;
+            s.ammoStock[a] += k;
+          }
+          c.items[item] -= k; got[item] = k;
           if (!c.items[item]) delete c.items[item];
         }
-        if (total(got)) { events.push({ type: 'loot', ship: s.id, x: c.x, y: c.y, items: got }); updateLoad(s); }
+        if (total(got)) {
+          const player = s.kind === 'player' ? playerOf(s.id) : null;
+          events.push({ type: 'loot', ship: s.id, x: c.x, y: c.y, items: got, ...(player != null ? { player } : {}) }); updateLoad(s);
+          // Was niemand braucht, soll nicht als leere Kiste locken
+          if (!Object.keys(c.items).some(Eco.isCargo)) c.items = {};
+        }
         if (!total(c.items)) break;
       }
       if (total(c.items)) keep.push(c);
@@ -314,10 +354,12 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
       // Ladung: ein Teil schwimmt als Kiste, der Rest ist verloren
       const h = holds.get(s.id);
       if (h) {
-        const share = W.lootShare[e.type];
-        const drop = {};
-        for (const [item, n] of Object.entries(h.items)) drop[item] = Math.floor(n * share);
-        addCrate(s.x, s.y, drop);
+        if (s.kind === 'pirate') spillPirate(s, h, e.type);
+        else {
+          const share = W.lootShare[e.type], drop = {};
+          for (const [item, n] of Object.entries(h.items)) drop[item] = Math.floor(n * share);
+          addCrate(s.x, s.y, drop);
+        }
         h.items = {};
         updateLoad(s);
       }
@@ -329,11 +371,12 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
           if (!c.voyage || (c.shipId !== s.lastHitBy && !(helper && fleetCtl.isOwn(s.lastHitBy, playerId)))) continue;
           c.voyage.wins++;
           c.voyage.gold += bounty;
-          events.push({ type: 'victory', ship: c.shipId, x: s.x, y: s.y, victim: s.name, bounty });
+          events.push({ type: 'victory', ship: c.shipId, x: s.x, y: s.y, victim: s.name, bounty, player: playerId, ...(s.kind === 'pirate' ? { tier: s.tier ?? 1 } : {}) });
         }
         if (helper) fleetCtl.won(s.lastHitBy, { name: s.name, bounty });
       }
       fleetCtl?.defeated(s.id);
+      convoyCtl.defeated(s.id);
       if (s.kind === 'trader' || s.kind === 'pirate') { npcCtl?.defeated(s.id); captainCtl?.defeated(s.id); }
     }
   }
@@ -405,7 +448,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
   /** Ein Simulationstakt. Rückgabe: true, wenn ein Snapshot fällig ist */
   function tick() {
     const extra = [];
-    const commands = { ...npcCtl?.think(TICK, extra), ...captainCtl?.think(TICK, extra), ...fleetCtl?.think(TICK, extra) };
+    const commands = { ...npcCtl?.think(TICK, extra), ...captainCtl?.think(TICK, extra), ...fleetCtl?.think(TICK, extra), ...convoyCtl.think(TICK, extra) };
     for (const [, c] of captains) {
       if (!c.shipId) continue;
       const inp = c.input;
@@ -495,7 +538,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
       const d = dist(s, f);
       if (d >= W.far && s.id !== c.shipId) continue;
       const seen = s.id === c.shipId || d < W.near ? fullShip(s) : lightShip(s);
-      if (fleetCtl?.isOwn(s.id, playerId)) seen.mine = true;              // gehört zur eigenen Flotte
+      if (fleetCtl?.isOwn(s.id, playerId) || convoyCtl.isOwn(s.id, playerId)) seen.mine = true;              // gehört zur eigenen Flotte
       ships.push(seen);
     }
     const near = o => Math.abs(o.x - f.x) < W.near && Math.abs(o.y - f.y) < W.near;
@@ -560,6 +603,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     npcs: npcCtl,
     captains: captainCtl,
     fleet: fleetCtl,
+    convoys: convoyCtl,
     /** Fahrt des Spielers: { origin, auto, seconds } oder null */
     voyageOf(playerId) { const c = captains.get(playerId); return c?.voyage ? { origin: c.voyage.origin, auto: !!c.auto, seconds: state.time - c.voyage.since } : null; },
     holds, dangerZones,

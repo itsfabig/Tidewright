@@ -217,7 +217,7 @@ Startet der Server neu, während ein Handelskapitän unterwegs ist, läuft er mi
 - **Schutzzone:** Der große Ring um jeden Hafen. Dort kann niemand schießen und es gibt keine Zusammenstöße. Wer draußen geschossen hat, ist erst nach 20 Sekunden wieder geschützt.
 - **Markt:** Handelswaren (Nahrung, Rohstoffe, Bauteile, Luxus) kommen in den **Laderaum** (100 Stück bei der Fregatte). Munition und Proviant kommen ins Hafenlager und von dort mit **Ausrüstung** an Bord. Die **Preistafel** zeigt die Preise aller Häfen.
 - **NPC-Händler** fahren Waren nach Gewinn, fliehen vor Gefahr in die Schutzzonen, werfen notfalls Ladung über Bord und streichen die Flagge. Kleine **Piraten** kreuzen in der Kartenmitte, starke am Kartenrand.
-- **Beute:** Ein besiegtes Schiff hinterlässt eine Kiste mit einem Teil seiner Ladung (gestrichene Flagge mehr, versenkt weniger). Segle darüber, um sie einzusammeln. Für Piraten gibt es je nach Stufe 50 bis 500 Gold Kopfgeld.
+- **Beute:** Ein besiegtes Schiff hinterlässt Kisten mit einem Teil seiner Ladung (gestrichene Flagge mehr, versenkt weniger). Segle darüber, um sie einzusammeln. Für Piraten gibt es je nach Stufe 110 bis 820 Gold Kopfgeld.
 - **Werft und Ausrüstung** gibt es in jedem Hafen. Fehlendes Material wird zum Preis der Insel gekauft.
 - **Niederlage:** Dein Schiff ist verloren, mit allem an Bord. War es versichert, bekommst du 60 % des Kaufpreises. Ohne weiteres Schiff wartet in Port Royal kostenlos eine Schaluppe. Wer mitten im Gefecht das Spiel verlässt, lässt sein Schiff noch 30 Sekunden in der Welt.
 - **Notversorgung:** Wer weniger als 50 Gold hat und nicht auslaufen kann, bekommt bei der Hafenbehörde kostenlos Rumpf und Takelage bis 25 %, Mindestbesatzung und Proviant für eine Fahrt.

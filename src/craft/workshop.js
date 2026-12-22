@@ -41,6 +41,7 @@ import { GOODS, RECIPES, WORKSHOP, WORKSHOP_TYPES } from '../config/wirtschaft.j
 import { BONUS_CAPS } from '../config/mannschaft.js';
 import { emptyCrew, restoreCrew, crewForOldShops } from '../crew/crew.js';
 import { unitPrice, buyTotal, sellTotal } from '../port/rules.js';
+import { restoreDaily } from '../pve/daily.js';
 
 export { RECIPES, WORKSHOP, WORKSHOP_TYPES };
 export const LINES = WORKSHOP.lines;
@@ -72,7 +73,7 @@ const pull = (obj, item, n) => { obj[item] -= n; if (obj[item] <= 0) delete obj[
 // ------------------------------------------------------------ Anlegen und Laden
 
 export const newReport = now => ({ since: now, made: {}, bought: {}, sold: {}, wages: 0, masters: { n: 0, gold: 0 } });
-export const emptyWorkshops = () => ({ v: 4, nextId: 1, shops: [], crew: emptyCrew() });
+export const emptyWorkshops = () => ({ v: 4, nextId: 1, shops: [], crew: emptyCrew(), daily: null });
 
 export function createShop(id, port, type, now = 0) {
   return {
@@ -188,6 +189,7 @@ export function restoreWorkshops(data, now = 0) {
       masters: { n: whole(d.report.masters?.n, 0, 1e9) ?? 0, gold: whole(d.report.masters?.gold, 0, 1e12) ?? 0 } };
     all.shops.push(s);
   }
+  all.daily = restoreDaily(data.daily);
   all.nextId = Math.max(1, Number(data.nextId) | 0, ...all.shops.map(s => s.id + 1));
   // Vor Version 4 lief jede Werkstatt von allein
   all.crew = data.crew ? restoreCrew(data.crew, all.shops, item => ['nahrung', 'rohstoff', 'bauteil', 'handelsware'].includes(GOODS[item].category))

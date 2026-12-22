@@ -113,7 +113,7 @@ export function createMinimap(card, map, { onOpen } = {}) {
   card.append(wxLegend);
   const hiredLegend = document.createElement('div');
   hiredLegend.className = 'lbl';
-  hiredLegend.innerHTML = '<span style="color:#7ce0a3">●</span> Deine Kapitäne';
+  hiredLegend.innerHTML = '<span style="color:#7ce0a3">●</span> Deine Kapitäne und Geleit';
   hiredLegend.hidden = true;
   card.append(hiredLegend);
   if (onOpen) {

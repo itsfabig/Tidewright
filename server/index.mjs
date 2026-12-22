@@ -36,6 +36,7 @@
 //        lost: { ship, payout, replaced } nach einer Niederlage: Das Schiff ist weg
 //   { type: 'charter', text, bad, profile?, mine }   Neues von einem angeheuerten Kapitän (charters.mjs)
 //   { type: 'crew', text, bad, profile? }            Neues aus der eigenen Mannschaft (crew.mjs)
+//   { type: 'daily', text, bad, done?, daily }       Fortschritt bei einem Tagesauftrag (daily.mjs)
 //   { type: 'profile', profile, error? }   (Anmeldung)
 //   { type: 'kicked', reason }             dasselbe Konto hat sich woanders angemeldet
 // =====================================================================
@@ -51,6 +52,7 @@ import { createObserver, adminAccess, goodsText } from './observer.mjs';
 import { sanitizeWorkshopRequest, createWorkshops } from './workshops.mjs';
 import { sanitizeCrewRequest, createCrew } from './crew.mjs';
 import { sanitizeCharterRequest, createCharters } from './charters.mjs';
+import { sanitizeDailyRequest, createDaily } from './daily.mjs';
 import { createOrders, mailOffers } from './orders.mjs';
 import { SHIP_TYPES, insuranceCost, insurancePays, resaleValue, builtIn, insurable, freeCover, sellable, randomShipName } from '../src/config/schiffe.js';
 import { loadEnv } from './env.mjs';
@@ -89,6 +91,7 @@ export function sanitizePortRequest(msg) {
   if (a === 'ship_switch') return typeof msg.ship === 'string' && msg.ship.length <= 64 ? { action: a, args: { ship: msg.ship } } : null;
   if (a === 'ship_insure' || a === 'ship_sell') return { action: a, args: {} };
   if (typeof a === 'string' && a.startsWith('crew_')) return sanitizeCrewRequest(msg);
+  if (typeof a === 'string' && a.startsWith('daily_')) return sanitizeDailyRequest(msg);
   if (typeof a === 'string' && a.startsWith('cap_')) return sanitizeCharterRequest(msg);
   if (typeof a === 'string' && a.startsWith('ws_')) return sanitizeWorkshopRequest(msg);
   return null;
@@ -116,7 +119,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     try { saved = await accounts.loadWorld(); } catch (err) { log(`Wirtschaft nicht geladen (${err.message}), starte frisch.`); }
   }
   const world = createWorld({
-    economy: saved, onVoyageEnd, onEvents: list => observer.worldEvents(list), ...worldOpts,
+    economy: saved, onVoyageEnd, onEvents: list => { observer.worldEvents(list); daily.worldEvents(list); }, onConvoy: e => daily.convoyEnd(e), ...worldOpts,
     captains: worldOpts.captains === false ? { pool: [] } : { ...worldOpts.captains, onArrive: e => charters.arrived(e), onLost: e => charters.lost(e), onShelter: e => charters.shelter(e) },
     fleet: { presence, onDock: (u, r) => crew.onDock(u, r), onLost: u => crew.onLost(u), onWin: (u, w) => crew.onWin(u, w) },
   });
@@ -136,6 +139,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     blocked: (port, item) => !!orders.find(port, item),
     portOf: captain => presence(captain)?.port ?? null,
     note: (text, port) => observer.note('werkstatt', text, { port }),
+    random: worldOpts.random,
   });
   /** Neuigkeit sofort an den Browser des Spielers, falls er verbunden ist */
   function tell(owner, msg) {
@@ -147,6 +151,11 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     blocked: (port, item) => !!orders.find(port, item),
     onNews: (owner, { text, bad, profile }) => tell(owner, { type: 'crew', text, bad, profile: profile ?? undefined }),
     note: (text, port) => observer.note('mannschaft', text, { port }),
+  });
+  const daily = createDaily({
+    workshops, captainOf: id => conns.get(id)?.captain ?? null,
+    tell: (captain, msg) => tell(captain, { type: 'daily', ...msg }),
+    note: text => observer.note('auftrag', text, {}),
   });
   if (accounts?.workshopsAll) await workshops.loadAll(accounts);
   const charters = createCharters({
@@ -315,7 +324,9 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     const st = extra.profile ? extra : await conn.store.portState(conn.captain);
     const isl = islandById(conn.port);
     const board = Eco.priceBoard(world.economy);
-    const workshop = await workshops.view(conn.store, conn.captain, { name: who(conn), withReport: conn.report });
+    const workshop = await workshops.view(conn.store, conn.captain, {
+      name: who(conn), withReport: conn.report, ship: { port: conn.port, hull: activeShip(st.profile)?.type },
+    });
     return {
       profile: st.profile,
       workshop,
@@ -450,7 +461,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       else if (req.action.startsWith('ship_')) res = await shipAction(conn, req);
       else if (req.action === 'mail' || req.action === 'mail_drop') res = mailAction(conn, req);
       else if (req.action.startsWith('cap_')) res = await charters.action(conn.store, captain, req, { port: conn.port, name: who(conn) });
-      else if (req.action.startsWith('ws_') || req.action.startsWith('crew_')) {
+      else if (/^(ws|crew|daily)_/.test(req.action)) {
         res = await workshops.action(conn.store, captain, req, { port: conn.port, name: who(conn) });
         if (req.action === 'ws_seen') conn.report = false;
         if (/^ws_(build|type|set|upgrade|close)$/.test(req.action)) {
@@ -532,10 +543,12 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       }
       log(`${voyage.name} läuft aus ${islandById(conn.port).name} aus (Rumpf ${lo.hull} %, ${lo.crew} Mann, Ladung ${Object.values(cargo).reduce((a, n) => a + n, 0)})`);
       observer.note('hafen', `${who(conn)} läuft aus ${islandById(conn.port).name} aus${goodsText(cargo) ? ` mit ${goodsText(cargo)}` : ' (leer)'}`, { port: conn.port, ship: world.shipOf(id) });
+      const convoy = daily.convoyFrom(captain, conn.port);
+      if (convoy) world.convoys.launch(id, convoy);
       conn.port = null;
       conn.report = false;
       workshops.startReport(captain);
-      reply({ profile: lo.profile, mail: orders.mailOf(captain), charters: charters.running(captain), mate: crew.mate(captain) });
+      reply({ profile: lo.profile, mail: orders.mailOf(captain), charters: charters.running(captain), mate: crew.mate(captain), daily: daily.of(captain) });
     } catch (err) {
       if (!err.player) log(`Auslaufen fehlgeschlagen: ${err.message}`);
       reply({ error: err.player || 'Die Datenbank antwortet gerade nicht.' });
@@ -633,12 +646,12 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
   if (manual) {
     let ticks = 0;
     return {
-      world, guests, observer, orders, workshops, charters, crew, connect,
+      world, guests, observer, orders, workshops, charters, crew, daily, connect,
       /** Welt um so viele Sekunden weiterrechnen, so schnell der Rechner kann */
       advance(seconds) {
         for (let n = Math.round(seconds / TICK); n > 0; n--) {
           if (world.tick()) orders.update();
-          if (++ticks % Math.round(1 / TICK) === 0) { workshops.tick(); crew.tick(); charters.tick(); }
+          if (++ticks % Math.round(1 / TICK) === 0) { workshops.tick(); crew.tick(); charters.tick(); daily.tick(); }
         }
       },
     };
@@ -660,14 +673,14 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
   const saveWorld = () => accounts?.saveWorld?.(world.economy).catch(err => log(`Wirtschaft nicht gespeichert: ${err.message}`));
   const saveAll = () => Promise.all([saveWorld(), workshops.save()]);
   const saver = accounts ? setInterval(saveAll, SAVE_EVERY * 1000) : null;
-  const crafting = setInterval(() => { workshops.tick(); crew.tick(); charters.tick(); }, 1000);
+  const crafting = setInterval(() => { workshops.tick(); crew.tick(); charters.tick(); daily.tick(); }, 1000);
 
   return new Promise((ok, fail) => {
     http.once('error', fail);
     http.listen(port, host, () => {
       const actual = http.address().port;
       ok({
-        port: actual, world, guests, saveWorld, saveAll, observer, orders, workshops, charters, crew,
+        port: actual, world, guests, saveWorld, saveAll, observer, orders, workshops, charters, crew, daily,
         close: () => new Promise(done => {
           clearInterval(loop);
           clearInterval(crafting);

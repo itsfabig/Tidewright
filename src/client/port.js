@@ -18,6 +18,7 @@ import { SHIP_TYPES, SHIP_RULES, insuranceCost, insurancePays, resaleValue, buil
 import { createWorkshopScreen, newsView } from './workshop.js';
 import { createCrewScreen, crewNews } from './mannschaft.js';
 import { createTavernScreen, tavernNews } from './tavern.js';
+import { titleOf, hintOf } from '../pve/daily.js';
 
 const fmt = n => Number(n).toLocaleString('de-DE');
 const el = (tag, props = {}, ...kids) => {
@@ -156,10 +157,35 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     return best;
   }
 
+  /** Drei Tagesaufträge mit Fortschritt und Belohnung */
+  function dailyView() {
+    const d = data.workshop?.daily;
+    if (!d?.list.length) return null;
+    const here = data.port?.id;
+    return el('section', { className: 'port-group' },
+      el('h3', {}, 'Tagesaufträge'),
+      el('p', { className: 'port-hint' }, `Jeden Tag drei neue, jeder dauert etwa 10 bis 20 Minuten. Annehmen musst du sie nicht, Siege und Bergung zählen von selbst. Neue in ${fmtLeft(d.until - serverNow())}.`),
+      d.list.map(j => {
+        const goods = Object.entries(j.goods).map(([i, n]) => `${fmt(n)} ${goodName(i)}`).join(', ');
+        const state = j.paid ? 'Abgeholt' : j.done ? 'Geschafft!' : j.goal > 1 ? `${fmt(j.n)} von ${fmt(j.goal)}` : j.on ? 'Der Händler läuft mit dir aus' : 'Offen';
+        const away = j.type === 'geleit' && j.from !== here;
+        return el('div', { className: 'port-row daily' + (j.paid ? ' paid' : '') },
+          el('div', { className: 'port-name' },
+            el('b', {}, titleOf(j)),
+            el('small', { className: 'port-order' }, `${fmt(j.gold)} G und ${goods}`),
+            el('small', {}, state, j.done ? '' : j.on ? ' · Bleib in seiner Nähe und halte Piraten fern.' : ` · ${hintOf(j)}`)),
+          j.paid ? null : el('div', { className: 'port-btns' },
+            j.done ? btn('Belohnung abholen', () => act({ action: 'daily_claim', id: j.id }), { cls: 'buy' })
+              : j.type !== 'geleit' ? null
+                : btn(j.on ? 'Doch nicht' : away ? `Wartet in ${portName(j.from)}` : 'Begleiten', () => act({ action: 'daily_convoy', id: j.id, on: !j.on }), { disabled: away, cls: j.on ? 'sell' : 'buy' })));
+      }));
+  }
+
   function jobsView() {
     const here = data.port?.id, cur = data.mail?.current;
     const list = [...(data.orders ?? [])].sort((a, b) => (b.port === here) - (a.port === here));
     return [
+      dailyView(),
       el('section', { className: 'port-group' },
         el('h3', {}, 'Stadtaufträge'),
         el('p', { className: 'port-hint' }, 'Diese Städte brauchen dringend Ware und zahlen einen Bonus auf den Marktpreis. Du musst nichts annehmen: Verkauf die Ware dort, bevor es ein anderer tut.'),
@@ -426,7 +452,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
         TABS.map(([id, label]) => el('button', {
           type: 'button', role: 'tab', ariaSelected: String(tab === id), className: tab === id ? 'on' : '',
           onclick: () => { tab = id; render(); root.querySelector('.port-body').scrollTop = 0; },
-        }, label))),
+        }, id === 'jobs' && data.workshop?.daily?.list.some(j => j.done && !j.paid) ? `${label} ●` : label))),
       body,
       message ? el('p', { className: 'port-msg' + (bad ? ' bad' : ''), role: 'status' }, message) : null,
       el('div', { className: 'port-foot' },
