@@ -1,7 +1,11 @@
 // =====================================================================
 // WIEDERVERBINDEN: Was sieht der Spieler, wenn die Leitung weg war?
 //
-// Der Server kennt eine neue Verbindung nicht und legt sie als Gast in
+// Der Server wartet nach einem Abbruch eine Weile (RESUME_WAIT in
+// server/index.mjs). Wer rechtzeitig mit seinem Kennwort (createTicket)
+// zurückkommt, spielt einfach weiter.
+//
+// Danach kennt er die neue Verbindung nicht und legt sie als Gast in
 // den Hafen. Der Browser muss dann das Hafenfenster öffnen, sonst steht
 // der Spieler ohne Knöpfe da. Angemeldete warten damit auf ihr Profil,
 // sonst käme kurz der Hafen eines Gastes.
@@ -25,12 +29,25 @@ export function createReconnect(resume) {
       if (signedIn) waiting = true;
       else finish(null);
     },
+    /** Der Server hat gewartet, die alte Fahrt geht weiter. Rückgabe: Stand beim Abbruch oder null (Seite neu geladen) */
+    resumed() { const b = before; before = null; waiting = false; return b; },
     /** Antwort auf die Anmeldung. Rückgabe: true, wenn damit das Wiederverbinden fertig ist. */
     profile(profile) {
       if (!waiting) return false;
       finish(profile ?? null);
       return true;
     },
+  };
+}
+
+/** Kennwort der laufenden Verbindung. Liegt im Browserfenster (sessionStorage) und übersteht so auch ein Neuladen. */
+export function createTicket(store = globalThis.sessionStorage) {
+  const KEY = 'tidewright.fahrt';
+  let value = null;
+  try { value = store?.getItem(KEY) ?? null; } catch { /* privater Modus: gilt nur bis zum Neuladen */ }
+  return {
+    get: () => value,
+    set(v) { value = v ?? null; try { if (value) store?.setItem(KEY, value); else store?.removeItem(KEY); } catch { /* siehe oben */ } },
   };
 }
 
