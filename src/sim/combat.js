@@ -8,7 +8,8 @@ import { CONFIG } from './config.js';
 import { rand, between, jitter, wrap, bearing, sideSign } from './util.js';
 import { toLocal, insideHull, sideRaise, updateAggregates, checkDefeat } from './ship.js';
 import { ammoSpeed } from './ballistics.js';
-import { isLand } from '../world/map.js';
+import { MAPS, isLand } from '../world/map.js';
+import { weatherAt } from '../world/weather.js';
 
 /** Welche Seite zeigt zum nächsten lebenden Gegner? (für "Leertaste = auto") */
 export function sideFacingEnemy(state, s) {
@@ -79,15 +80,16 @@ export function updateSalvo(state, s, dt, events) {
 function fireGun(state, s, side, i, events) {
   const c = CONFIG.ship, sg = sideSign(side);
   const ammo = s.loaded[side], A = CONFIG.ammo[ammo];
+  const spread = A.spread * weatherAt(state, s.x, s.y, MAPS[state.map]).spread;      // bei Seegang streuen die Kugeln mehr
   const fx = Math.sin(s.heading), fy = -Math.cos(s.heading);
   const rx = Math.cos(s.heading), ry = Math.sin(s.heading);
   const along = (0.5 - i / (s.guns[side].length - 1)) * c.length * s.size * 0.62;
   const ox = s.x + fx * along + rx * sg * c.beam * s.size * 0.5;
   const oy = s.y + fy * along + ry * sg * c.beam * s.size * 0.5;
   const oz = c.gunHeight + sideRaise(s, side);
-  const yaw = s.heading + sg * Math.PI / 2 + jitter(state) * c.spread * A.spread;
+  const yaw = s.heading + sg * Math.PI / 2 + jitter(state) * c.spread * spread;
   // Elevation = Visier + Krängung der Bordwand + Streuung
-  const el = s.elev[side] + s.heel * c.heelAim * sg + jitter(state) * c.elevSpread * A.spread;
+  const el = s.elev[side] + s.heel * c.heelAim * sg + jitter(state) * c.elevSpread * spread;
   const v = ammoSpeed(ammo) * (1 + jitter(state) * c.speedJitter);
   const hv = v * Math.cos(el);
   const dx = Math.sin(yaw), dy = -Math.cos(yaw);

@@ -84,7 +84,7 @@ body.observer canvas:active{cursor:grabbing}
 
 .olog{list-style:none;margin:0;padding:0}
 .olog li{display:grid;grid-template-columns:64px 1fr;gap:8px;padding:4px 6px;border-left:3px solid transparent;border-radius:4px;font-size:13px}
-.olog li.handel{border-left-color:#f0c75e}.olog li.kampf{border-left-color:#ff5a4e}.olog li.hafen{border-left-color:#8fd3ff}.olog li.werkstatt{border-left-color:#c49bff}.olog li.auftrag{border-left-color:#7ce0a3}
+.olog li.handel{border-left-color:#f0c75e}.olog li.kampf{border-left-color:#ff5a4e}.olog li.hafen{border-left-color:#8fd3ff}.olog li.werkstatt{border-left-color:#c49bff}.olog li.auftrag{border-left-color:#7ce0a3}.olog li.wetter{border-left-color:#9fb4c4}
 .olog li.go{cursor:pointer}
 .olog li.go:hover{background:rgba(255,255,255,.07)}
 .olog time{color:var(--muted);font-variant-numeric:tabular-nums}

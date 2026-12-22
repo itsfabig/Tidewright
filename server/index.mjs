@@ -6,6 +6,7 @@
 //   npm run server                  -> http://localhost:8080/online.html
 //   PORT=3000 npm run server        -> anderer Port
 //   HOST=0.0.0.0 npm run server     -> auch im Heimnetz erreichbar
+//   WETTER=sturm npm run server     -> Sturm sofort vor Port Royal (rau, sturm, orkan, flaute), aus = immer schön
 //   ZEITRAFFER=10 npm run server    -> Inselwirtschaft läuft zehnmal so schnell (zum Testen)
 //
 // Beobachter-Modus (God Mode) für den Admin: http://localhost:8080/beobachter.html
@@ -27,7 +28,7 @@
 // Server -> Browser:
 //   { type: 'welcome', id, map, port, accounts }
 //   { type: 'snapshot', you, focus, hold, state, events }     5-10-mal pro Sekunde, nur die Umgebung
-//   { type: 'port', profile, port, market, board, orders, mail, message?, error? }
+//   { type: 'port', profile, port, market, board, orders, mail, forecast, message?, error? }
 //   { type: 'sailed', profile, mail } oder { type: 'sailed', error }
 //   { type: 'docked', port, outcome, wins, gold, mail, mailLost, cargo, profile, lost? }   (mail: Lohn der Postfahrt)
 //        lost: { ship, payout, replaced } nach einer Niederlage: Das Schiff ist weg
@@ -51,6 +52,7 @@ import { SHIP_TYPES, insuranceCost, insurancePays, resaleValue, builtIn, insurab
 import { loadEnv } from './env.mjs';
 import { createAccounts, createMemoryAccounts, supabaseConfigFromEnv } from './accounts.mjs';
 import { MAP, islandById } from '../src/world/map.js';
+import { forecast, WEATHER_TYPES } from '../src/world/weather.js';
 import * as Eco from '../src/world/economy.js';
 import { repairMaterial, provisionsNeeded } from '../src/port/rules.js';
 
@@ -299,6 +301,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
         return o ? { ...m, order: { left: o.left, bonus: o.bonus } } : m;
       }),
       orders: orders.view(),
+      forecast: forecast(world.state, MAP),
       mail: { current: orders.mailOf(conn.captain), offers: mailOffers(conn.port) },
       board: Object.fromEntries(MAP.islands.map(i => [i.id, { name: i.name, prices: board[i.id] }])),
       message: extra.message,
@@ -674,8 +677,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const port = Number(process.env.PORT) || 8080;
   const host = (process.env.HOST || '127.0.0.1').trim();
   const economySpeed = Math.min(100, Math.max(0.1, Number(process.env.ZEITRAFFER) || 1));
+  const wish = (process.env.WETTER || '').trim().toLowerCase();
+  const weather = wish === 'aus' ? false : Object.hasOwn(WEATHER_TYPES, wish) ? wish : true;
+  if (wish && weather === true) console.warn(`WETTER=${wish} kenne ich nicht. Möglich: ${Object.keys(WEATHER_TYPES).join(', ')}, aus.`);
   const adminKey = (process.env.ADMIN_SCHLUESSEL || '').trim();
-  accountsFromEnv(envFile).then(auth => startServer({ port, host, ...auth, adminKey, world: { economySpeed } })).then(s => {
+  accountsFromEnv(envFile).then(auth => startServer({ port, host, ...auth, adminKey, world: { economySpeed, weather } })).then(s => {
     console.log(`Segelkampf-Server läuft: http://localhost:${s.port}/online.html  (Beenden mit Strg+C)`);
     const access = adminAccess(adminKey, host);
     if (access.mode === 'off') console.log('Beobachter-Modus aus: Für das Heimnetz bitte ADMIN_SCHLUESSEL in der .env setzen.');

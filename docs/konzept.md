@@ -25,6 +25,7 @@ Fünf Systeme greifen ineinander: Segelkampf, Verlust mit Sicherheitsnetz, Hande
 Der Prototyp aus Phase 1 legt die Grundlage und wird in der Welt weiterverwendet.
 
 - **Wind:** Eine globale Windrichtung. Die Geschwindigkeit hängt vom Kurs zum Wind ab, mit Halbwind und raumschots am schnellsten und „im Eisen“ fast Stillstand.
+- **Wetter:** Stürme in drei Stufen (raue See, Sturm, Orkan) und Flauten ziehen als Gebiete über die Karte. Sie sind angekündigt, örtlich begrenzt und schaffen Entscheidungen: Volle Segel im Sturm sind schnell, kosten aber Tuch und nach hörbarer Vorwarnung einen Mast. In der Flaute wird gerudert, das hilft kleinen Schiffen. Wetter allein versenkt niemanden. Ein Sturm vor einem Hafen hält Lieferungen auf, dadurch steigen dort die Preise. Später: Seenebel, Gewitter, Rückenwind-Strömungen und häufigere Orkane im tiefen Nebel.
 - **Steuerung:** Segelstufen 0, 50 und 100 Prozent. Träges Ruder mit Wendekreis abhängig von der Fahrt.
 - **Breitseiten:** Salven je Schiffsseite mit Nachladezeit und Streuung.
 - **Schaden:** Rumpf-Trefferpunkte und Segelschaden, der die Höchstgeschwindigkeit senkt. Später kommen Besatzung, Lecks und Entern hinzu.

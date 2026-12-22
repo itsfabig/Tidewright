@@ -53,7 +53,7 @@ const FRAG = /* glsl */`
   uniform vec2 uMap;
   uniform vec3 uSun, uHorizon, uZenith;
   uniform sampler2D uCoast, uNoise, uWaves, uReflTex;
-  uniform float uReflect;
+  uniform float uReflect, uStorm;
   varying vec3 vWorld;
   varying vec3 vSwell;
   varying vec4 vRefl;
@@ -86,6 +86,7 @@ const FRAG = /* glsl */`
   #else
     lift -= 0.035;
   #endif
+    g *= 1.0 + 0.5 * uStorm;
     vec2 grad = SEA * g.x + side * g.y + vSwell.yz;
     vec3 N = normalize(vec3(-grad.x, 1.0, -grad.y));
 
@@ -107,6 +108,8 @@ const FRAG = /* glsl */`
   #endif
     col = mix(col, bed, lag * 0.92);
     col = mix(col, SAND, (1.0 - smoothstep(-2.0, 24.0, c)) * 0.75);
+
+    col = mix(col, vec3(0.030, 0.062, 0.075) * (0.7 + 0.5 * vSwell.x * 0.3), uStorm * 0.85);      // Sturm: bleigraue See
 
     float shade = getShadowMask();
     float cloud = cloudShade(p, uTime);
@@ -131,12 +134,12 @@ const FRAG = /* glsl */`
 
     // Sonnenglitzern
     float rs = max(dot(R, uSun), 0.0);
-    col += vec3(1.0, 0.9, 0.7) * (pow(rs, 420.0) * 1.0 + pow(rs, 48.0) * 0.045) * shade * cloud;
+    col += vec3(1.0, 0.9, 0.7) * (1.0 - uStorm) * (pow(rs, 420.0) * 1.0 + pow(rs, 48.0) * 0.045) * shade * cloud;
 
     // Schaum: Kronen auf hohen Wellen, Brandung am Strand
     float cell = texture2D(uNoise, p / 31.0 + g * 0.2).b;
     float fine = texture2D(uNoise, p / 13.0 - SEA * uTime * 0.02).g;
-    float cap = smoothstep(0.80, 0.97, lift + patches * 0.10 + vSwell.x * 0.09) * smoothstep(0.25, 0.8, cell * 0.6 + fine * 0.6) * (1.0 - lag) * (1.0 - smoothstep(900.0, 3200.0, dist));
+    float cap = smoothstep(0.80 - 0.14 * uStorm, 0.97 - 0.06 * uStorm, lift + patches * 0.10 + vSwell.x * mix(0.09, 0.045, uStorm)) * smoothstep(0.25, 0.8, cell * 0.6 + fine * 0.6) * (1.0 - lag) * (1.0 - smoothstep(900.0, 3200.0, dist));
     float ph = coast / 26.0 + uTime * 0.16 + n2 * 1.6;
     float roll = pow(1.0 - fract(ph), 3.0) * smoothstep(0.0, 0.08, fract(ph));
     float surf = roll * (1.0 - smoothstep(14.0, 58.0, coast)) * (0.35 + 0.9 * fine);
@@ -161,7 +164,7 @@ const SKY_VERT = /* glsl */`
   }`;
 const SKY_FRAG = /* glsl */`
   uniform vec3 uHorizon, uZenith, uSun;
-  uniform float uTime;
+  uniform float uTime, uStorm;
   uniform sampler2D uNoise;
   varying vec3 vDir;
   ${SEA_GLSL}
@@ -174,10 +177,11 @@ const SKY_FRAG = /* glsl */`
     vec2 q = d.xz / (h + 0.09) * 0.16 - SEA * uTime * 0.0012;
     float n = texture2D(uNoise, q).r * 0.62 + texture2D(uNoise, q * 2.7 + 0.3).r * 0.26 + texture2D(uNoise, q * 7.0).g * 0.12;
     float n2 = texture2D(uNoise, q + uSun.xz * 0.02).r * 0.62 + texture2D(uNoise, q * 2.7 + 0.3 + uSun.xz * 0.04).r * 0.26 + 0.06;
-    float cl = smoothstep(0.5, 0.74, n) * smoothstep(0.0, 0.09, h);
+    float cl = smoothstep(0.5 - 0.35 * uStorm, 0.74 - 0.2 * uStorm, n) * smoothstep(0.0, 0.09, h);
     vec3 cc = mix(vec3(0.62, 0.70, 0.78), vec3(1.25, 1.2, 1.12), clamp(0.55 + (n - n2) * 5.0 + s * 0.3, 0.0, 1.0));
+    cc = mix(cc, uHorizon * (0.5 + 0.6 * n), min(1.0, uStorm * 1.3));                 // Regenwolken
     col = mix(col, cc, cl * 0.9);
-    col += vec3(1.0, 0.85, 0.6) * (pow(s, 900.0) * 6.0 + pow(s, 20.0) * 0.22) * (1.0 - cl * 0.6);
+    col += vec3(1.0, 0.85, 0.6) * (1.0 - uStorm) * (pow(s, 900.0) * 6.0 + pow(s, 20.0) * 0.22) * (1.0 - cl * 0.6);
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -187,7 +191,7 @@ export function createSky() {
   const mat = new THREE.ShaderMaterial({
     vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { uHorizon: { value: SKY_COLORS.horizon }, uZenith: { value: SKY_COLORS.zenith }, uSun: { value: SUN },
-      uNoise: { value: noiseTexture() }, uTime: { value: 0 } },
+      uNoise: { value: noiseTexture() }, uTime: { value: 0 }, uStorm: { value: 0 } },
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), mat);
   mesh.renderOrder = -10; mesh.frustumCulled = false;
@@ -232,7 +236,7 @@ export function createWater() {
     uHorizon: { value: SKY_COLORS.horizon }, uZenith: { value: SKY_COLORS.zenith },
     uNoise: { value: noiseTexture() }, uWaves: { value: waveTexture() }, uCoast: { value: null }, uMap: { value: new THREE.Vector2(1, 1) },
     uCenter: { value: new THREE.Vector2() }, uSpan: { value: new THREE.Vector2(700, 20000) },
-    uReflTex: { value: null }, uReflMat: { value: new THREE.Matrix4() }, uReflect: { value: 1 },
+    uReflTex: { value: null }, uReflMat: { value: new THREE.Matrix4() }, uReflect: { value: 1 }, uStorm: { value: 0 },
   });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2, 1, 1), mat);
   mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.renderOrder = 0;

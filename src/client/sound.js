@@ -86,6 +86,9 @@ export function createSound() {
         burst({ dur: 0.25, f0: 4000, f1: 600, type: 'highpass', vol: 0.5 * near, pan });
         burst({ dur: 1.6, f0: 900, f1: 80, vol: 0.5 * near, pan, delay: 0.5 });
         thump({ dur: 0.8, f0: 80, f1: 30, vol: 0.6 * near, pan, delay: 0.55 });
+      } else if (e.type === 'mastCrack') {
+        for (let i = 0; i < 5; i++) burst({ dur: 0.35, f0: 260 + i * 40, f1: 480 + i * 60, type: 'bandpass', q: 14, vol: 1.1 * near, pan, delay: i * 0.45 });
+        for (let i = 0; i < 3; i++) burst({ dur: 0.05, f0: 3000, f1: 1500, type: 'highpass', vol: 0.3 * near, pan, delay: 0.6 + i * 0.7 });
       } else if (e.type === 'ability') {
         if (e.kind === 'double') thump({ dur: 0.18, f0: 300, f1: 120, vol: 0.2 * near, pan, type: 'square' });
         else burst({ dur: e.kind === 'sprint' ? 0.9 : 0.5, f0: 500, f1: e.kind === 'sprint' ? 2200 : 900, type: 'bandpass', q: 1.5, vol: 0.3 * near, pan });
@@ -107,10 +110,27 @@ export function createSound() {
     else if (name === 'hit') thump({ dur: 0.09, f0: 1250, f1: 1100, vol: 0.09, type: 'triangle' });
   }
 
+  /** Dauerndes Heulen des Windes. storm: Sturmstufe fließend (0..4) */
+  let gale = null;
+  function wind(storm) {
+    if (!ac || ac.state !== 'running') return;
+    if (!gale) {
+      if (storm <= 0) return;
+      const src = ac.createBufferSource(); src.buffer = noise; src.loop = true;
+      const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.4;
+      const g = ac.createGain(); g.gain.value = 0;
+      src.connect(f); f.connect(g); g.connect(master); src.start();
+      gale = { f, g };
+    }
+    const t = ac.currentTime, gust = 1 + 0.35 * Math.sin(t * 0.7) * Math.sin(t * 0.31);
+    gale.g.gain.setTargetAtTime(Math.min(0.2, storm * 0.05) * gust, t, 0.8);
+    gale.f.frequency.setTargetAtTime((280 + storm * 110) * gust, t, 0.8);
+  }
+
   function toggle() {
     muted = !muted;
     if (master) master.gain.value = muted ? 0 : 0.6;
     return muted;
   }
-  return { init, play, cue, toggle };
+  return { init, play, cue, wind, toggle };
 }

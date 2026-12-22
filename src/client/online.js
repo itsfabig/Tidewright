@@ -16,6 +16,7 @@
 import * as Sim from '../sim/index.js';
 import { MAP, nearestPort, safeZoneAt, islandById } from '../world/map.js';
 import { GOODS } from '../world/economy.js';
+import { weatherAt, WEATHER_TYPES, CALM_RULES, JURY_RIG } from '../world/weather.js';
 import { createInput } from './input.js';
 import { createSound } from './sound.js';
 import { createRenderer } from './renderer.js';
@@ -101,7 +102,7 @@ net = connect(new URLSearchParams(location.search).get('server') || defaultUrl()
   },
   onMessage: msg => {
     if (msg.type === 'snapshot') applySnapshot(msg);
-    else if (msg.type === 'welcome') { dockedAt = msg.port; me = null; setMail(null); setHired([]); updateStatus(); }
+    else if (msg.type === 'welcome') { seenCells = new Set(); dockedAt = msg.port; me = null; setMail(null); setHired([]); updateStatus(); }
     else if (msg.type === 'profile') {
       account.setProfile(msg.profile, msg.error);
       if (msg.port) dockedAt = msg.port;
@@ -164,11 +165,53 @@ function applySnapshot(msg) {
 /** Ereignisse der offenen Welt, die nur der Browser ankündigt */
 function worldBanners(events) {
   for (const e of events) {
+    if (e.ship === 'player') mastBanners(e);
     if (e.type === 'loot' && e.ship === 'player') banner('Beute!', goodsText(e.items));
     else if (e.type === 'victory' && e.ship === 'player') banner('Sieg!', `${e.victim} ist besiegt${e.bounty ? `, ${e.bounty} Gold Kopfgeld` : ''}`);
     else if (e.type === 'jettison' && state.enemyId === e.ship) banner('Ladung über Bord!', 'Der Händler wirft Ware ab, sie treibt als Kiste im Wasser');
     else if (e.type === 'struck' && e.ship !== 'player' && state.enemyId === e.ship) banner('Flagge gestrichen!', 'Segel über die Kiste, um die Beute einzusammeln');
   }
+}
+
+// ---- Wetter: Was ist los, und was hilft?
+const isTouch = () => document.body.classList.contains('touch');
+const reefKey = () => (isTouch() ? '▼' : 'S');
+const WEATHER_HINTS = {
+  1: () => ['Raue See', 'Du bist schneller, aber die Kanonen treffen schlechter'],
+  2: () => ['Sturm!', `Volle Segel sind schnell, aber der Mast kann brechen. ${reefKey()} refft.`],
+  3: () => ['Orkan!', `Streich alle Segel mit ${reefKey()}, sonst bricht der Mast`],
+  calm: () => ['Flaute', `Streich die Segel mit ${reefKey()}, dann rudert die Mannschaft`],
+};
+let wxKey = 0, wxShownAt = 0, seenCells = new Set();
+function watchWeather(player) {
+  const wx = me && !player.ghost ? weatherAt(state, player.x, player.y, MAP) : null;
+  Sound.wind(wx?.storm ?? 0);
+  if (!wx) { wxKey = 0; return; }
+  const key = wx.level || (wx.calm > CALM_RULES.rowFrom ? 'calm' : 0), now = performance.now();
+  const worse = key === 'calm' ? wxKey !== 'calm' : key > (wxKey === 'calm' ? 0 : wxKey);
+  // An der Grenze zweier Stufen nicht dauernd dasselbe melden
+  if (key !== wxKey && (key !== 0 || now - wxShownAt > 8000)) {
+    if (worse && WEATHER_HINTS[key]) { banner(...WEATHER_HINTS[key](), key >= 2); wxShownAt = now; }
+    wxKey = key;
+  }
+  for (const c of state.weather?.cells ?? []) {
+    if (seenCells.has(c.id)) continue;
+    seenCells.add(c.id);
+    if (WEATHER_TYPES[c.type].level >= 2 && c.from > state.time) banner(`${WEATHER_TYPES[c.type].label} zieht auf`, 'Die Seekarte zeigt, wo und wohin', true);
+  }
+}
+
+/** Ereignisse rund um den Mast */
+function mastBanners(e) {
+  if (e.type === 'mastCrack') banner('Der Mast knarzt!', `Sofort Segel streichen (${reefKey()}), sonst bricht er`, true);
+  else if (e.type === 'mastSafe') banner('Der Mast hält', 'Das war knapp');
+  else if (e.type === 'juryRig') banner('Notmast steht', 'Er trägt halb so viel Segel, ganz repariert wird im Hafen');
+  else if (e.type === 'noPlanks') banner('Zu wenig Planken', `Ein Notmast braucht ${JURY_RIG.planks} Planken im Laderaum`, true);
+  else if (e.type === 'mastFall') setTimeout(() => {      // erst die Meldung vom Bruch, dann der Rat
+    if (!me) return;
+    const ok = (hold?.items.planken ?? 0) >= JURY_RIG.planks;
+    banner(ok ? 'Notmast möglich' : 'Kein Notmast', ok ? `${isTouch() ? 'Takelage reparieren' : 'G'} baut einen aus ${JURY_RIG.planks} Planken` : `Mit ${JURY_RIG.planks} Planken an Bord ginge es. Rette dich in einen Hafen.`, !ok);
+  }, 2200);
 }
 
 /** Munition alle: groß einblenden, damit klar ist, warum die Kanonen schweigen */
@@ -310,6 +353,7 @@ function frame(now) {
     if (me) { HUD.update(state); Feedback.update(state); }
     Touch.update(state);
     minimap.update(state);
+    watchWeather(player);
     Guide.update(state, !!me && ov.box.hidden);
     updateSea(player);
   }

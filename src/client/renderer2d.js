@@ -13,6 +13,8 @@
 
 import * as Sim from '../sim/index.js';
 import { SAFE_RADIUS, DOCK_RADIUS } from '../world/map.js';
+import { weatherAt } from '../world/weather.js';
+import { drawRain } from './rain.js';
 
 const C = Sim.CONFIG;
 
@@ -489,6 +491,11 @@ export function createRenderer2D(canvas, { banner, vignette }) {
     drawBalls(state);
     drawFx();
     ctx.restore();
+    const { storm } = weatherAt(state, player.x, player.y, map);
+    if (storm) {
+      ctx.fillStyle = `rgba(18,28,38,${(0.14 * storm).toFixed(3)})`; ctx.fillRect(0, 0, W, H);
+      drawRain(ctx, W, H, { storm: storm / 3.6, slant: windVec(state).x, time: state.time });
+    }
     drawPointer(enemy, cam, zoom);
   }
 

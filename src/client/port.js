@@ -40,6 +40,14 @@ export function fmtLeft(ms) {
   return m ? `${h} h ${m} min` : `${h} h`;
 }
 
+/** Eine Zeile der Vorhersage, z. B. „Sturm in 3 min, erreicht Eichenholm in 5 min“. name(id): Hafenname */
+export function forecastText(f, name) {
+  const min = s => `${Math.max(1, Math.round(s / 60))} min`;
+  const when = f.starts > 0 ? `${f.label} in ${min(f.starts)}` : `${f.label} noch ${min(f.ends)}`;
+  const where = f.ports.map(p => (p.at <= 0 ? `jetzt vor ${name(p.id)}` : `vor ${name(p.id)} in ${min(p.at)}`));
+  return `${when}, ${where.length ? where.join(', ') : `auf See bei ${name(f.near)}`}`;
+}
+
 /**
  * root: leeres Element im Spielfeld, wird zum Hafen-Fenster.
  * send(msg): Nachricht an den Server. onSail(): Spieler will auslaufen.
@@ -400,6 +408,8 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
         el('button', { type: 'button', className: 'port-x', ariaLabel: 'Hafen schließen', onclick: close }, '×')),
       el('div', { className: 'port-ship' },
         `${s.typeName} ${s.name} · Rumpf ${s.hull} % · Takelage ${s.rig} % · ${s.crew} Mann · Laderaum ${cargoAboard()}/${cargoCap()}`),
+      data.forecast.length ? el('p', { className: 'port-weather' }, 'Wetter: ', data.forecast.map((f, i) => [i ? ' · ' : '',
+        el(f.level >= 2 && f.ports.some(p => p.id === data.port?.id) ? 'b' : 'span', {}, forecastText(f, portName))])) : null,
       tip(),
       tavernNews({ el, btn, act }, data.tavern?.news),
       newsView({ el, fmt, btn, act }, data.workshop?.news, openWorkshop),
@@ -454,7 +464,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       busy = false;
       if (msg.error) { message = msg.error; bad = true; }
       else {
-        data = { profile: msg.profile, port: msg.port, market: msg.market, board: msg.board, workshop: msg.workshop, tavern: msg.tavern, orders: msg.orders ?? [], mail: msg.mail ?? null };
+        data = { profile: msg.profile, port: msg.port, market: msg.market, board: msg.board, workshop: msg.workshop, tavern: msg.tavern, orders: msg.orders ?? [], forecast: msg.forecast ?? [], mail: msg.mail ?? null };
         if (msg.workshop?.now) clockOffset = msg.workshop.now - Date.now();
         refreshAsked = false;
         message = msg.message || ''; if (!quiet) bad = false;
