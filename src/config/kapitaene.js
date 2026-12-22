@@ -29,6 +29,8 @@ export const CAPTAIN_RULES = {
   skillWage: [0.6, 0.8, 1, 1.2, 1.45],   // Faktor je Stufe der Segelkunst
   dangerWage: 0.2,             // Aufschlag je Überfall auf der Strecke in letzter Zeit ...
   dangerMax: 3,                // ... höchstens so viele zählen
+  backWage: 0.8,               // Rückfahrt im selben Auftrag: so viel von der Heuer der Hinfahrt, denn er muss keine Fracht suchen
+  purseReserve: 0.2,           // Einkaufsgeld für die Rückfahrt: Preis von jetzt plus so viel Reserve. Was übrig bleibt, kommt zurück.
   advance: 0.5,                // Anzahlung. Der Rest liegt beim Wirt, bis das Schiff ankommt.
   // Ausrüstung aus dem echten Lager des Hafens
   provisionMinutes: 3,         // 1 Proviant je 50 Mann und angefangene 3 Minuten Fahrt
@@ -39,6 +41,7 @@ export const CAPTAIN_RULES = {
   idle: [600, 1200],           // Sekunden ohne Auftrag, dann zieht er in einen anderen Hafen weiter
   shelter: 40,                 // Sekunden Pause, wenn er vor Gefahr in einen fremden Hafen flieht
   respawn: 300,                // Sekunden, bis nach einem Verlust ein neuer Kapitän auftaucht
+  turnaround: 30,              // Sekunden zum Aus- und Einladen vor der Rückfahrt
   restart: 10,                 // Sekunden, bis eine Fahrt nach einem Neustart des Servers weitergeht
 };
 const R = CAPTAIN_RULES;
@@ -61,6 +64,9 @@ export const skillShare = level => (level - 1) / 4;
 /** Heuer ohne Ausrüstung. km: Strecke, danger: Überfälle auf der Strecke in letzter Zeit */
 export const wageFor = ({ sail, guns, cap }, km, danger = 0) => Math.round(
   (R.baseWage + km * (cap * R.perKmSlot + guns * R.perKmGun)) * R.skillWage[sail - 1] * (1 + R.dangerWage * Math.min(R.dangerMax, danger)));
+
+/** Einkaufsgeld für Ware, die am Ziel gekauft werden soll und dort jetzt `gold` kostet */
+export const purseFor = gold => Math.ceil(gold * (1 + R.purseReserve));
 
 /** Proviant für eine Fahrt: Wer länger braucht, isst mehr */
 export const provisionsFor = (crew, seconds) => Math.ceil(crew / 50 * Math.ceil(seconds / 60 / R.provisionMinutes));
