@@ -154,27 +154,53 @@ export const DEMAND = {
  * Inseln: Startbevölkerung, Grenzen, Luxusaufschlag und Produktion
  * (Stück pro 1000 Einwohner und Minute). Jede Insel hat Schwerpunkte,
  * aber keine Monopole: jeden Rohstoff gibt es auf mindestens zwei Inseln.
+ *
+ * start: Lager in einer frischen Welt als Anteil am Normalbestand. Die Werte
+ * stammen aus einer Welt, die 3 bis 4 Stunden nur mit NPC-Händlern lief: Erzeuger
+ * sind voll, Abnehmer knapp. Lägen alle Lager gleich, brächte am Anfang keine
+ * Fuhre Gewinn. Kleidung und Rum sind angepasst, damit schon die erste Fahrt ab
+ * Port Royal lohnt. Fehlende Waren (Proviant, Munition) starten normal, beim Erzeuger mit 150 %.
  */
 export const ISLANDS = {
   port_royal: {
     pop: 3000, popMin: 1200, popMax: 6000, luxury: 1.5,
     produce: { rum: 2.5, proviant: 4, zigarren: 1.5, kleidung: 0.6, zucker: 2, fisch: 4 },
+    start: {
+      fisch: 1.3, getreide: 0.5, holz: 0.7, eisenerz: 1.5, hanf: 0.6, baumwolle: 1.3, zucker: 1.2, tabak: 0.6, holzkohle: 0.8, eisen: 0.4,
+      planken: 0.8, tauwerk: 0.8, segeltuch: 1.3, tuch: 0.3, rumpfteile: 0.8, kanone: 0.7, werkzeug: 0.6, kleidung: 1.3, rum: 2.5, zigarren: 1.7,
+    },
   },
   eichenholm: {
     pop: 1500, popMin: 600, popMax: 3500,
     produce: { holz: 16, planken: 4, hanf: 5, tauwerk: 1.5, holzkohle: 3, rumpfteile: 0.6, eisenerz: 2 },
+    start: {
+      fisch: 0.6, getreide: 0.3, holz: 1.5, eisenerz: 2.5, hanf: 1.3, baumwolle: 1.5, zucker: 0.8, tabak: 0.5, holzkohle: 1.5, eisen: 0.3,
+      planken: 1.5, tauwerk: 1.5, segeltuch: 1.1, tuch: 0.3, rumpfteile: 1.3, kanone: 0.8, werkzeug: 0.8, kleidung: 0.4, rum: 0.8, zigarren: 1.1,
+    },
   },
   eisenfels: {
     pop: 1500, popMin: 600, popMax: 3500,
     produce: { eisenerz: 9, holzkohle: 4, eisen: 5, holz: 5, rundkugel: 25, kettenkugel: 6, kartaetsche: 6, werkzeug: 1.2, kanone: 0.3 },
+    start: {
+      fisch: 0.8, getreide: 0.5, holz: 0.9, eisenerz: 2.5, hanf: 0.5, baumwolle: 1.7, zucker: 1.1, tabak: 0.9, holzkohle: 0.8, eisen: 1.1,
+      planken: 0.8, tauwerk: 0.7, segeltuch: 1.2, tuch: 0.3, rumpfteile: 0.8, kanone: 1.3, werkzeug: 1.6, kleidung: 0.4, rum: 0.8, zigarren: 1,
+    },
   },
   zuckerbucht: {
     pop: 1800, popMin: 700, popMax: 4000,
     produce: { zucker: 9, tabak: 6, getreide: 8, baumwolle: 6, rum: 1 },
+    start: {
+      fisch: 1.3, getreide: 2, holz: 0.5, eisenerz: 1.6, hanf: 0.5, baumwolle: 2.5, zucker: 2.5, tabak: 2.1, holzkohle: 0.7, eisen: 0.6,
+      planken: 0.8, tauwerk: 0.7, segeltuch: 1.5, tuch: 0.3, rumpfteile: 0.7, kanone: 0.9, werkzeug: 0.9, kleidung: 0.4, rum: 2.4, zigarren: 0.9,
+    },
   },
   fischerhuk: {
     pop: 1600, popMin: 650, popMax: 3800,
     produce: { fisch: 16, getreide: 4, hanf: 3, baumwolle: 2, tabak: 1.5, segeltuch: 3, tuch: 2 },
+    start: {
+      fisch: 2.5, getreide: 1.2, holz: 0.5, eisenerz: 1.5, hanf: 0.7, baumwolle: 1.2, zucker: 1.1, tabak: 1.4, holzkohle: 0.7, eisen: 0.5,
+      planken: 0.8, tauwerk: 0.8, segeltuch: 2.5, tuch: 0.6, rumpfteile: 0.8, kanone: 0.8, werkzeug: 0.7, kleidung: 0.4, rum: 1.5, zigarren: 1.2,
+    },
   },
 };
 

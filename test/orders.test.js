@@ -10,7 +10,7 @@ import { ORDERS } from '../src/config/wirtschaft.js';
 import * as Eco from '../src/world/economy.js';
 import { islandById } from '../src/world/map.js';
 import * as Sim from '../src/sim/index.js';
-import { STEPS, advance } from '../src/client/guide.js';
+import { STEPS, advance, bestFreight } from '../src/client/guide.js';
 
 /** Hafen und Ware, die dort nicht hergestellt wird, aber gehandelt */
 function shortage(eco, port) {
@@ -163,4 +163,22 @@ test('Im Netzwerk: Post wird nur im Zielhafen bezahlt und geht bei einer Niederl
     assert.equal(lost.outcome, 'niederlage'); assert.equal(lost.mail, 0); assert.equal(lost.mailLost, true);
     assert.equal((await ask({ action: 'view' })).mail.current, null);
   });
+});
+
+test('Frische Welt: Aus jedem Hafen lohnt eine Fuhre, und die Einführung nennt sie', async () => {
+  const eco = Eco.createEconomy(), prices = Eco.priceBoard(eco);
+  const board = Object.fromEntries(Object.keys(prices).map(p => [p, { name: p, prices: prices[p] }]));
+  const profile = { gold: 500, activeShip: 's', items: [], ships: [{ id: 's', cargoCapacity: 100 }] };
+  for (const id in board) {
+    const f = bestFreight({ profile, port: { id }, board });
+    assert.ok(f, `${id}: keine lohnende Fuhre`);
+    assert.equal(f.cost, Eco.quoteBuy(eco, id, f.item, f.qty));
+    assert.equal(f.income, Eco.quoteSell(eco, f.to, f.item, f.qty));
+    assert.ok(f.cost <= 450 && f.income - f.cost >= 20);
+  }
+  const start = bestFreight({ profile, port: { id: 'port_royal' }, board });
+  assert.ok(start.income - start.cost >= 80, 'die erste Fahrt bringt mehr als eine Postfahrt');
+  assert.equal(bestFreight({ profile: { ...profile, gold: 40 }, port: { id: 'port_royal' }, board }), null);
+  const orders = [{ port: 'port_royal', item: start.item, left: 9, bonus: 9 }];
+  assert.notEqual(bestFreight({ profile, port: { id: 'port_royal' }, board, orders })?.item, start.item, 'gesuchte Ware verkauft die Stadt nicht');
 });

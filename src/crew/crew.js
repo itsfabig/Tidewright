@@ -30,7 +30,7 @@
 
 import { CREW_RULES, ROLES, FLEET_RULES, MATE_RULES } from '../config/mannschaft.js';
 import { CAPTAIN_NAMES } from '../config/kapitaene.js';
-import { SHIP_TYPES } from '../config/schiffe.js';
+import { SHIP_TYPES, freeCover } from '../config/schiffe.js';
 import { buyTotal, sellTotal } from '../port/rules.js';
 import { GOODS, ISLANDS } from '../config/wirtschaft.js';
 import { MAP } from '../world/map.js';
@@ -258,7 +258,7 @@ export const AMMO = ['rundkugel', 'kettenkugel', 'kartaetsche'];
 export function shipFor(s, items) {
   const aboard = t => items.filter(i => i.ship === s.id && i.type === t).reduce((a, i) => a + i.quantity, 0);
   return {
-    id: s.id, type: s.type, name: s.name, insured: !!s.insured, port: s.port, cond: { hull: s.hull, rig: s.rig, crew: s.crew },
+    id: s.id, type: s.type, name: s.name, insured: !!s.insured || freeCover(s), port: s.port, cond: { hull: s.hull, rig: s.rig, crew: s.crew },
     ammo: Object.fromEntries(AMMO.map(t => [t, aboard(t)])), food: aboard('proviant'),
     at: 'port', to: null, stores: 0, cargo: {}, cost: 0, timer: 0, care: 0, why: null, lost: false,
   };

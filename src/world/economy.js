@@ -84,7 +84,7 @@ export function targetStock(eco, id, item) {
 }
 export const capStock = (eco, id, item) => targetStock(eco, id, item) * ER.capFactor;
 
-/** Neuer Wirtschaftszustand: alle Lager auf Normalbestand, Erzeuger etwas voller */
+/** Neuer Wirtschaftszustand mit den Startlagern aus der Konfiguration (gespeicherte Welten behalten ihre) */
 export function createEconomy(map = MAP) {
   const eco = { version: 1, time: 0, ports: {} };
   for (const isl of map.islands) {
@@ -93,8 +93,8 @@ export function createEconomy(map = MAP) {
   }
   for (const id in eco.ports) {
     for (const item in GOODS) {
-      const produced = ISLAND_ECONOMY[id].produce.some(r => r.item === item);
-      eco.ports[id].stock[item] = targetStock(eco, id, item) * (produced ? 1.5 : 1);
+      const { start, produce } = ISLAND_ECONOMY[id];
+      eco.ports[id].stock[item] = targetStock(eco, id, item) * (start[item] ?? (produce.some(r => r.item === item) ? 1.5 : 1));
     }
   }
   return eco;

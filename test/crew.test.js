@@ -316,3 +316,11 @@ test('Beste Route: lohnt sich gerade nichts, gibt es trotzdem einen Vorschlag', 
   assert.equal(r.gain, 0);
   assert.ok(r.out || r.back);
 });
+
+test('Das erste Schiff bleibt auch unter einem Kapitän kostenlos versichert, die Ersatz-Schaluppe nicht', () => {
+  const s = (type, o) => C.shipFor({ id: 'x', type, name: 'Möwe', port: 'port_royal', hull: 100, rig: 100, crew: 50, ...o }, []);
+  assert.equal(s('fregatte', { starter: true }).insured, true);
+  assert.equal(s('schaluppe', { starter: true }).insured, false);
+  assert.equal(s('brigg', { insured: true }).insured, true);
+  assert.equal(s('brigg', {}).insured, false);
+});

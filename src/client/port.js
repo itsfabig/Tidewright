@@ -14,7 +14,7 @@ import {
   PORT_RULES, buyTotal, sellTotal, provisionsNeeded, minCrew, repairMaterial, seaworthiness, rationFor,
 } from '../port/rules.js';
 import { GOODS } from '../config/wirtschaft.js';
-import { SHIP_TYPES, SHIP_RULES, insuranceCost, insurancePays, resaleValue, builtIn, insurable, sellable } from '../config/schiffe.js';
+import { SHIP_TYPES, SHIP_RULES, insuranceCost, insurancePays, resaleValue, builtIn, insurable, freeCover, sellable } from '../config/schiffe.js';
 import { createWorkshopScreen, newsView } from './workshop.js';
 import { createCrewScreen, crewNews } from './mannschaft.js';
 import { createTavernScreen, tavernNews } from './tavern.js';
@@ -292,7 +292,8 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     const cost = insuranceCost(s.type), pays = insurancePays(s.type);
     return el('section', { className: 'port-group' },
       el('h3', {}, 'Versicherung'),
-      s.insured ? el('p', { className: 'port-hint' }, `${s.name} ist versichert. Geht das Schiff verloren, bekommst du ${fmt(pays)} Gold.`)
+      freeCover(s) && !s.insured ? el('p', { className: 'port-hint' }, `Dein erstes Schiff ist kostenlos versichert. Geht es verloren, bekommst du ${fmt(pays)} Gold.`)
+        : s.insured ? el('p', { className: 'port-hint' }, `${s.name} ist versichert. Geht das Schiff verloren, bekommst du ${fmt(pays)} Gold.`)
         : !insurable(s) ? el('p', { className: 'port-hint' }, 'Eine geschenkte Schaluppe versichert niemand. Geht sie verloren, bekommst du eine neue.')
           : [el('p', { className: 'port-hint' }, `Wirst du besiegt, ist dein Schiff mit allem an Bord weg. Versichert bekommst du ${fmt(pays)} Gold zurück. Der Beitrag gilt bis zum Verlust, Ladung und Ausrüstung sind nicht dabei.`),
             el('div', { className: 'port-btns wide' }, btn(`${s.name} versichern (${fmt(cost)} G)`, () => act({ action: 'ship_insure' }), { disabled: cost > gold(), cls: 'buy' }))]);
@@ -307,7 +308,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
         return el('div', { className: 'port-row' },
           el('div', { className: 'port-name' },
             el('b', {}, `${o.typeName} ${o.name}`, mine ? el('em', { className: 'made' }, ' · dein Kommando') : null),
-            el('small', {}, o.captain ? `Kapitän: ${data.crew?.list.find(e => String(e.id) === o.captain)?.name ?? 'angestellt'}${o.insured ? ' · versichert' : ''}` : `${o.portName} · Rumpf ${o.hull} % · Takelage ${o.rig} %${o.insured ? ' · versichert' : ''}`)),
+            el('small', {}, o.captain ? `Kapitän: ${data.crew?.list.find(e => String(e.id) === o.captain)?.name ?? 'angestellt'}${o.insured || freeCover(o) ? ' · versichert' : ''}` : `${o.portName} · Rumpf ${o.hull} % · Takelage ${o.rig} %${o.insured || freeCover(o) ? ' · versichert' : ''}`)),
           el('div', { className: 'port-btns' },
             mine ? btn(why ?? `Verkaufen ${fmt(resaleValue(o))} G`, () => act({ action: 'ship_sell' }), { disabled: !!why, cls: 'sell' })
               : o.captain ? btn('unter einem Kapitän', ui.openCrew, { cls: 'plain' })
