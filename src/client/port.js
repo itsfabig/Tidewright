@@ -268,6 +268,8 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     cargoRoom: () => Math.max(0, cargoCap() - cargoAboard()), cargoCap,
     /** Ware hier als { ware: menge }: 'port' (Hafenlager) oder 'ship' (Laderaum) */
     goodsAt: where => itemsAt(where).reduce((o, i) => ({ ...o, [i.type]: (o[i.type] || 0) + i.quantity }), {}),
+    /** Ware im eigenen Hafenlager eines beliebigen Hafens */
+    goodsIn: port => (data?.profile.items ?? []).filter(i => i.port === port).reduce((o, i) => ({ ...o, [i.type]: (o[i.type] || 0) + i.quantity }), {}),
     /** Preis eines Stücks hier: 'buy' oder 'sell', null wenn ausverkauft */
     unit: (item, side) => { const p = data.board?.[data.port?.id]?.prices[item]; return side === 'buy' ? p?.buy ?? null : p ? sellTotal(market(item), 10) / 10 : null; },
     /** Countdown und Fortschritt, die tick() jede Sekunde auffrischt */

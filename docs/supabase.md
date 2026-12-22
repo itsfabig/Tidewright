@@ -238,6 +238,18 @@ Ohne sie läuft das Spiel weiter. Die Stadt lässt sich dann ansehen, beim Hande
 
 Im **Table Editor** siehst du unter `event_log` jeden Kauf, jede Reparatur und jede Fahrt, und unter `world_state` den gespeicherten Zustand der Inseln.
 
+## Migration 10 einspielen: Rückfahrt für freie Kapitäne
+
+Damit freie Kapitäne für angemeldete Spieler auch hin und zurück fahren können, braucht die Datenbank eine zehnte Migration. Vorher müssen die Migrationen 8 und 9 gelaufen sein. Alle Daten bleiben erhalten.
+
+1. Neueste Dateien holen (**Fetch origin** bzw. **Pull origin**).
+2. Inhalt von `supabase/migrations/20261228000000_rueckfahrt.sql` komplett kopieren.
+3. Im Supabase-Dashboard **SQL Editor** → **New query**, einfügen, **Run**.
+4. Unten sollte **Success. No rows returned** stehen.
+5. Den Spielserver neu starten.
+
+Ohne diese Migration läuft alles weiter, in der Taverne fehlt angemeldeten Spielern nur die Auswahl „Hin und zurück“. Gäste haben alles sofort.
+
 ## Wie es technisch funktioniert
 
 - Der **Browser** meldet sich direkt bei Supabase an (E-Mail und Passwort gehen nie über unseren Spielserver). Er bekommt dafür ein Zugangs-Token.

@@ -114,17 +114,18 @@ export function createCaptains(ctx, { pool = R.pool, onArrive = () => {}, onLost
 
   const travelTime = (c, from, to) => travelSeconds(ctx.state.wind, from, to, skillShare(c.sail), SHIP_TYPES[c.hull].speed);
 
-  /** Einkaufsliste vor der Fahrt */
-  const outfit = (c, seconds) => shoppingList(eco, c.port, {
-    food: provisionsFor(c.crewMax, seconds),
+  /** Einkaufsliste vor der Fahrt. legs: Fahrtzeit je Strecke, der Proviant wird für alle zusammen gekauft */
+  const outfit = (c, ...legs) => shoppingList(eco, c.port, {
+    food: legs.reduce((sum, seconds) => sum + provisionsFor(c.crewMax, seconds), 0),
     ammo: { rundkugel: c.guns * R.roundPerGun - c.ammo.rundkugel, kettenkugel: c.guns * R.chainPerGun - c.ammo.kettenkugel },
   });
 
-  /** Angebot für eine Fahrt: Zeit, Ausrüstung, Gefahr und Preis */
-  function quote(c, to) {
-    const seconds = travelTime(c, c.port, to), kit = outfit(c, seconds), danger = dangerOn(c.port, to);
+  /** Angebot für eine Fahrt: Zeit, Ausrüstung, Gefahr und Preis. round: hin und zurück */
+  function quote(c, to, round = false) {
+    const legs = round ? [travelTime(c, c.port, to), travelTime(c, to, c.port)] : [travelTime(c, c.port, to)];
+    const seconds = legs.reduce((a, s) => a + s, 0), kit = outfit(c, ...legs), danger = dangerOn(c.port, to);
     const km = dist(islandById(c.port).port, islandById(to).port) / 1000;
-    const wage = wageFor(c, km, danger), price = wage + kit.gold;
+    const wage = Math.round(wageFor(c, km, danger) * (round ? 1 + R.backWage : 1)), price = wage + kit.gold;
     const advance = Math.max(kit.gold, Math.ceil(price * R.advance));
     return { seconds: Math.round(seconds), danger, wage, kit, price, advance, rest: price - advance };
   }
@@ -177,7 +178,7 @@ export function createCaptains(ctx, { pool = R.pool, onArrive = () => {}, onLost
     events.push({ type: 'captainDocked', ship: ship.id, name: ship.name, port, x: ship.x, y: ship.y, items: cargo });
     c.job = null; c.dest = null; c.timer = between(R.idle);
     if (!job) return;
-    c.trips++;
+    if (!job.back) c.trips++;                              // hin und zurück ist ein Auftrag
     onArrive({ captain: c, job, port, cargo: Object.fromEntries(Object.entries(cargo).filter(([, n]) => n > 0)) });
   }
 
@@ -214,6 +215,14 @@ export function createCaptains(ctx, { pool = R.pool, onArrive = () => {}, onLost
     launch(c, to);
   }
 
+  /** Am Ziel der Hinfahrt: fehlende Kugeln auf eigene Kosten ergänzen. Proviant für die Rückfahrt ist schon an Bord. */
+  const restock = c => { buyKit(c, outfit(c)); };
+
+  /** Nach dem Umladen mit neuer Ladung weiter nach `to` */
+  function sendOn(c, to, cargo, job) {
+    Object.assign(c, { state: 'port', dest: to, job, timer: R.turnaround, wait: { to, cargo: { ...cargo }, job } });
+  }
+
   function inPort(c, dt) {
     if ((c.care -= dt) <= 0) { c.care = R.repairEvery; care(c); }
     if ((c.timer -= dt) > 0 || c.state === 'reserved') return;
@@ -244,7 +253,7 @@ export function createCaptains(ctx, { pool = R.pool, onArrive = () => {}, onLost
   }
 
   return {
-    list, get, hireable, fit, quote, buyKit, launch, think, defeated,
+    list, get, hireable, fit, quote, buyKit, restock, launch, sendOn, think, defeated,
     /** Für einen Auftrag vormerken, solange die Datenbank bucht. free() gibt ihn wieder frei. */
     reserve(c) { c.state = 'reserved'; return () => { if (c.state === 'reserved') c.state = 'port'; }; },
     /** Restliche Fahrtzeit in Sekunden, null wenn er gerade nicht segelt */
