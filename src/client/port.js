@@ -1,6 +1,6 @@
 // =====================================================================
-// HAFEN im Browser: Markt, Preise, Werft und Ausrüstung. Die Werkstätten
-// haben einen eigenen Bildschirm (workshop.js), der von hier aus öffnet.
+// HAFEN im Browser: Markt, Preise, Werft und Ausrüstung. Werkstätten
+// (workshop.js) und Taverne (tavern.js) haben eigene Bildschirme, die von hier aus öffnen.
 //
 // Der Browser rechnet hier nichts Verbindliches. Er zeigt an, was der
 // Server meldet, und schickt Wünsche ({ type: 'port', action, ... }).
@@ -16,6 +16,7 @@ import {
 import { GOODS } from '../config/wirtschaft.js';
 import { SHIP_TYPES, SHIP_RULES, insuranceCost, insurancePays, resaleValue, builtIn, insurable, sellable } from '../config/schiffe.js';
 import { createWorkshopScreen, newsView } from './workshop.js';
+import { createTavernScreen, tavernNews } from './tavern.js';
 
 const fmt = n => Number(n).toLocaleString('de-DE');
 const el = (tag, props = {}, ...kids) => {
@@ -48,7 +49,7 @@ export function fmtLeft(ms) {
 export function createPort(root, { send, onSail, onClose, tip = () => null }) {
   let data = null;               // { profile, port, market }
   let tab = 'market', qty = 10, busy = false, message = '', bad = false, sailing = false;
-  let clockOffset = 0, refreshAsked = false, atWorkshop = false, silent = false, queued = null, lastTouch = 0;
+  let clockOffset = 0, refreshAsked = false, place = null, silent = false, queued = null, lastTouch = 0;
 
   root.id = 'port';
   root.hidden = true;
@@ -207,10 +208,11 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
   const withData = (e, d) => { Object.assign(e.dataset, d); return e; };
   const share = (from, until) => `${Math.max(0, Math.min(100, 100 * (serverNow() - from) / Math.max(1, until - from)))}%`;
 
-  const workshop = createWorkshopScreen({
+  // Eigene Bildschirme. place: null (Hafenfenster) | 'workshop' | 'tavern'
+  const ui = {
     el, fmt, fmtLeft, btn, act, gold, count, market,
     data: () => data, busy: () => busy, render, message: () => ({ text: message, bad }), clearMessage: () => { message = ''; },
-    close: () => { atWorkshop = false; message = ''; render(); },
+    close: () => { place = null; message = ''; render(); },
     isCargo: item => CARGO.has(GOODS[item]?.category),
     cargoRoom: () => Math.max(0, cargoCap() - cargoAboard()), cargoCap,
     /** Ware hier als { ware: menge }: 'port' (Hafenlager) oder 'ship' (Laderaum) */
@@ -220,13 +222,15 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     /** Countdown und Fortschritt, die tick() jede Sekunde auffrischt */
     left: (until, prefix = '') => withData(el('span', { className: 'ws-left' }, prefix + fmtLeft(until - serverNow())), { until: String(until), prefix }),
     bar: (from, until) => withData(el('div', { className: 'ws-prog' }, el('i', { style: `width:${share(from, until)}` })), { from: String(from), until: String(until) }),
-  });
-  const openWorkshop = () => { atWorkshop = true; message = ''; workshop.open(); render(); };
+  };
+  const screens = { workshop: createWorkshopScreen(ui), tavern: createTavernScreen(ui) };
+  const enter = id => { place = id; message = ''; screens[id].open(); render(); };
+  const openWorkshop = () => enter('workshop'), openTavern = view => { enter('tavern'); if (view) screens.tavern.show(view); };
 
-  /** Jede Sekunde: Countdowns weiterzählen und den Stand der Werkstatt alle paar Sekunden still nachladen */
+  /** Jede Sekunde: Countdowns weiterzählen und den Stand des Bildschirms alle paar Sekunden still nachladen */
   let ticks = 0;
   function tick() {
-    if (root.hidden || !atWorkshop || !data?.workshop) return;
+    if (root.hidden || !place || !data?.[place]) return;
     let expired = false;
     for (const e of root.querySelectorAll('.ws-left')) {
       const until = Number(e.dataset.until);
@@ -372,8 +376,8 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
   // ---------------------------------------------------------------- Rahmen
   function render() {
     if (root.hidden) return;
-    if (atWorkshop && data?.workshop) {
-      const screen = workshop.render();              // bleibt dasselbe Element, damit Bild und Scrollstand nicht springen
+    if (place && data?.[place]) {
+      const screen = screens[place].render();              // bleibt dasselbe Element, damit Bild und Scrollstand nicht springen
       if (root.firstChild !== screen || root.childNodes.length > 1) root.replaceChildren(screen);
       return;
     }
@@ -397,6 +401,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       el('div', { className: 'port-ship' },
         `${s.typeName} ${s.name} · Rumpf ${s.hull} % · Takelage ${s.rig} % · ${s.crew} Mann · Laderaum ${cargoAboard()}/${cargoCap()}`),
       tip(),
+      tavernNews({ el, btn, act }, data.tavern?.news),
       newsView({ el, fmt, btn, act }, data.workshop?.news, openWorkshop),
       el('div', { className: 'port-tabs', role: 'tablist' },
         TABS.map(([id, label]) => el('button', {
@@ -411,13 +416,14 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
           `Wenig Munition: ${ammoAboard()} Kugeln reichen für etwa ${Math.floor(ammoAboard() / gunsOf(s))} Breitseiten. Unter Ausrüstung auffüllen.`) : null,
         poor ? btn('Hafenbehörde um Hilfe bitten', () => act({ action: 'aid' }), { cls: 'sell', title: 'Kostenlos: flickt das Schiff bis 25 %, stellt Matrosen und Proviant' }) : null,
         btn(`Werkstätten${data.workshop?.shops?.length ? ` (${data.workshop.shops.length})` : ''}`, openWorkshop, { cls: 'ws-open' }),
+        data.tavern ? btn(`Taverne${data.tavern.captains.length ? ` (${data.tavern.captains.length})` : ''}`, () => openTavern(), { cls: 'ws-open tv-open', title: 'Freie Kapitäne für eine Fahrt anheuern' }) : null,
         btn(sailing ? 'Lege ab …' : 'Auslaufen', () => { sailing = true; message = ''; render(); onSail(); },
           { disabled: why.length > 0 || sailing, cls: 'port-sail' }))));
     body.scrollTop = keep;
   }
 
   function open() {
-    root.hidden = false; sailing = false; message = ''; bad = false; atWorkshop = false; silent = false; queued = null;
+    root.hidden = false; sailing = false; message = ''; bad = false; place = null; silent = false; queued = null;
     render();
     busy = false;
     send({ type: 'port', action: 'view' });
@@ -448,12 +454,19 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       busy = false;
       if (msg.error) { message = msg.error; bad = true; }
       else {
-        data = { profile: msg.profile, port: msg.port, market: msg.market, board: msg.board, workshop: msg.workshop, orders: msg.orders ?? [], mail: msg.mail ?? null };
+        data = { profile: msg.profile, port: msg.port, market: msg.market, board: msg.board, workshop: msg.workshop, tavern: msg.tavern, orders: msg.orders ?? [], mail: msg.mail ?? null };
         if (msg.workshop?.now) clockOffset = msg.workshop.now - Date.now();
         refreshAsked = false;
         message = msg.message || ''; if (!quiet) bad = false;
       }
       render();
+    },
+    /** Stand still nachladen (etwas ist anderswo passiert) */
+    refresh() {
+      if (root.hidden) return;
+      if (busy || silent) { setTimeout(this.refresh.bind(this), 500); return; }     // erst die laufende Anfrage abwarten
+      silent = true;
+      send({ type: 'port', action: 'view' });
     },
     /** Auslaufen abgelehnt (z. B. Platz besetzt) */
     sailFailed(text) { sailing = false; message = text; bad = true; render(); },

@@ -1,0 +1,140 @@
+// =====================================================================
+// HANDELSSCHIFFE AUF SEE: So segeln, fliehen und kämpfen die NPC-Händler
+// (npc.mjs) und die freien Kapitäne aus der Taverne (captains.mjs).
+//
+// Wer das Schiff führt, ist ein Objekt `npc` mit
+//   dest    Zielhafen
+//   traits  { fights, strikeHull, strikeCrew, combat, seamanship?, sight? }
+//     fights      wehrt sich, wenn der Gegner nah ist, statt nur zu fliehen
+//     strikeHull  streicht die Flagge unter diesem Anteil am Rumpf (strikeCrew: Mannschaft)
+//     combat      Geschick im Gefecht (0..1, siehe sim/ai.js)
+//     seamanship  Segelkunst (0..1, siehe sailorCourse in nav.js), ohne Angabe normaler Kurs
+//     sight       wie weit Gefahr erkannt wird (1 = normal)
+// Das Modul rechnet nur Kommandos aus. Wer im Hafen ankommt, entscheidet der Aufrufer.
+// =====================================================================
+
+import * as Sim from '../src/sim/index.js';
+import { islandById, nearestPort } from '../src/world/map.js';
+import { courseTo, sailorCourse, helm, fleeCourse, bearingTo } from '../src/world/nav.js';
+
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const holdTotal = items => Object.values(items).reduce((a, n) => a + n, 0);
+
+/** Abstand eines Punktes zur Strecke a-b */
+export function segDist(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+}
+
+/** ctx: wie bei createNpcs (npc.mjs). R: NPC_RULES */
+export function createMerchantHelm(ctx, R) {
+  const { map } = ctx;
+
+  /** Neue Fahrt: Gedächtnis leeren */
+  function start(npc, s) {
+    npc.state = 'sailing'; npc.mem = {}; npc.threat = null;
+    npc.lastJettison = -1e9; npc.lastHitSeen = s.lastHitAt;
+  }
+
+  /** Wer bedroht dieses Schiff? Rückgabe: Schiff oder null */
+  function findThreat(npc, s) {
+    const sight = npc.traits.sight ?? 1;
+    let best = null, bd = Infinity;
+    for (const o of ctx.state.ships) {
+      if (!o.alive || o.id === s.id || o.team === s.team) continue;
+      const d = dist(o, s);
+      if (d > R.threatRange * sight * 1.3) continue;
+      // Wie schnell kommt das andere Schiff näher?
+      const vx = Math.sin(o.heading) * o.speed - Math.sin(s.heading) * s.speed;
+      const vy = -Math.cos(o.heading) * o.speed + Math.cos(s.heading) * s.speed;
+      const closing = ((s.x - o.x) * vx + (s.y - o.y) * vy) / (d || 1);
+      let hostile = false;
+      if (s.lastHitBy === o.id && ctx.state.time - s.lastHitAt < 60) hostile = true;
+      else if (o.protected) hostile = false;
+      else if (o.kind === 'pirate' && o.gunsFitted < s.gunsFitted) hostile = false;      // kleine Piraten wagen sich nicht heran
+      else if (o.kind === 'pirate') hostile = d < 450 * sight || (d < R.threatRange * sight && o.hunting === s.id && closing > 0);
+      else if (d < R.playerThreat) hostile = closing > 1.5;
+      if (hostile && d < bd) { bd = d; best = o; }
+    }
+    return best;
+  }
+
+  function strike(s, events) {
+    s.alive = false; s.struck = true; s.sinkT = 0; s.cause = 'Flagge gestrichen'; s.salvo = null;
+    events.push({ type: 'struck', ship: s.id, x: s.x, y: s.y, cause: s.cause });
+  }
+
+  function jettison(npc, s, events) {
+    const h = ctx.hold(s.id), total = holdTotal(h.items);
+    if (!total) return;
+    const drop = {};
+    for (const [item, n] of Object.entries(h.items)) {
+      const k = Math.ceil(n * R.jettisonShare);
+      if (k > 0) { drop[item] = k; h.items[item] = n - k; }
+    }
+    const bx = s.x - Math.sin(s.heading) * 45, by = s.y + Math.cos(s.heading) * 45;
+    ctx.addCrate(bx, by, drop);
+    npc.lastJettison = ctx.state.time;
+    events.push({ type: 'jettison', ship: s.id, x: bx, y: by, n: holdTotal(drop) });
+  }
+
+  function think(npc, s, dt, events) {
+    const t = npc.traits, now = ctx.state.time;
+    // Getroffen worden: Stelle für die Routenplanung merken
+    if (s.lastHitAt !== npc.lastHitSeen) {
+      npc.lastHitSeen = s.lastHitAt;
+      ctx.dangerZones.push({ x: s.x, y: s.y, until: now + R.dangerMemory });
+    }
+    // Aufgeben, bevor das Schiff sinkt
+    if (s.structure < s.structureMax * t.strikeHull || s.crew < s.crewMax * t.strikeCrew) { strike(s, events); return null; }
+
+    if ((npc.scanT = (npc.scanT || 0) - dt) <= 0) {
+      npc.scanT = 0.5;
+      const threat = findThreat(npc, s);
+      if (threat) { npc.threat = threat.id; npc.state = 'fleeing'; npc.calm = 0; }
+      else if (npc.state === 'fleeing' && (npc.calm += 0.5) >= R.calmAfter) { npc.state = 'sailing'; npc.threat = null; npc.mem = {}; }
+    }
+
+    const dest = islandById(npc.dest);
+    if (npc.state === 'sailing') {
+      if ((npc.mem.courseT = (npc.mem.courseT || 0) - dt) <= 0) {
+        npc.mem.courseT = 0.25;
+        npc.mem.course = t.seamanship == null ? courseTo(map, s, dest.port, ctx.state.wind, npc.mem)
+          : sailorCourse(map, s, dest.port, ctx.state.wind, t.seamanship, now, npc.mem);
+      }
+      return { rudder: helm(s, npc.mem.course), sailSet: 1 };
+    }
+
+    // Flucht
+    const threat = Sim.getShip(ctx.state, npc.threat);
+    if (!threat || !threat.alive) { npc.state = 'sailing'; npc.threat = null; return { rudder: 0, sailSet: 1 }; }
+    const d = dist(threat, s);
+    const refuge = nearestPort(map, s.x, s.y).island.port;
+    const toRefuge = bearingTo(s, refuge), toThreat = bearingTo(s, threat);
+    const safeWay = Math.abs(Sim.wrap(toRefuge - toThreat)) > 70 * Math.PI / 180 || dist(s, refuge) < d;
+    let cmd;
+    if (t.fights && d < 230) {
+      cmd = Sim.think(ctx.state, s.id, threat.id, dt, { skill: t.combat }) || {};        // in die Enge getrieben: kämpfen
+    } else {
+      if ((npc.mem.fleeT = (npc.mem.fleeT || 0) - dt) <= 0) {
+        npc.mem.fleeT = 0.25;
+        npc.mem.flee = safeWay ? courseTo(map, s, refuge, ctx.state.wind, npc.mem) : fleeCourse(map, s, threat, ctx.state.wind, refuge);
+      }
+      cmd = { rudder: helm(s, npc.mem.flee), sailSet: 1 };
+      // Abwehrfeuer, wenn der Gegner gerade querab liegt
+      if (d < 380) {
+        const fight = Sim.think(ctx.state, s.id, threat.id, dt, { skill: t.combat });
+        if (fight?.fire) { cmd.fire = fight.fire; cmd.aimRange = fight.aimRange; }
+        if (!t.fights && s.ammo !== 'chain') cmd.ammo = 'chain';
+      }
+    }
+    // Ladung über Bord: schneller werden, wenn der Jäger aufholt oder es schon kracht
+    if (d < 420 && now - npc.lastJettison > R.jettisonEvery && (s.structure < s.structureMax * 0.8 || (d < 300 && threat.speed > s.speed))) {
+      jettison(npc, s, events);
+    }
+    return cmd;
+  }
+
+  return { start, think };
+}

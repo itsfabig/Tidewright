@@ -206,6 +206,8 @@ flowchart TB
 
 **Später sinnvoll:** Handwerker und Verwalter mit Stufen und Perks, Segelmacherei, Werft, Pulvermühle, Räucherei oder Bäckerei, Köhlerei, Kartografenstube.
 
+**Stand freie Kapitäne:** In der Taverne heuert man Kapitäne mit eigenem Schiff für eine einzelne Frachtfahrt an. Sie rüsten sich aus dem echten Hafenlager aus und segeln je nach Können besser oder schlechter. Noch offen: Geleitschutz als Auftrag, fest angestellte Kapitäne für eigene Schiffe und Spieler, die ihre Dienste in derselben Liste anbieten.
+
 **Ideen für Phase 5 (Gilden), bewusst noch nicht gebaut:** Werkstätten, die Rohstoffe einer Insel weiterverarbeiten (z. B. Rumbrennerei, Seilerei), Kontore mit eigenem Lager in fremden Häfen, gemeinsames Gildenlager, Konvois mit Geleitschutz, Kapitäne als angeheuerte NPCs.
 
 Phase 6 ist nicht an eine feste Stelle gebunden: Der 3D-Renderer kann jederzeit entstehen, weil er nur den Zustand der Simulation liest. Zonen-Server werden erst nötig, wenn ein einzelner Weltserver voll ist.
