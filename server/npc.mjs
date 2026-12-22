@@ -43,17 +43,19 @@ export const TRADER_TYPES = {
 /**
  * Piratenstufen. hull: Rumpf aus CONFIG.hulls. speed: Tempo gegenüber der Fregatte.
  * skill: Geschick im Gefecht (0..1, siehe sim/ai.js). bounty: Kopfgeld. loot: Warenwert
- * an Bord zum Grundpreis (als Kiste bleibt davon nur ein Teil, siehe lootShare in world.mjs).
+ * an Bord zum Grundpreis. gear: Planken, Segeltuch und Kugeln, die nach einem Sieg dazu treiben.
+ * Von loot und gear schwimmt nur ein Teil (SALVAGE in src/config/pve.js). Kopfgeld und Treibgut
+ * zusammen sollen Reparatur, Munition und Mannschaft nach dem Gefecht gut decken.
  * rand: kreuzt am Kartenrand statt in der Mitte und verfolgt niemanden nach innen. respawn: Sekunden bis zum nächsten.
  */
 export const PIRATE_TYPES = {
-  schaluppe: { tier: 1, label: 'Piratenschaluppe', hull: 'schaluppe', cap: 60, speed: 1.25, skill: 0.35, bounty: 50, loot: 120, rand: false, sight: 1500, respawn: 90 },
-  brigg: { tier: 2, label: 'Piratenbrigg', hull: 'brigg', cap: 90, speed: 1.25, skill: 0.45, bounty: 110, loot: 300, rand: false, sight: 1500, respawn: 120 },
-  fregatte: { tier: 3, label: 'Piratenfregatte', hull: 'fregatte', cap: 120, speed: 1.2, skill: 0.55, bounty: 220, loot: 600, rand: true, sight: 1500, respawn: 180 },
-  schwer: { tier: 4, label: 'Schwere Piratenfregatte', hull: 'schwer', cap: 160, speed: 1, skill: 0.7, bounty: 500, loot: 1200, rand: true, sight: 1000, respawn: 300 },
+  schaluppe: { tier: 1, label: 'Piratenschaluppe', hull: 'schaluppe', cap: 60, speed: 1.25, skill: 0.35, bounty: 110, loot: 350, gear: { planken: 8, segeltuch: 4, rundkugel: 60, kettenkugel: 10 }, rand: false, sight: 1500, respawn: 90 },
+  brigg: { tier: 2, label: 'Piratenbrigg', hull: 'brigg', cap: 90, speed: 1.25, skill: 0.45, bounty: 200, loot: 650, gear: { planken: 12, segeltuch: 6, rundkugel: 90, kettenkugel: 15 }, rand: false, sight: 1500, respawn: 120 },
+  fregatte: { tier: 3, label: 'Piratenfregatte', hull: 'fregatte', cap: 120, speed: 1.2, skill: 0.55, bounty: 380, loot: 1200, gear: { planken: 16, segeltuch: 8, rundkugel: 120, kettenkugel: 20 }, rand: true, sight: 1500, respawn: 180 },
+  schwer: { tier: 4, label: 'Schwere Piratenfregatte', hull: 'schwer', cap: 160, speed: 1, skill: 0.7, bounty: 820, loot: 2450, gear: { planken: 24, segeltuch: 12, rundkugel: 170, kettenkugel: 30 }, rand: true, sight: 1000, respawn: 300 },
 };
-/** Ware, die Piraten an Bord haben */
-const PIRATE_GOODS = ['rum', 'zigarren', 'tabak', 'zucker', 'tuch', 'kleidung'];
+/** Geraubte Ware, von der jeder Pirat zwei Sorten an Bord hat. Nur Wertvolles, damit es in den Laderaum passt */
+const PIRATE_GOODS = ['rum', 'zigarren', 'tuch', 'kleidung', 'werkzeug'];
 
 export const NPC_RULES = {
   traders: ['klein', 'klein', 'klein', 'klein', 'klein', 'gross', 'gross', 'gross'],
@@ -224,9 +226,9 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
     }
     const s = ctx.spawnShip({ id: `k${++serial}`, team: 'piraten', kind: 'pirate', name: npc.name,
       x, y, heading: random() * Math.PI * 2, hull: t.hull, cap: t.cap, speedMul: t.speed });
-    s.tier = t.tier; s.bounty = t.bounty;
-    const item = pick(PIRATE_GOODS);
-    ctx.hold(s.id).items = { [item]: Math.round(t.loot / Eco.GOODS[item].base) };
+    s.tier = t.tier; s.bounty = t.bounty; s.gear = t.gear;
+    const first = pick(PIRATE_GOODS), second = pick(PIRATE_GOODS.filter(i => i !== first));
+    ctx.hold(s.id).items = Object.fromEntries([first, second].map(i => [i, Math.round(t.loot / 2 / Eco.GOODS[i].base)]));
     npc.shipId = s.id; npc.state = 'patrol'; npc.target = null; npc.mem = {}; npc.idle = 0;
   }
 

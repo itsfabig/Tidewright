@@ -35,6 +35,8 @@ import * as Eco from '../src/world/economy.js';
 import { islandById } from '../src/world/map.js';
 import * as Crew from '../src/crew/crew.js';
 import { planCrew } from './crew.mjs';
+import { planDaily } from './daily.mjs';
+import { rollDaily, nextReset } from '../src/pve/daily.js';
 import { playerError } from './accounts.mjs';
 
 const { GOODS, isCargo } = Eco;
@@ -226,7 +228,7 @@ function plan(all, { action, args }, { profile, port, now, timeScale }) {
  * portOf(captain): Hafen, in dem der Spieler gerade liegt, null auf See oder offline.
  * note(text, port): Eintrag für den Beobachter. now: Uhr in ms (Tests).
  */
-export function createWorkshops({ eco, blocked = () => false, portOf = () => null, note = () => {}, log = () => {}, timeScale = 1, now = Date.now }) {
+export function createWorkshops({ eco, blocked = () => false, portOf = () => null, note = () => {}, log = () => {}, timeScale = 1, now = Date.now, random = Math.random }) {
   const entries = new Map();       // Kapitän -> { store, name, all, version, at, dirty, busy, lock, broken }
   const failed = new Map();        // Konten-Schnittstelle -> { text, at } (Migration fehlt oder Datenbank weg)
 
@@ -336,16 +338,20 @@ export function createWorkshops({ eco, blocked = () => false, portOf = () => nul
       if (e) for (const s of e.all.shops) s.report = WS.newReport(now());
     },
 
-    /** Daten für das Hafenfenster. withReport: Bericht über die Abwesenheit zeigen */
-    async view(store, captain, { name, withReport = false } = {}) {
+    /** Daten für das Hafenfenster. withReport: Bericht über die Abwesenheit zeigen. ship: { port, hull }, danach richten sich neue Tagesaufträge */
+    async view(store, captain, { name, withReport = false, ship = null } = {}) {
       let e;
       try { e = await entry(store, captain, name); } catch (err) {
         return { shops: [], unavailable: err.player || 'Die Werkstätten sind gerade nicht erreichbar.', now: now(), timeScale };
       }
-      if (!e.busy) run(e);
+      if (!e.busy) {
+        run(e);
+        if (ship && rollDaily(e.all, { now: now(), port: ship.port, hull: ship.hull, random })) e.dirty = true;
+      }
       return {
         shops: e.all.shops.map(s => ({ ...s, report: undefined, portName: portName(s.port) })),
         buildGold: WS.buildCost(e.all), now: now(), timeScale, crew: e.all.crew,
+        daily: e.all.daily && { list: e.all.daily.list, until: nextReset(now()) },
         news: withReport ? e.all.shops.filter(WS.hasNews).map(s => ({ id: s.id, type: s.type, portName: portName(s.port), halt: s.halt, recipe: s.recipe, ...s.report })) : [],
       };
     },
@@ -379,7 +385,7 @@ export function createWorkshops({ eco, blocked = () => false, portOf = () => nul
         }
         const { profile } = await store.portState(captain);
         const all = structuredClone(e.all);
-        const p = (req.action.startsWith('crew_') ? planCrew : plan)(all, req, { profile, port, now: now(), timeScale });
+        const p = (req.action.startsWith('crew_') ? planCrew : req.action.startsWith('daily_') ? planDaily : plan)(all, req, { profile, port, now: now(), timeScale });
         const res = await book(e, captain, () => (p.ships
           ? store.crewApply(captain, { version: e.version, data: all, gold: p.gold ?? 0, message: p.message, ...p.ships })
           : store.workshopApply(captain, { version: e.version, port, data: all, gold: p.gold ?? 0, take: p.take, give: p.give, message: p.message })));

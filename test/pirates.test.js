@@ -4,8 +4,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as Sim from '../src/sim/index.js';
-import { createWorld, WORLD_RULES } from '../server/world.mjs';
+import { createWorld } from '../server/world.mjs';
 import { PIRATE_TYPES, NPC_RULES } from '../server/npc.mjs';
+import { SALVAGE } from '../src/config/pve.js';
 import { MAP } from '../src/world/map.js';
 import * as Eco from '../src/world/economy.js';
 import { toWorldView } from '../src/client/net.js';
@@ -96,8 +97,10 @@ test('Piraten: Kopfgeld und Beute richten sich nach der Stufe', () => {
     pirate.lastHitBy = me.id; pirate.lastHitAt = w.state.time; pirate.crew = 0;      // streicht die Flagge
     for (let i = 0; i < 12; i++) if (w.tick()) got.push(...w.snapshotFor(1).events);
     assert.equal(got.find(e => e.type === 'victory')?.bounty, t.bounty, type);
-    const crate = w.state.crates[0];
-    assert.equal(Object.values(crate.items)[0], Math.floor(cargo * WORLD_RULES.lootShare.struck));
+    const [goods, gear] = w.state.crates;
+    assert.equal(Object.values(goods.items)[0], Math.floor(cargo * SALVAGE.share.struck));
+    assert.equal(gear.items.planken, Math.floor(t.gear.planken * SALVAGE.share.struck));
+    assert.ok(gear.items.rundkugel > 0, 'auch Munition treibt');
   }
 });
 
