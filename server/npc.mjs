@@ -31,6 +31,7 @@ import { islandById, isLand, safeZoneAt, nearestPort, DOCK_RADIUS, SAFE_RADIUS }
 import * as Eco from '../src/world/economy.js';
 import { sellTotal } from '../src/port/rules.js';
 import { sailTo, courseTo, helm, fleeCourse, rayClear, bearingTo } from '../src/world/nav.js';
+import { weatherAt } from '../src/world/weather.js';
 import { createMerchantHelm, segDist } from './merchant.mjs';
 
 /** Händlertypen: Mannschaft, Kanonen je Seite, Laderaum, wann die Flagge gestrichen wird */
@@ -67,6 +68,7 @@ export const NPC_RULES = {
   pirateGiveUp: 2200,
   chaseTime: 180,              // Sekunden: so lange jagt ein Pirat, ohne auf 450 heranzukommen
   traderRespawn: 90,
+  stormWait: 20,               // Sekunden, nach denen ein Händler im Hafen wieder nach dem Sturm schaut
   avgSpeed: 9,                 // grobe Reisegeschwindigkeit für die Routenplanung
   traderSkill: 0.4,            // Geschick im Gefecht (0..1), siehe sim/ai.js
 };
@@ -329,7 +331,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
     const k = 0.004 * dt;
     s.structure = Math.min(s.structureMax, s.structure + s.structureMax * k);
     for (const z in s.armor) s.armor[z].hp = Math.min(s.armor[z].max, s.armor[z].hp + s.armor[z].max * k);
-    for (const m of s.masts) if (m.up) { m.sail = Math.min(m.sailMax, m.sail + m.sailMax * k); m.hp = Math.min(m.max, m.hp + m.max * k); }
+    for (const m of s.masts) if (m.up && !m.jury) { m.sail = Math.min(m.sailMax, m.sail + m.sailMax * k); m.hp = Math.min(m.max, m.hp + m.max * k); }
     s.crew = Math.min(s.crewMax, s.crew + 0.3 * dt);
     s.leaks = 0;
     Sim.updateAggregates(s);
@@ -343,7 +345,12 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
     for (const npc of list) {
       if (npc.state === 'docked' || npc.state === 'dead') {
         if ((npc.timer -= dt) > 0) continue;
-        if (npc.role === 'trader') launchTrader(npc, events); else spawnPirate(npc);
+        if (npc.role === 'trader') {
+          // Tobt vor dem Hafen ein Sturm, bleibt der Händler liegen. Die Ware fehlt dann anderswo.
+          const out = islandById(npc.port).spawns[1], away = { x: out.x + Math.sin(out.heading) * 400, y: out.y - Math.cos(out.heading) * 400 };
+          if (weatherAt(ctx.state, away.x, away.y).level >= 2) { npc.timer = R.stormWait; continue; }
+          launchTrader(npc, events);
+        } else spawnPirate(npc);
         continue;
       }
       const s = ship(npc);

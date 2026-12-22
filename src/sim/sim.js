@@ -17,12 +17,13 @@ import { createShip, updateAggregates, rigFactor, crewFactor, polar, checkDefeat
 import { elevationFor, ammoSpeed } from './ballistics.js';
 import { switchAmmo, tryFire, updateSalvo, updateBalls } from './combat.js';
 import { MAPS } from '../world/map.js';
+import { weatherAt, isRowing, rowSpeed, JURY_RIG } from '../world/weather.js';
 
 /** Karte der offenen Welt (state.map) oder null im Gefecht */
 const mapOf = state => (state.map ? MAPS[state.map] ?? null : null);
 
 /** Version des State-Formats; erhöhen, wenn sich die Struktur ändert */
-export const STATE_VERSION = 7;
+export const STATE_VERSION = 8;
 
 /** Standardbesetzung im Einzelspieler: Spielerfregatte gegen eine KI-Fregatte */
 const DEFAULT_CREWS = [
@@ -144,10 +145,16 @@ function finishRepair(s, kind, events) {
     s.structure = Math.min(s.structureMax, s.structure + s.structureMax * 0.12);
     s.leaks = 0; s.fire = 0;
   } else {
+    // Notmast aus Planken (juryRig setzt der Server, wenn welche an Bord sind)
+    const fallen = s.juryRig ? s.masts.find(m => !m.up) : null;
+    s.juryRig = false;
+    if (fallen) { fallen.up = fallen.jury = true; }
     for (const m of s.masts) if (m.up) {
-      m.sail = Math.min(m.sailMax, m.sail + m.sailMax * 0.4);
-      m.hp = Math.min(m.max, m.hp + m.max * 0.25);
+      const most = m.jury ? JURY_RIG.share : 1;            // ein Notmast trägt nur einen Teil der Segel
+      m.sail = Math.max(m.sail, Math.min(m.sailMax * most, m.sail + m.sailMax * 0.4));
+      m.hp = Math.max(m.hp, Math.min(m.max * most, m.hp + m.max * 0.25));
     }
+    if (fallen) events.push({ type: 'juryRig', ship: s.id, x: s.x, y: s.y });
     updateAggregates(s);
   }
   s.repair[kind].cd = c.repair[kind].cooldown;
@@ -155,7 +162,8 @@ function finishRepair(s, kind, events) {
 }
 
 function updateShip(state, s, dt, events) {
-  const c = CONFIG.ship, w = state.wind, cf = crewFactor(s);
+  const c = CONFIG.ship, w = state.wind, cf = crewFactor(s), map = mapOf(state);
+  const wx = weatherAt(state, s.x, s.y, map);
   const busy = s.repair.hull.t > 0 || s.repair.rig.t > 0;   // Mannschaft repariert
 
   // Ruder und Segel (Segelmanöver brauchen Mannschaft)
@@ -166,9 +174,10 @@ function updateShip(state, s, dt, events) {
   // Zielgeschwindigkeit: Wind x Kurs x Segelfläche x Takelage x Wasser im Rumpf
   const waterDrag = 1 - 0.4 * s.water / c.waterMax;
   const cargoDrag = 1 - 0.15 * (s.cargoLoad || 0);        // voller Laderaum macht träge
-  const maxV = c.maxSpeed * (s.speedMul || 1) * w.strength * rigFactor(s) * waterDrag * cargoDrag;
+  const maxV = c.maxSpeed * (s.speedMul || 1) * w.strength * wx.wind * rigFactor(s) * waterDrag * cargoDrag;
   const A = CONFIG.abilities, sprint = s.abilities.sprint.t > 0, hard = s.abilities.turn.t > 0;
   let target = maxV * polar(s.heading - w.from) * s.sail * (sprint ? A.sprint.speed : 1);
+  if (isRowing(wx, s)) target = rowSpeed(s) * cf;          // Flaute: Rudern geht in jede Richtung
   target *= 1 - (c.rudderDrag + (hard ? A.turn.drag : 0)) * Math.abs(s.rudder);
   const rate = Math.abs(target) > Math.abs(s.speed) ? c.accel * (sprint ? A.sprint.accel : 1) : c.decel;
   s.speed += (target - s.speed) * Math.min(1, rate * dt);
@@ -188,7 +197,10 @@ function updateShip(state, s, dt, events) {
   // Bewegung, am Kartenrand abbremsen
   s.x += Math.sin(s.heading) * s.speed * dt;
   s.y -= Math.cos(s.heading) * s.speed * dt;
-  const map = mapOf(state);
+  if (wx.drift) {                                          // Im Sturm treibt ein Schiff ohne Segel vor dem Wind
+    const d = wx.drift * (1 - s.sail) * dt;
+    s.x -= Math.sin(w.from) * d; s.y += Math.cos(w.from) * d;
+  }
   const { w: W, h: H, margin: m } = map ?? CONFIG.world;
   if (s.x < m || s.x > W - m || s.y < m || s.y > H - m) {
     s.x = clamp(s.x, m, W - m); s.y = clamp(s.y, m, H - m);

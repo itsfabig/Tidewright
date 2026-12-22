@@ -12,6 +12,7 @@
 import { EventEmitter } from 'node:events';
 import * as Sim from '../../src/sim/index.js';
 import { MAP, islandById, nearestPort, safeZoneAt, isLand } from '../../src/world/map.js';
+import { prudentSail } from '../../src/world/weather.js';
 import { GOODS, isCargo } from '../../src/world/economy.js';
 import { sailTo, courseTo, helm, fleeCourse } from '../../src/world/nav.js';
 import { SHIP_TYPES, insuranceCost, insurable, builtIn } from '../../src/config/schiffe.js';
@@ -498,6 +499,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
       } else cmd = sail(s, islandById(route.dest).port, st);
     }
     cmd ??= { rudder: 0, sailSet: 1 };
+    cmd.sailSet = prudentSail(st, s, MAP, cmd.sailSet);
     if (cmd.aimRange) {
       cmd.aim = { x: s.x + Math.sin(s.heading) * cmd.aimRange, y: s.y - Math.cos(s.heading) * cmd.aimRange };
       delete cmd.aimRange;

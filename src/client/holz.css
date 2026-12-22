@@ -47,6 +47,11 @@ body>main>#controls{display:none}
 #compass #windArrow{fill:#2d6f95;stroke:#173f57;stroke-width:.8}
 #compass #shipNeedle{fill:#8f2e1d;stroke:#3c1008}
 #windTxt{font-size:13px;line-height:1.25}
+#wxTxt{font-size:13px;font-weight:700;color:#f3cd74}
+#wxTxt:empty{display:none}
+#wxTxt.bad{color:#ff9a80}
+.port-weather{margin:0;padding:0 0 6px;font-size:14px;color:#f0dcb2}
+.port-weather b{color:#ff9a80}
 #mapCard{left:148px;width:158px;padding:10px}
 #mapCard canvas{border-radius:3px;box-shadow:0 0 0 2px var(--brass),0 0 0 3px #1b0e05}
 #mapCard .lbl{font-size:9.5px;margin-top:6px;white-space:nowrap;letter-spacing:-.01em}

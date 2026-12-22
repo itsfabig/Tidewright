@@ -11,6 +11,7 @@
 //  * Kämpfe entstehen dort, wo sich Schiffe treffen. Wer besiegt wird,
 //    verliert seine Ladung, ein Teil schwimmt als Kiste zum Einsammeln.
 //  * Der Autopilot (autopilot.mjs) segelt auf Wunsch eine Fahrt für den Spieler.
+//  * Stürme und Flauten (src/world/weather.js) ziehen über die Karte.
 //  * Interessengebiete: snapshotFor() schickt jedem nur, was in seiner
 //    Nähe ist. Nahe Schiffe vollständig, ferne nur als Position.
 //  * Die Wirtschaft (src/world/economy.js) läuft jede Sekunde weiter.
@@ -19,6 +20,7 @@
 import * as Sim from '../src/sim/index.js';
 import { MAP, DOCK_RADIUS, islandById, safeZoneAt } from '../src/world/map.js';
 import * as Eco from '../src/world/economy.js';
+import { createWeather, updateWeather, spawnCell, stormDamage, prudentSail, WEATHER_TYPES, JURY_RIG } from '../src/world/weather.js';
 import { createNpcs } from './npc.mjs';
 import { createCaptains } from './captains.mjs';
 import { setCourse, steer } from './autopilot.mjs';
@@ -97,6 +99,7 @@ const emptyInput = () => ({ rudder: 0, aim: null, sailSet: null, fire: null, amm
  *   economy       gespeicherter Wirtschaftszustand oder null (frisch)
  *   economySpeed  Zeitraffer für die Wirtschaft (1 = Echtzeit)
  *   npcs          { traders, pirates } oder false (keine NPCs, für Tests)
+ *   weather       true (Standard), false (immer schön) oder eine Wetterart (WEATHER_TYPES), die sofort vor Port Royal liegt
  *   captains      Freie Kapitäne: Optionen für createCaptains (captains.mjs) oder false (Standard)
  *   onVoyageEnd({ playerId, voyage, ship, port, outcome, cargo })
  *       Eine Fahrt ist vorbei: 'angelegt' (in einen Hafen gesegelt),
@@ -106,10 +109,15 @@ const emptyInput = () => ({ rudder: 0, aim: null, sailSet: null, fire: null, amm
  *   onEvents(list) alle Ereignisse der Welt, etwa zehnmal pro Sekunde
  *       (für den Beobachter-Modus, server/observer.mjs)
  */
-export function createWorld({ random = Math.random, economy = null, economySpeed = 1, npcs = {}, captains: freeCaptains = false, onVoyageEnd = null, onEvents = null } = {}) {
+export function createWorld({ random = Math.random, economy = null, economySpeed = 1, npcs = {}, captains: freeCaptains = false, weather = true, onVoyageEnd = null, onEvents = null } = {}) {
   const map = MAP;
   const state = Sim.createState((random() * 2 ** 31) | 0);
   Object.assign(state, { ships: [], map: map.id, openWorld: true, crates: [], nextCrateId: 1 });
+  if (weather) state.weather = createWeather(0, random);
+  if (Object.hasOwn(WEATHER_TYPES, weather)) {
+    const out = islandById('port_royal').spawns[1];
+    spawnCell(state, map, weather, random, { at: { x: out.x, y: out.y + 500 }, now: true });
+  }
   const eco = Eco.restoreEconomy(economy, map);
   const captains = new Map();          // Spieler-ID -> { label, shipId, input, voyage, pending }
   const holds = new Map();             // Schiffs-ID -> { items, cap } (Laderaum, nur auf dem Server)
@@ -362,6 +370,32 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     for (let i = dangerZones.length - 1; i >= 0; i--) if (dangerZones[i].until < state.time) dangerZones.splice(i, 1);
   }
 
+  /** Notmast: Beginnt die Takelage-Reparatur bei gebrochenem Mast, kommen die Planken aus dem Laderaum */
+  function takePlanks(list) {
+    for (const e of list) {
+      const s = e.type === 'repairStart' && e.kind === 'rig' ? Sim.getShip(state, e.ship) : null;
+      if (!s || s.masts.every(m => m.up)) continue;
+      const h = holds.get(s.id);
+      if ((h?.items.planken ?? 0) < JURY_RIG.planks) { list.push({ type: 'noPlanks', ship: s.id, x: s.x, y: s.y }); continue; }
+      h.items.planken -= JURY_RIG.planks;
+      s.juryRig = true;
+      updateLoad(s);
+    }
+  }
+
+  /** Wetter zieht weiter und setzt den Schiffen zu */
+  function runWeather(list) {
+    if (!state.weather) return;
+    for (const c of updateWeather(state, map, random)) list.push({ type: 'weather', kind: c.type, id: c.id });
+    if (!state.weather.cells.length) return;
+    for (const s of state.ships) {
+      if (!s.alive) continue;
+      stormDamage(state, s, map, TICK, random, list);
+      Sim.checkDefeat(s, list);
+      if (!s.alive) s.cause = 'Im Sturm gesunken';
+    }
+  }
+
   /** Ein Simulationstakt. Rückgabe: true, wenn ein Snapshot fällig ist */
   function tick() {
     const extra = [];
@@ -379,8 +413,15 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
       }
       inp.sailSet = inp.fire = inp.ammo = inp.repair = inp.ability = null;
     }
-    const stepEvents = Sim.step(state, commands, TICK);
-    const all = extra.concat(stepEvents);
+    // Wer nicht von Hand gesteuert wird, passt die Segel dem Wetter an
+    const byHand = new Set([...captains.values()].filter(c => !c.auto).map(c => c.shipId));
+    if (state.weather?.cells.length) for (const s of state.ships) {
+      const cmd = commands[s.id];
+      if (cmd && !byHand.has(s.id)) cmd.sailSet = prudentSail(state, s, map, cmd.sailSet);
+    }
+    const all = extra.concat(Sim.step(state, commands, TICK));
+    takePlanks(all);
+    runWeather(all);
     handleDefeats(all);
     events.push(...all);
     tickCount++;
@@ -456,7 +497,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
       hold: c.shipId ? holds.get(c.shipId) : null,
       auto: c.auto && { port: c.auto.port, path: c.auto.path, alarm: c.auto.alarm },
       state: {
-        version: state.version, time: state.time, rng: state.rng, wind: state.wind,
+        version: state.version, time: state.time, rng: state.rng, wind: state.wind, weather: state.weather,
         map: state.map, openWorld: true, nextBallId: state.nextBallId,
         result: null, winner: null, resultTime: 0,
         ships, balls: state.balls.filter(near),
@@ -476,7 +517,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     return {
       tick: tickCount,
       state: {
-        version: state.version, time: state.time, rng: state.rng, wind: state.wind,
+        version: state.version, time: state.time, rng: state.rng, wind: state.wind, weather: state.weather,
         map: state.map, openWorld: true, nextBallId: state.nextBallId,
         result: null, winner: null, resultTime: 0,
         ships: state.ships.map(fullShip), balls: state.balls,

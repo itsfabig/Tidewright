@@ -5,8 +5,34 @@
 // =====================================================================
 
 import { SAFE_RADIUS } from '../world/map.js';
+import { cellPos, cellPower, STORM_RINGS, WEATHER_TYPES } from '../world/weather.js';
 
 const COLORS = { haendler: '#f0c75e', piraten: '#ff5a4e', enemy: '#ff9a8f', player: '#8fd3ff' };
+
+/** Stürme (dunkle Ringe, innen am stärksten) und Flauten (hell) mit Zugrichtung. Gestrichelt: erst angekündigt */
+export function drawWeather(ctx, k, state) {
+  for (const c of state.weather?.cells ?? []) {
+    const { level } = WEATHER_TYPES[c.type], p = cellPos(c, state.time), on = cellPower(c, state.time) > 0;
+    const x = p.x * k, y = p.y * k, r = c.r * k;
+    ctx.save();
+    ctx.globalAlpha = on ? 1 : 0.75;
+    ctx.fillStyle = level ? `rgba(16,20,34,${on ? 0.34 : 0.14})` : `rgba(235,240,225,${on ? 0.3 : 0.12})`;
+    for (let i = 1; i <= Math.max(1, level); i++) { ctx.beginPath(); ctx.arc(x, y, r * (level ? STORM_RINGS[i] : 1), 0, Math.PI * 2); ctx.fill(); }
+    const color = level ? '#d5deee' : '#f6f3dc';
+    ctx.strokeStyle = ctx.fillStyle = color; ctx.lineWidth = 1.2;
+    if (!on) ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    if (level) {                                      // Pfeil: Weg der nächsten zwei Minuten
+      const a = Math.atan2(c.vy, c.vx), l = Math.hypot(c.vx, c.vy) * 120 * k, ex = x + Math.cos(a) * (r + l), ey = y + Math.sin(a) * (r + l);
+      ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r); ctx.lineTo(ex, ey); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(ex + Math.cos(a) * 5, ey + Math.sin(a) * 5); ctx.lineTo(ex + Math.cos(a + 2.3) * 4, ey + Math.sin(a + 2.3) * 4); ctx.lineTo(ex + Math.cos(a - 2.3) * 4, ey + Math.sin(a - 2.3) * 4); ctx.fill();
+    }
+    ctx.font = '700 11px Barlow, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(level ? ['', 'I', 'II', 'III'][level] : 'Flaute', x, y);
+    ctx.restore();
+  }
+}
 
 /** Meer, Gefahrenzonen, Inseln und Schutzzonen einmal vorzeichnen, das ändert sich nie. Rückgabe: Canvas */
 export function drawSea(map, size, dpr, { font = 9 } = {}) {
@@ -80,6 +106,11 @@ export function createMinimap(card, map, { onOpen } = {}) {
   legend.className = 'lbl';
   legend.innerHTML = '<span style="color:#f0c75e">●</span> Händler <span style="color:#ff5a4e">●</span> Piraten <span style="color:#ff9a8f">●</span> Spieler';
   card.append(legend);
+  const wxLegend = document.createElement('div');
+  wxLegend.className = 'lbl';
+  wxLegend.textContent = 'Sturm I bis III, Flaute';
+  wxLegend.hidden = true;
+  card.append(wxLegend);
   const hiredLegend = document.createElement('div');
   hiredLegend.className = 'lbl';
   hiredLegend.innerHTML = '<span style="color:#7ce0a3">●</span> Deine Kapitäne';
@@ -100,6 +131,7 @@ export function createMinimap(card, map, { onOpen } = {}) {
     const now = performance.now();
     if (now - lastDraw < 150) return;                 // 6-7 Bilder pro Sekunde reichen
     lastDraw = now;
+    wxLegend.hidden = !state.weather?.cells.length;
     if (!base || canvas.clientWidth !== size) {
       const dpr = Math.min(2, devicePixelRatio || 1);
       size = canvas.clientWidth || 130;
@@ -111,6 +143,7 @@ export function createMinimap(card, map, { onOpen } = {}) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(base, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawWeather(ctx, k, state);
     if (target) drawTarget(ctx, k, target);
     const me = state.ships.find(s => s.id === 'player');
     if (route && me && !me.ghost) drawRoute(ctx, k, me, route);

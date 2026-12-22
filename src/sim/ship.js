@@ -39,6 +39,7 @@ export function createShip(id, team, name, x, y, heading, hull = 'fregatte') {
     alive: true, struck: false, sinkT: 0, cause: '',
     // Offene Welt: Schutzzone, Ladung (0..1 des Laderaums, macht langsamer), letzter Treffer und Schuss
     protected: false, cargoLoad: 0, speedMul: 1, lastHitBy: null, lastHitAt: -1e9, lastFiredAt: -1e9,
+    strain: 0, juryRig: false,                   // Sturm: Sekunden bis zum Mastbruch (0 = heil), Notmast in Arbeit
     ai: null,                                    // Gedächtnis der KI (falls KI-gesteuert)
   };
   updateAggregates(ship);

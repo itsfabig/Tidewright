@@ -45,6 +45,8 @@ import { swellAt } from './gfx/sea.js';
 import { CHASE, VIEWS, savedView, saveView, glanceFor, chasePose } from './view.js';
 import { createShipyard, dimsOf, outlineGeometry } from './gfx/ship3d.js';
 import { createEffects } from './gfx/effects.js';
+import { createWeather3D } from './gfx/weather3d.js';
+import { drawRain } from './rain.js';
 
 const C = Sim.CONFIG;
 const DEG = Math.PI / 180;
@@ -96,7 +98,8 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
   const camera = new THREE.PerspectiveCamera(CAM.fov, 1, 2, 30000);
 
   // Licht: warme Nachmittagssonne, Himmel und Meer hellen die Schatten auf
-  scene.add(new THREE.HemisphereLight(0xd8ecff, 0x4a5a48, 1.15));
+  const hemi = new THREE.HemisphereLight(0xd8ecff, 0x4a5a48, 1.15);
+  scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xffe6bf, 3.3);
   sun.position.copy(SUN);
   sun.shadow.bias = -0.0006;
@@ -123,6 +126,8 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
   // ---- Wasser und Spielfeldrand ----------------------------------------
   const water = createWater();
   scene.add(water.mesh);
+  const weather = createWeather3D(scene, { sun, hemi, sky, observer });
+  let wx = { sea: 1, storm: 0, calm: 0 };
   let reflection = null, amp = 1;          // amp: Höhe der großen Wellen (aus der Ferne flach)
 
   let edgeGroup = null, islands = null, map = null, shapes = [], coastTex = null;
@@ -576,7 +581,7 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
     scene.fog.near = mix(cam.dist * 2.2, 1100, blend); scene.fog.far = mix(cam.dist * 8 + 2000, 6500, blend);
     const near = Math.max(260, cam.dist * 1.5, 600 * blend);          // so weit reicht das feine Gitter
     water.mat.uniforms.uCenter.value.set(target.x, target.z); water.mat.uniforms.uSpan.value.set(near, Math.max(20000, cam.dist * 9));
-    amp = 1 - smooth(700, 1500, cam.dist);
+    amp = (1 - smooth(700, 1500, cam.dist)) * wx.sea;
     water.mat.uniforms.uAmp.value = amp;
     skyDome.position.copy(camera.position);
     skyDome.scale.setScalar(camera.far * 0.9);
@@ -616,6 +621,11 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
   function drawOverlay(player, enemy, state) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
+    const rain = wx.storm * (1 - smooth(900, 1800, cam.dist));
+    if (rain > 0.2) {
+      const to = state.wind.from + Math.PI;          // Wind quer zum Bild
+      drawRain(ctx, W, H, { storm: rain, slant: Math.sin(to) * Math.cos(cam.yaw) + Math.cos(to) * Math.sin(cam.yaw), time: calm ? 0 : seaTime, density: Q.particles });
+    }
     ctx.textAlign = 'center';
     // Inselnamen und Schiffsnamen (nur in der offenen Welt)
     if (map) {
@@ -749,7 +759,10 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
     const wt = windVec(state), wu = water.mat.uniforms;
     wu.uTime.value = skyDome.material.uniforms.uTime.value = seaTime;
 
+    wx = weather.sample(state, player.x, player.y, map, frameDt);
     placeCamera(player, frameDt);
+    weather.mood(1 - smooth(1500, 3000, cam.dist), [wu, skyDome.material.uniforms]);
+    weather.update(state, camera, seaTime);
     effects.wake(state, L, Q.wakeEvery, seaTime, amp);
     for (const s of state.ships) updateShip(state, s, wt);
     for (const id in ships) if (!state.ships.some(s => s.id === id)) dropShip(id);
@@ -763,7 +776,7 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
     if (reflection) {
       const k = (1 - smooth(900, 1600, cam.dist)) * (1 - smooth(66 * DEG, 78 * DEG, cam.tilt));
       wu.uReflect.value = k;
-      if (k > 0.01) reflection.render(gl, scene, camera, [water.mesh, skyDome, edgeGroup, ...effects.meshes]);
+      if (k > 0.01) reflection.render(gl, scene, camera, [water.mesh, skyDome, edgeGroup, ...weather.objects, ...effects.meshes]);
     }
     gl.render(scene, camera);
     drawOverlay(player, enemy, state);
