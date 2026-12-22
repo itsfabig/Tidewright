@@ -150,7 +150,7 @@ const pct = n => `${f(n * 100)} %`;
 const FLOWS = {
   verkauf: 'Verkauf', stadtauftrag: 'Bonus aus Stadtaufträgen', kopfgeld: 'Kopfgeld', post: 'Postfahrten', einkauf: 'Einkauf',
   ausruestung: 'Mannschaft, Proviant, Munition', reparatur: 'Reparatur', werkstatt: 'Werkstattbau', ausbau: 'Ausbau', ausbaumaterial: 'Material für Ausbau',
-  schiffe: 'Schiffskauf', versicherung: 'Versicherung (Saldo)', blockade: 'Proviant und Munition weggekauft', kasse: 'Werkstattkassen (Saldo)',
+  schiffe: 'Schiffskauf', versicherung: 'Versicherung (Saldo)', blockade: 'Proviant und Munition weggekauft', notration: 'Notrationen', kasse: 'Werkstattkassen (Saldo)',
 };
 
 /**

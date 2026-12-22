@@ -11,7 +11,7 @@
 // =====================================================================
 
 import {
-  PORT_RULES, buyTotal, sellTotal, provisionsNeeded, minCrew, repairMaterial, seaworthiness,
+  PORT_RULES, buyTotal, sellTotal, provisionsNeeded, minCrew, repairMaterial, seaworthiness, rationFor,
 } from '../port/rules.js';
 import { GOODS } from '../config/wirtschaft.js';
 import { SHIP_TYPES, SHIP_RULES, insuranceCost, insurancePays, resaleValue, builtIn, insurable, sellable } from '../config/schiffe.js';
@@ -50,7 +50,7 @@ export function forecastText(f, name) {
 
 /**
  * root: leeres Element im Spielfeld, wird zum Hafen-Fenster.
- * send(msg): Nachricht an den Server. onSail(): Spieler will auslaufen.
+ * send(msg): Nachricht an den Server. onSail(ration): Spieler will auslaufen, ration: mit Notration.
  * onClose(): Hafen-Fenster geschlossen (zurück zum Startfenster).
  * tip(): Element mit einem Hinweis über den Reitern oder null.
  */
@@ -398,7 +398,11 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     }
     const s = ship();
     const why = seaworthiness(s, count('proviant', 'ship'));
-    const poor = gold() < PORT_RULES.aidGoldLimit && why.length > 0;
+    // Notration nur, wenn sonst alles zum Auslaufen bereit ist
+    const ration = seaworthiness(s, Infinity).length ? null : rationFor({
+      crew: s.crew, gold: gold(), aboard: count('proviant', 'ship'), store: count('proviant', 'port'), market: market('proviant')?.stock ?? 0,
+    });
+    const poor = !ration && gold() < PORT_RULES.aidGoldLimit && why.length > 0;
     const body = el('div', { className: 'port-body' },
       tab === 'market' ? marketView() : tab === 'jobs' ? jobsView() : tab === 'board' ? boardView() : tab === 'yard' ? yardView() : equipView());
     root.append(el('div', { className: 'port-box' },
@@ -421,10 +425,12 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       body,
       message ? el('p', { className: 'port-msg' + (bad ? ' bad' : ''), role: 'status' }, message) : null,
       el('div', { className: 'port-foot' },
-        why.length ? el('p', { className: 'port-why' }, 'Noch nicht seetüchtig: ', why.join(' ')) : null,
+        why.length && !ration ? el('p', { className: 'port-why' }, 'Noch nicht seetüchtig: ', why.join(' ')) : null,
         !why.length && ammoAboard() < gunsOf(s) * 15 ? el('p', { className: 'port-why' },
           `Wenig Munition: ${ammoAboard()} Kugeln reichen für etwa ${Math.floor(ammoAboard() / gunsOf(s))} Breitseiten. Unter Ausrüstung auffüllen.`) : null,
         poor ? btn('Hafenbehörde um Hilfe bitten', () => act({ action: 'aid' }), { cls: 'sell', title: 'Kostenlos: flickt das Schiff bis 25 %, stellt Matrosen und Proviant' }) : null,
+        ration ? el('p', { className: 'port-why' }, 'Zu wenig Proviant, und der Markt hat nicht genug. Die Hafenbehörde gibt dir eine teure Notration, sie reicht nur für diese Ausfahrt.') : null,
+        ration ? btn(`Mit Notration auslaufen (${fmt(ration.gold)} G)`, () => { sailing = true; message = ''; render(); onSail(true); }, { disabled: sailing, cls: 'sell' }) : null,
         btn(`Werkstätten${data.workshop?.shops?.length ? ` (${data.workshop.shops.length})` : ''}`, openWorkshop, { cls: 'ws-open' }),
         data.tavern ? btn(`Taverne${data.tavern.captains.length ? ` (${data.tavern.captains.length})` : ''}`, () => openTavern(), { cls: 'ws-open tv-open', title: 'Freie Kapitäne für eine Fahrt anheuern' }) : null,
         btn(sailing ? 'Lege ab …' : 'Auslaufen', () => { sailing = true; message = ''; render(); onSail(); },

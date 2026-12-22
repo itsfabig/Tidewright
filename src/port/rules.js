@@ -22,6 +22,7 @@ export const PORT_RULES = {
   minHull: 10,             // Rumpf und Takelage mindestens 10 %
   minRig: 10,
   crewPerProvision: 50,    // 1 Proviant pro angefangene 50 Mann und Ausfahrt
+  rationPrice: 12,         // Notration: Gold pro Proviant, teurer als der Markt je werden kann (3 G x 300 % + 10 %)
   aidGoldLimit: 50,        // Notversorgung für Kapitäne mit weniger Gold
   aidRepairTo: 25,         // Notversorgung flickt Rumpf und Takelage bis 25 %
 };
@@ -73,6 +74,20 @@ export const regenStock = (stock, target, hours) =>
 
 export const provisionsNeeded = crew => Math.ceil(Math.max(0, crew) / R.crewPerProvision);
 export const minCrew = crewMax => Math.ceil(crewMax * R.minCrewShare);
+
+/**
+ * Notration der Hafenbehörde: Haben Schiff, Hafenlager und Markt zusammen zu wenig
+ * Proviant für eine Ausfahrt, gibt sie beim Auslaufen genau das Fehlende aus.
+ * Man kann sie nicht mitnehmen, einlagern oder verkaufen. Wer zu wenig Gold hat,
+ * zahlt, was er hat, damit niemand festsitzt.
+ * Rückgabe: { own, missing, gold } (own: vorher aus dem Hafenlager laden) oder null
+ */
+export function rationFor({ crew, gold, aboard, store, market }) {
+  const short = provisionsNeeded(crew) - aboard;
+  if (short <= 0 || store + Math.floor(market) >= short) return null;
+  const missing = short - store;
+  return { own: store, missing, gold: Math.min(gold, missing * R.rationPrice) };
+}
 
 /** Material (Planken bzw. Segeltuch) für pct Prozentpunkte Reparatur */
 export const repairMaterial = pct => Math.ceil(Math.max(0, pct) / R.repairPerMaterial);

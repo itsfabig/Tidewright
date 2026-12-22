@@ -16,7 +16,7 @@ import { prudentSail } from '../../src/world/weather.js';
 import { GOODS, isCargo } from '../../src/world/economy.js';
 import { sailTo, courseTo, helm, fleeCourse } from '../../src/world/nav.js';
 import { SHIP_TYPES, insuranceCost, insurable, builtIn } from '../../src/config/schiffe.js';
-import { PORT_RULES, provisionsNeeded, minCrew } from '../../src/port/rules.js';
+import { provisionsNeeded } from '../../src/port/rules.js';
 import * as WS from '../../src/craft/workshop.js';
 import * as Plan from './werkstatt.mjs';
 import { blockadeMoves, marketMoves } from './gilde.mjs';
@@ -77,7 +77,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
   const lastReport = new Map();
   const plannedLine = {};        // Werkstatt-ID -> Grundlinie, auf deren nächste Stufe er hinarbeitet
   const stats = {
-    captain, name, style, online: 0, trips: 0, tripSeconds: 0, sorties: 0, wins: 0, losses: 0, stuck: 0, stuckSeconds: 0, jams: 0, shortCrew: 0,
+    captain, name, style, online: 0, trips: 0, tripSeconds: 0, sorties: 0, wins: 0, losses: 0, stuck: 0, stuckSeconds: 0, jams: 0, rations: 0,
     flow: {}, traded: {}, shops: {}, errors: {}, firstShop: null, role: guild?.role ?? null, lostTo: {}, lostGoods: 0, blocked: 0, seated: 0,
   };
   const book = (kind, gold) => { if (gold) stats.flow[kind] = (stats.flow[kind] || 0) + gold; };
@@ -379,9 +379,6 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
       const k = Math.min(miss, count(item, 'store') + (view.market.find(m => m.item === item)?.stock ?? 0));
       if (k > 0) await act({ action: 'load', item, qty: k, buy: true });
     }
-    // Zu wenig Proviant für alle: Mannschaft abmustern, damit das Schiff wenigstens auslaufen darf
-    const food = count('proviant', 'hold') * PORT_RULES.crewPerProvision;
-    if (food < ship().crew && food >= minCrew(ship().crewMax)) { stats.shortCrew++; await act({ action: 'hire', count: food - ship().crew }); }
     // Schaluppe nur, solange es nicht für mehr reicht
     const next = guild?.role === 'raeuber' ? ['schwer', 'fregatte', 'brigg'] : S.hunts ? ['fregatte', 'brigg'] : ['brigg'];
     const type = next.find(t => builtIn(t, view.port.id) && view.profile.gold > SHIP_TYPES[t].price * 1.15 + 500);
@@ -452,7 +449,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
 
   async function castOff() {
     harvest();
-    const msg = await new Promise(ok => { launching = ok; ws.tell({ type: 'sail' }); });
+    const msg = await new Promise(ok => { launching = ok; ws.tell({ type: 'sail', ration: true }); });
     if (msg.error) {
       if (!stranded) stats.stuck++;
       stranded = true;
@@ -460,6 +457,9 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
       await act({ action: 'aid' });
       return retry();
     }
+    // Beim Auslaufen kostet nur die Notration Gold
+    const paid = view.profile.gold - msg.profile.gold;
+    if (paid) { stats.rations++; book('notration', -paid); }
     stranded = false; mode = 'see'; seaSince = now(); mem = {}; stats.sorties++;
   }
   function retry() { wakeAt = now() + 60; stats.stuckSeconds += 60; }
