@@ -24,8 +24,8 @@ export const CAPTAIN_RULES = {
   maxPerPlayer: 2,             // so viele Fahrten darf ein Spieler gleichzeitig laufen haben
   // Heuer: Grundbetrag plus Strecke mal Laderaum, je nach Können teurer
   baseWage: 20,
-  perKmSlot: 0.34,             // Gold pro Kilometer und Platz im Laderaum
-  perKmGun: 3,                 // Gold pro Kilometer und Kanone je Seite
+  perKmSlot: 0.22,             // Gold pro Kilometer und Platz im Laderaum
+  perKmGun: 1.9,                // Gold pro Kilometer und Kanone je Seite
   skillWage: [0.6, 0.8, 1, 1.2, 1.45],   // Faktor je Stufe der Segelkunst
   dangerWage: 0.2,             // Aufschlag je Überfall auf der Strecke in letzter Zeit ...
   dangerMax: 3,                // ... höchstens so viele zählen

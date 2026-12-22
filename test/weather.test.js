@@ -11,7 +11,7 @@ import { STORM_RULES, WEATHER_RULES } from '../src/config/wetter.js';
 
 const seeded = (seed = 5) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 const cell = (type, x, y, k = {}) => ({ id: 1, type, x, y, r: 1000, vx: 0, vy: 0, from: -1000, until: 1e6, ...k });
-const SEA = { x: 3200, y: 3200 };
+const SEA = MAP.center;
 
 /** Welt mit einem Spielerschiff mitten auf See in einem festen Wettergebiet */
 function atSea(type, { sail = 1, seed = 5, hold = {}, hull = 'fregatte' } = {}) {

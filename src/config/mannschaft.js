@@ -95,5 +95,5 @@ export const FLEET_RULES = {
   joinWithin: 90,                  // Sekunden nach deinem Auslaufen, in denen er noch mitkommt
 };
 
-/** Steuermann auf Stufe 1: Segelkunst (der einfache Autopilot hat 0,4) und Sichtweite */
+/** Steuermann auf Stufe 1: Segelkunst (der einfache Autopilot hat 0,44) und Sichtweite */
 export const MATE_RULES = { skill: 0.55, sight: 1.25 };

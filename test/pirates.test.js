@@ -132,7 +132,7 @@ test('Piraten: die starken bleiben am Kartenrand, die kleinen in der Mitte', () 
         if (s.tier >= 3) { near = Math.min(near, d); moved = Math.max(moved, Math.hypot(s.x - start.get(s.id).x, s.y - start.get(s.id).y)); } else far = Math.max(far, d);
       }
     }
-    assert.ok(near > 1900, `starker Pirat nur ${Math.round(near)} von der Mitte`);
+    assert.ok(near > ow.r - 400, `starker Pirat nur ${Math.round(near)} von der Mitte`);
     assert.ok(far < ow.r, `kleiner Pirat ${Math.round(far)} von der Mitte`);
     assert.ok(moved > 500, 'und sie kreuzen wirklich');
   }

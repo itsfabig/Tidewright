@@ -320,5 +320,5 @@ export const ORDERS = {
   minBonus: 4,           // ... aber mindestens so viel Gold
   maxTotal: 400,         // höchstens so viel Bonus pro Auftrag
   never: ['planken', 'segeltuch'],   // braucht die Werft, darf nie gesperrt sein
-  mailBase: 25, mailPerKm: 14,       // Lohn einer Postfahrt
+  mailBase: 25, mailPerKm: 9,        // Lohn einer Postfahrt
 };

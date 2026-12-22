@@ -58,7 +58,7 @@ export const PIRATE_TYPES = {
 const PIRATE_GOODS = ['rum', 'zigarren', 'tuch', 'kleidung', 'werkzeug'];
 
 export const NPC_RULES = {
-  traders: ['klein', 'klein', 'klein', 'klein', 'klein', 'gross', 'gross', 'gross'],
+  traders: ['klein', 'klein', 'klein', 'klein', 'klein', 'gross', 'gross', 'gross', 'klein', 'klein', 'gross', 'gross'],
   pirates: ['schaluppe', 'brigg', 'schaluppe', 'fregatte', 'schwer'],
   dockTime: [20, 40],          // Sekunden im Hafen zwischen zwei Fahrten
   threatRange: 700,            // so weit sehen Händler Piraten
@@ -76,7 +76,7 @@ export const NPC_RULES = {
 };
 const R = NPC_RULES;
 
-const TRADER_NAMES = ['Gute Hoffnung', 'Maria Elena', 'Seestern', 'Fortuna', 'Kaufmann von Lübeck', 'Goldene Gans', 'Santa Clara', 'Nordlicht', 'Wohlstand', 'Delfin'];
+const TRADER_NAMES = ['Gute Hoffnung', 'Maria Elena', 'Seestern', 'Fortuna', 'Kaufmann von Lübeck', 'Goldene Gans', 'Santa Clara', 'Nordlicht', 'Wohlstand', 'Delfin', 'Albatros', 'Abendstern'];
 const PIRATE_NAMES = ['Schwarze Witwe', 'Blutiger Hai', 'Rache der Anne', 'Totenkopf', 'Seeteufel', 'Kraken'];
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);

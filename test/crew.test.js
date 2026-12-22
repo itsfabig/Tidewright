@@ -140,7 +140,7 @@ test('Handelskapitän: fährt seine Route, auch wenn der Spieler auf See ist, un
   await g.ok({ action: 'crew_route', id: cap.id, a: 'port_royal', b: 'zuckerbucht', out: null, back: 'rum' });
   await g.ok({ action: 'crew_order', id: cap.id, on: true });
   await g.say({ type: 'sail' });
-  await g.wait(1800);
+  await g.wait(2400);
   const e = cap.get();
   assert.ok(e.earned > 0, `Gewinn ${e.earned}, ${e.ship.why}`);
   assert.equal(g.crew().cash, 2000 + e.earned - (C.wage(e) * e.xp.haendler / C.ROLES.haendler.learn / HOUR - e.due | 0) , 'Kasse = Einlage + Gewinn - Lohn');

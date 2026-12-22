@@ -26,7 +26,7 @@ export const SALVAGE = {
 export const DAILY = {
   resetHour: 4,                            // neue Aufträge um 4 Uhr Weltzeit (5 Uhr in Deutschland, im Sommer 6)
   jagd:     { goal: [1, 2, 2, 3], gold: 90, goods: 150 },
-  geleit:   { gold: 45, goods: 75, base: { gold: 40, goods: 60 } },
+  geleit:   { gold: 29, goods: 48, base: { gold: 40, goods: 60 } },
   bergung:  { goal: [15, 25, 30, 40], gold: 5, goods: 8 },
   stark:    { tier: [2, 2, 3, 3], gold: { 2: 160, 3: 260 }, goods: { 2: 260, 3: 420 } },
   /** Ware, die als Belohnung infrage kommt */

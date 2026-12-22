@@ -10,7 +10,7 @@ import { islandById, isLand, inFog } from './map.js';
 import { bearingTo, cruiseSpeed, seaRoute, sailTrim } from './nav.js';
 
 export const COURSE_RULES = {
-  skill: 0.4,              // Segelkunst des Steuermanns (0..1): braucht etwa 15 bis 20 % länger als ein guter Spieler
+  skill: 0.44,             // Segelkunst des Steuermanns (0..1): braucht etwa 15 bis 20 % länger als ein guter Spieler
   maxPoints: 8,            // so viele Punkte darf eine Fahrt haben, Zielhafen eingeschlossen
   coast: 60,               // so weit muss ein Punkt vom Land weg sein
   reach: 200,              // ein Punkt unterwegs gilt ab diesem Abstand als erreicht ...

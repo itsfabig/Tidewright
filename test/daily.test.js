@@ -12,7 +12,7 @@ import { PIRATE_TYPES } from '../server/npc.mjs';
 import { createWorld } from '../server/world.mjs';
 import { startServer, sanitizePortRequest } from '../server/index.mjs';
 import { createMemoryAccounts } from '../server/accounts.mjs';
-import { islandById } from '../src/world/map.js';
+import { MAP, islandById } from '../src/world/map.js';
 
 const DAY = 86400000;
 const seeded = (seed = 5) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -105,7 +105,7 @@ test('Geleit: Der Händler segelt zum Ziel, und es zählt nur, wer bei ihm bleib
     assert.equal(w.convoys.launch(1, { job: 7, from: 'port_royal', to: 'eichenholm' }), null, 'nur einer gleichzeitig');
     assert.equal(w.snapshotFor(1).state.ships.find(s => s.id === c.id).mine, true);
     // Das eigene Schiff wird einfach mitgeführt (weit genug vom Hafen, damit es nicht einläuft)
-    hold(() => { me.x = near ? c.x + (c.x < 3200 ? 400 : -400) : 3200; me.y = near ? c.y + 300 : 3200; me.speed = 0; });
+    hold(() => { me.x = near ? c.x + (c.x < MAP.center.x ? 400 : -400) : MAP.center.x; me.y = near ? c.y + 300 : MAP.center.y; me.speed = 0; });
     if (!near) CONVOY.guard = 300;
     try { run(900); } finally { CONVOY.guard = 1200; }
     assert.deepEqual(ends, [near ? { playerId: 1, job: 7, ok: true, reason: null } : { playerId: 1, job: 7, ok: false, reason: 'allein' }]);

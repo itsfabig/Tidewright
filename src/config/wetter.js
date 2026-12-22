@@ -18,10 +18,10 @@ export const WEATHER_RULES = {
  * r: Radius, speed: Zuggeschwindigkeit, level: höchste Sturmstufe (0 = Flaute).
  */
 export const WEATHER_TYPES = {
-  rau: { label: 'Raue See', level: 1, weight: 30, warn: 90, life: [420, 660], r: [800, 1100], speed: [6, 10] },
-  sturm: { label: 'Sturm', level: 2, weight: 32, warn: 150, life: [420, 660], r: [900, 1200], speed: [6, 9] },
-  orkan: { label: 'Orkan', level: 3, weight: 8, warn: 300, life: [480, 660], r: [1100, 1300], speed: [6, 8] },
-  flaute: { label: 'Flaute', level: 0, weight: 30, warn: 90, life: [240, 360], r: [650, 950], speed: [1, 3] },
+  rau: { label: 'Raue See', level: 1, weight: 30, warn: 90, life: [420, 660], r: [1000, 1400], speed: [6, 10] },
+  sturm: { label: 'Sturm', level: 2, weight: 32, warn: 150, life: [420, 660], r: [1150, 1550], speed: [6, 9] },
+  orkan: { label: 'Orkan', level: 3, weight: 8, warn: 300, life: [480, 660], r: [1400, 1650], speed: [6, 8] },
+  flaute: { label: 'Flaute', level: 0, weight: 30, warn: 90, life: [240, 360], r: [850, 1200], speed: [1, 3] },
 };
 
 /**
