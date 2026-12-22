@@ -17,6 +17,7 @@
 //   forecast()      Vorhersage für den Hafen
 // =====================================================================
 
+import { formOf } from '../sim/ship.js';
 import { WEATHER_RULES as R, WEATHER_TYPES, STORM_LEVELS, STORM_RINGS, STORM_RULES as S, CALM_RULES, JURY_RIG } from '../config/wetter.js';
 import { nearestPort, SAFE_RADIUS } from './map.js';
 
@@ -122,6 +123,7 @@ const sailKey = sail => (sail > 0.6 ? 'full' : sail > 0.1 ? 'half' : 'bare');
  *   mastCrack  der Mast knarzt und reißt: jetzt Segel streichen
  *   mastSafe   rechtzeitig gestrichen
  *   mastFall   { storm: true } der Mast ist gebrochen
+ *   sailTorn   Schiffe mit nur einem Mast: er bleibt stehen, aber das Segel reißt ab
  */
 export function stormDamage(state, ship, map, dt, random, events) {
   const wx = weatherAt(state, ship.x, ship.y, map), L = STORM_LEVELS[wx.level];
@@ -151,25 +153,34 @@ export function stormDamage(state, ship, map, dt, random, events) {
       ship.structure = ship.structure > min ? Math.max(min, next) : next;
     }
   }
-  const standing = ship.masts.filter(m => m.up).length;
-  if (risk.crack && !ship.strain && standing > 1 && state.time > (ship.strainRest ?? -1) && random() < risk.crack * dt) {
+  const standing = ship.masts.filter(m => m.up).length, only = ship.masts.length === 1 && standing === 1 && ship.sails > 0;
+  if (risk.crack && !ship.strain && (standing > 1 || only) && state.time > (ship.strainRest ?? -1) && random() < risk.crack * dt) {
     ship.strain = S.warnTime;
     events.push({ type: 'mastCrack', ship: ship.id, x: ship.x, y: ship.y, seconds: S.warnTime });
   }
 }
 
-const MAST_NAMES = ['Fockmast', 'Großmast', 'Besanmast'];
-/** Der Großmast trägt am meisten und bricht zuerst, danach irgendeiner. Einer bleibt immer stehen. */
+/** Der Großmast trägt am meisten und bricht zuerst, danach irgendeiner. Einer bleibt immer stehen:
+ *  Wer nur einen hat, verliert stattdessen das Segel und behält den angeknacksten Mast. */
 function breakMast(state, ship, random, events) {
   const up = ship.masts.map((m, i) => i).filter(i => ship.masts[i].up);
   ship.strain = 0; ship.strainRest = state.time + S.restAfter;
+  if (ship.masts.length === 1 && up.length) {
+    const m = ship.masts[0];
+    m.sail = 0; m.hp = Math.min(m.hp, m.max * S.soloMast);
+    ship.sails = 0;
+    ship.sailTarget = Math.min(ship.sailTarget, 0.5);
+    events.push({ type: 'sailTorn', ship: ship.id, x: ship.x, y: ship.y });
+    return;
+  }
   if (up.length < 2) return;
-  const i = up.includes(1) ? 1 : up[Math.floor(random() * up.length)], m = ship.masts[i];
+  const masts = formOf(ship).masts, main = masts.findIndex(m => m.main);
+  const i = up.includes(main) ? main : up[Math.floor(random() * up.length)], m = ship.masts[i];
   m.up = false; m.hp = 0; m.sail = 0; m.jury = false;
   ship.sails = ship.masts.reduce((a, o) => a + o.sail, 0);
   ship.crew = Math.max(0, ship.crew - S.crewLost);
   ship.sailTarget = Math.min(ship.sailTarget, 0.5);        // die Mannschaft holt vor Schreck das Tuch herunter
-  events.push({ type: 'mastFall', ship: ship.id, mast: i, name: MAST_NAMES[i], x: ship.x, y: ship.y, storm: true });
+  events.push({ type: 'mastFall', ship: ship.id, mast: i, name: masts[i].name, x: ship.x, y: ship.y, storm: true });
 }
 
 // ------------------------------------------------------------ KI

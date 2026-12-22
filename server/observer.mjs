@@ -91,6 +91,7 @@ export function createObserver({ world, now = () => Date.now() }) {
       else if (e.type === 'victory') note('kampf', `${shipName(e.ship)} besiegt ${e.victim}${e.bounty ? ` (${e.bounty} Gold Kopfgeld)` : ''}`, { ship: e.ship, ...at });
       else if (e.type === 'loot') note('kampf', `${shipName(e.ship)} sammelt Beute: ${goodsText(e.items)}`, { ship: e.ship, ...at });
       else if (e.type === 'mastFall' && e.storm) note('wetter', `${shipName(e.ship)} verliert im Sturm den ${e.name}`, { ship: e.ship, ...at });
+      else if (e.type === 'sailTorn') note('wetter', `${shipName(e.ship)} verliert im Sturm das Segel`, { ship: e.ship, ...at });
       else if (e.type === 'weather') {
         const f = forecast(world.state, MAP).find(c => c.id === e.id);
         if (f) note('wetter', `${f.label} zieht auf, ${f.ports.length ? `Kurs auf ${f.ports.map(p => portName(p.id)).join(' und ')}` : `in der Nähe von ${portName(f.near)}`}`);

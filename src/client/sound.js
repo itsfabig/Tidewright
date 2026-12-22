@@ -82,7 +82,7 @@ export function createSound() {
         burst({ dur: 0.08, f0: 2500, f1: 1200, type: 'bandpass', q: 2, vol: 0.15 * near, pan });
       } else if (e.type === 'rig') {
         burst({ dur: 0.22, f0: 6000, f1: 2000, type: 'bandpass', q: 2.5, vol: 0.13 * near, pan });
-      } else if (e.type === 'mastFall') {
+      } else if (e.type === 'mastFall' || e.type === 'sailTorn') {
         burst({ dur: 0.25, f0: 4000, f1: 600, type: 'highpass', vol: 0.5 * near, pan });
         burst({ dur: 1.6, f0: 900, f1: 80, vol: 0.5 * near, pan, delay: 0.5 });
         thump({ dur: 0.8, f0: 80, f1: 30, vol: 0.6 * near, pan, delay: 0.55 });

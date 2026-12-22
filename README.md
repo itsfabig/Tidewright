@@ -95,12 +95,14 @@ So spielt es sich:
   - **Bezahlung:** Der ganze Preis wird sofort fällig. Etwa die Hälfte ist die Anzahlung, den Rest hebt der Wirt bis zur Ankunft auf. Geht das Schiff verloren, bekommst du den Rest zurück, die Ladung ist weg.
   - **Unterwegs:** Das Schiff segelt sichtbar über die Karte (auf der Minikarte grün) und kann überfallen werden. Alle Zahlen stehen in `src/config/kapitaene.js`.
 - **NPCs:** Händler fahren Waren zwischen den Inseln, fliehen vor Gefahr und streichen notfalls die Flagge. Besiegte Schiffe hinterlassen eine Kiste mit Beute.
+- **Vier Schiffsformen:** Schaluppe (ein Mast mit großem Gaffelsegel, flach), Brigg (zwei Masten, bauchig), Fregatte (drei Masten) und schwere Fregatte (drei Masten, hoher Rumpf) sind schon von Weitem zu unterscheiden, und man sieht so viele Kanonen, wie das Schiff trägt. Treffer rechnen mit der echten Form. Je weniger Masten, desto mehr hält jeder aus und desto mehr fehlt, wenn er fällt: Ohne Mast wird nur noch langsam gerudert.
 - **Piraten in vier Stufen:** Schaluppe (I, 50 Gold Kopfgeld), Brigg (II, 110), Fregatte (III, 220) und schwere Fregatte (IV, 500). Höhere Stufen haben mehr Kanonen, Mannschaft und Beute. Stufe und Kopfgeld stehen in der Schiffskarte, auf der Minikarte ist der Punkt größer. In der Kartenmitte kreuzen nur Stufe I und II. Stufe III und IV lauern am Kartenrand hinter den Inseln (auf der Minikarte rot) und verfolgen niemanden nach innen. Streicht ein Pirat die Flagge (Kartätschen auf die Mannschaft), bleibt mehr Beute übrig als beim Versenken.
 - **Wetter:** Stürme und Flauten ziehen als Gebiete über die Karte. Die Seekarte zeigt sie schon vorher (gestrichelt), mit Pfeil für die Zugrichtung, und im Hafen steht oben die Vorhersage. In den Schutzzonen vor den Häfen wird es nie schlimmer als Stufe 1.
   - **Stufe 1, raue See:** etwas schneller, Kanonen treffen schlechter.
   - **Stufe 2, Sturm:** Volle Segel sind sehr schnell, reißen aber, und ein Mast kann brechen. Mit halben Segeln passiert fast nichts.
   - **Stufe 3, Orkan:** Volle Segel kosten schnell den Mast und beschädigen den Rumpf. Ohne Segel treibst du ab und nimmst nur leichten Schaden. Orkane sind selten und fünf Minuten vorher angekündigt. Außen ist jeder Sturm schwächer als in der Mitte.
   - **Mastbruch:** Erst knarzt der Mast. Wer in den nächsten 7 Sekunden die Segel verkleinert, rettet ihn. Nach einem Bruch baut *Takelage reparieren* (`G`) aus 6 Planken im Laderaum einen Notmast, der halb so viel Segel trägt. Ganz repariert wird im Hafen.
+  - **Einmaster:** Die Schaluppe behält im Sturm ihren Mast, dafür reißt das ganze Segel ab. *Takelage reparieren* setzt neues Tuch, ganz ohne Planken.
   - **Flaute:** Unter Segeln geht fast nichts. Streich sie, dann rudert die Mannschaft in jede Richtung, kleine Schiffe schneller als große.
   - Schlechtes Wetter allein versenkt niemanden, nur wer schon schwer beschädigt ist und trotzdem volle Segel führt. Händler warten einen Sturm vor dem Hafen ab, dann kommt dort weniger Ware an. Zum Ausprobieren: `WETTER=sturm npm run server` (auch `rau`, `orkan`, `flaute`, `aus`; PowerShell: `$env:WETTER="sturm"; npm run server`). Alle Zahlen stehen in `src/config/wetter.js`.
 - **Minikarte** oben rechts, die Statuszeile zeigt den nächsten Hafen.
@@ -295,6 +297,7 @@ src/
       nature.js         Boden, Bäume, Palmen
       town.js           Hafenstädte, je Insel mit eigenen Bauten
       ship3d.js         Schiffsmodell nach Maßen, Segel im Shader
+      shipform.js       Formen der vier Schiffsklassen: Rumpf, Masten, Segel
       effects.js        Rauch, Feuer, Splitter, Fontänen, Kielwasser
     net.js              WebSocket-Verbindung und Umrechnung in die eigene Sicht
     reconnect.js        Nach einem Verbindungsabbruch zurück ins Hafenfenster

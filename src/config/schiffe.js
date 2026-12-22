@@ -18,13 +18,13 @@ const ship = (hull, data) => ({ name: CONFIG.hulls[hull].label, crewMax: CONFIG.
  */
 export const SHIP_TYPES = {
   schaluppe: ship('schaluppe', { price: 500, speed: 1.1, cargoCapacity: 60, ammoCapacity: 150, provisionsCapacity: 8,
-    about: 'Klein, schnell und wendig. Gut für Post und kleine Fuhren.' }),
+    about: 'Einmaster, flach und wendig. Gut für Post und kleine Fuhren. Fällt der Mast, liegt sie fast still.' }),
   brigg: ship('brigg', { price: 1500, speed: 1.05, cargoCapacity: 160, ammoCapacity: 280, provisionsCapacity: 14,
-    about: 'Der größte Laderaum und genug Kanonen gegen kleine Piraten.' }),
+    about: 'Bauchiger Zweimaster mit dem größten Laderaum und genug Kanonen gegen kleine Piraten.' }),
   fregatte: ship('fregatte', { price: 3500, speed: 1, cargoCapacity: 100, ammoCapacity: 400, provisionsCapacity: 20,
-    ports: ['port_royal', 'eichenholm'], about: 'Ausgewogenes Kriegsschiff.' }),
+    ports: ['port_royal', 'eichenholm'], about: 'Ausgewogenes Kriegsschiff mit drei Masten.' }),
   schwer: ship('schwer', { price: 9000, speed: 0.92, cargoCapacity: 140, ammoCapacity: 600, provisionsCapacity: 30,
-    ports: ['port_royal', 'eichenholm'], about: 'Stark und zäh, aber langsam und träge.' }),
+    ports: ['port_royal', 'eichenholm'], about: 'Dreimaster mit hohem Rumpf. Stark und zäh, aber langsam und träge.' }),
 };
 
 export const SHIP_RULES = {

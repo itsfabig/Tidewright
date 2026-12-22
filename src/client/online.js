@@ -243,6 +243,7 @@ function watchWeather(player) {
 function mastBanners(e) {
   if (e.type === 'mastCrack') banner('Der Mast knarzt!', `Sofort Segel streichen (${reefKey()}), sonst bricht er`, true);
   else if (e.type === 'mastSafe') banner('Der Mast hält', 'Das war knapp');
+  else if (e.type === 'sailTorn') banner('Das Segel ist gerissen!', `Der Mast steht noch. ${isTouch() ? 'Takelage reparieren' : 'G'} setzt neues Tuch`, true);
   else if (e.type === 'juryRig') banner('Notmast steht', 'Er trägt halb so viel Segel, ganz repariert wird im Hafen');
   else if (e.type === 'noPlanks') banner('Zu wenig Planken', `Ein Notmast braucht ${JURY_RIG.planks} Planken im Laderaum`, true);
   else if (e.type === 'mastFall') setTimeout(() => {      // erst die Meldung vom Bruch, dann der Rat

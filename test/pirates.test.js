@@ -8,6 +8,8 @@ import { createWorld, WORLD_RULES } from '../server/world.mjs';
 import { PIRATE_TYPES, NPC_RULES } from '../server/npc.mjs';
 import { MAP } from '../src/world/map.js';
 import * as Eco from '../src/world/economy.js';
+import { toWorldView } from '../src/client/net.js';
+import { modelDims } from '../src/client/gfx/shipform.js';
 
 const seeded = (seed = 5) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 const ticks = (w, n) => { for (let i = 0; i < n; i++) w.tick(); };
@@ -29,6 +31,43 @@ test('Rümpfe: jede Kanone feuert, und die Trefferfläche folgt der Größe', ()
   }
   const at = hull => Sim.insideHull(Sim.createShip('x', 'x', '', 0, 0, 0, hull), 0, 19);
   assert.equal(at('schaluppe'), false); assert.equal(at('fregatte'), true);
+});
+
+test('Rümpfe: jede Klasse hat ihre eigenen Masten, zusammen tragen sie alles Tuch', () => {
+  const count = { schaluppe: 1, brigg: 2, fregatte: 3, schwer: 3 };
+  for (const hull of Object.keys(Sim.CONFIG.hulls)) {
+    const s = Sim.createShip('a', 'a', '', 0, 0, 0, hull), form = Sim.formOf(s);
+    assert.equal(s.masts.length, count[hull], hull);
+    assert.ok(Math.abs(Sim.rigFactor(s) - 1) < 1e-9, `${hull}: volle Takelage gibt vollen Vortrieb`);
+    assert.equal(form.masts.filter(m => m.main).length, 1);
+    for (const m of form.masts) assert.ok(Math.abs(m.f) < form.length / 2, 'Mast steht auf dem Schiff');
+    assert.equal(modelDims(hull).masts.length, count[hull], 'das Modell zeigt dieselben Masten');
+    assert.equal(modelDims(hull).guns, Sim.CONFIG.hulls[hull].guns, 'und dieselben Kanonen');
+  }
+  assert.equal(modelDims('fregatte', 3).guns, 3);
+});
+
+test('Schaluppe ohne Mast: sie wird gerudert und kommt kaum voran, mit Notmast geht es weiter', () => {
+  const st = Sim.createState();
+  const s = st.ships[0] = Sim.createShip('player', 'player', '', 1000, 1000, 0, 'schaluppe');
+  Object.assign(s.masts[0], { up: false, hp: 0, sail: 0 }); Sim.updateAggregates(s);
+  const run = (sec, cmd) => { for (let i = 0; i < sec * 60; i++) Sim.step(st, { player: i ? {} : cmd }, 1 / 60); };
+  st.wind.nextShift = 1e9;                                  // gleichmäßiger Wind, Kurs raumschots
+  s.heading = st.wind.from + 2; run(20, { sailSet: 1 });
+  assert.ok(s.speed > 1 && s.speed < 4, `Tempo ${s.speed}`);
+  run(20, { sailSet: 0 });
+  assert.ok(s.speed < 0.2, 'ohne Fahrtbefehl liegt sie still');
+  s.juryRig = true; run(12, { repair: 'rig' });
+  assert.ok(s.masts[0].up && s.masts[0].jury);
+  run(15, { sailSet: 1 });
+  assert.ok(s.speed > 5, `mit Notmast ${s.speed}`);
+});
+
+test('Ferne Schiffe bekommen in der Ansicht den Rumpf ihrer Klasse', () => {
+  const far = { id: 'p', team: 'piraten', kind: 'pirate', name: 'P', x: 0, y: 0, heading: 0, hull: 'schaluppe', size: 0.72, alive: true, far: true };
+  const cache = new Map(), view = hull => { const state = { ships: [{ ...far, hull }], balls: [] }; toWorldView({ you: null, focus: { x: 0, y: 0 }, state }, cache, Sim.createShip); return state.ships[0]; };
+  assert.equal(view('schaluppe').masts.length, 1);
+  assert.equal(view('brigg').masts.length, 2);
 });
 
 test('Piraten: alle Stufen fahren mit Kopfgeld und Ware', () => {
