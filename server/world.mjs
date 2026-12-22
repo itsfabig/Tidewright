@@ -517,6 +517,16 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     sinkT: s.sinkT, hull: s.hull, size: s.size, tier: s.tier, bounty: s.bounty, captain: s.captain, far: true,
   });
 
+  /** Dieselbe Ansicht für alle, die das Schiff in diesem Takt sehen: So packt sie der Server nur einmal (src/net/snapshot.js) */
+  let views = { tick: -1 };
+  function viewOf(s, near) {
+    if (views.tick !== tickCount) views = { tick: tickCount, near: new Map(), far: new Map() };
+    const list = near ? views.near : views.far;
+    let v = list.get(s.id);
+    if (!v) list.set(s.id, v = near ? fullShip(s) : lightShip(s));
+    return v;
+  }
+
   /** Braucht dieser Kapitän gerade den schnellen Takt (anderes Schiff in der Nähe)? */
   function busy(playerId) {
     const c = captains.get(playerId);
@@ -537,8 +547,8 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     for (const s of state.ships) {
       const d = dist(s, f);
       if (d >= W.far && s.id !== c.shipId) continue;
-      const seen = s.id === c.shipId || d < W.near ? fullShip(s) : lightShip(s);
-      if (fleetCtl?.isOwn(s.id, playerId) || convoyCtl.isOwn(s.id, playerId)) seen.mine = true;              // gehört zur eigenen Flotte
+      let seen = viewOf(s, s.id === c.shipId || d < W.near);
+      if (fleetCtl?.isOwn(s.id, playerId) || convoyCtl.isOwn(s.id, playerId)) seen = { ...seen, mine: true };      // gehört zur eigenen Flotte
       ships.push(seen);
     }
     const near = o => Math.abs(o.x - f.x) < W.near && Math.abs(o.y - f.y) < W.near;
