@@ -126,6 +126,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
   if (accounts?.workshopsAll) await workshops.loadAll(accounts);
   const charters = createCharters({
     eco: () => world.economy, captains: () => world.captains, orders, log,
+    ...(manual ? { now: () => world.state.time } : {}),
     note: (text, port) => observer.note('auftrag', text, { port }),
     onNews(owner, { text, bad, profile }) {
       for (const conn of conns.values()) {
@@ -581,12 +582,12 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
   if (manual) {
     let ticks = 0;
     return {
-      world, guests, observer, orders, workshops, connect,
+      world, guests, observer, orders, workshops, charters, connect,
       /** Welt um so viele Sekunden weiterrechnen, so schnell der Rechner kann */
       advance(seconds) {
         for (let n = Math.round(seconds / TICK); n > 0; n--) {
           if (world.tick()) orders.update();
-          if (++ticks % Math.round(1 / TICK) === 0) workshops.tick();
+          if (++ticks % Math.round(1 / TICK) === 0) { workshops.tick(); charters.tick(); }
         }
       },
     };
