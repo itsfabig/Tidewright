@@ -47,6 +47,7 @@ export const effectText = (def, times = 1) => Object.entries(EFFECT_TEXT).filter
  * ui: Helfer aus port.js
  *   el, fmt, fmtLeft, btn(label, onclick, { disabled, cls }), act(msg), render(), close(), clearMessage()
  *   openCrew(): Fenster „Mannschaft“ öffnen
+ *   remote(): Stadt ist aus der Ferne offen, canVisit(hafen), visit(hafen): dorthin wechseln
  *   data(), gold(), count(item, 'port' | 'ship'), market(item), cargoRoom(), cargoCap(), goodsAt('port' | 'ship'), isCargo(item), message()
  */
 export function createWorkshopScreen(ui) {
@@ -105,7 +106,9 @@ export function createWorkshopScreen(ui) {
             : btn(full ? 'Kein Platz frei' : `Bauen für ${fmt(w.buildGold)} G`, () => { selected = 'last'; act({ action: 'ws_build', kind: type }); }, { disabled: full || ui.gold() < w.buildGold }))))));
   }
 
-  const awayNote = shop => el('p', { className: 'ws-note' }, `Du liegst in ${ui.data().port?.name}. ${shop.staff?.by === 'manager' ? 'Der Verwalter arbeitet weiter' : 'Ohne Verwalter steht die Werkstatt, solange du weg bist'}, einstellen kannst du sie nur in ${shop.portName}.`);
+  const awayNote = shop => (ui.canVisit(shop.port)
+    ? el('div', { className: 'ws-row' }, el('span', {}, ui.remote() ? 'In dieser Stadt liegt dein Schiff.' : `Der Verwalter in ${shop.portName} vertritt dich, du kannst die Werkstatt auch von hier aus führen.`, ' '), btn(`${shop.portName} öffnen`, () => ui.visit(shop.port)))
+    : el('p', { className: 'ws-note' }, `Du bist in ${ui.data().port?.name}. Ohne Verwalter steht die Werkstatt, solange du weg bist. Einstellen kannst du sie nur in ${shop.portName}.`));
 
   /** Wer führt diese Werkstatt? Mit Weg zur Mannschaft */
   function staffNote(shop) {
@@ -197,6 +200,7 @@ export function createWorkshopScreen(ui) {
       label: 'Ins Hafenlager', max: Infinity,
       send: n => inShop ? { action: 'ws_collect', item, qty: n, from: place, place: 'store' } : { action: 'ws_load', item, qty: n, to: 'store' },
     };
+    if (ui.remote()) aboard.why = 'Dein Schiff liegt nicht hier.';
     if (inShop) return [aboard, harbour];
     const fits = WS.inputsOf(shop.type).includes(item);
     return [{
@@ -260,7 +264,7 @@ export function createWorkshopScreen(ui) {
     return el('div', { className: 'ws-paper' }, here ? el('p', { className: 'hint' }, 'Tippe eine Ware an, wähle die Menge und wohin sie soll.') : awayNote(shop),
       el('div', { className: 'ws-cols' },
         here ? el('section', {},
-          box('ship', 'Laderaum', aboard, `${fmt(ui.cargoCap() - ui.cargoRoom())} von ${fmt(ui.cargoCap())}`),
+          ui.remote() ? null : box('ship', 'Laderaum', aboard, `${fmt(ui.cargoCap() - ui.cargoRoom())} von ${fmt(ui.cargoCap())}`),
           box('port', `Hafenlager in ${shop.portName}`, port)) : null,
         el('section', {},
           box('input', 'Werkstatt: Rohstoffe', shop.input, `${fmt(WS.inputUsed(shop))} von ${fmt(cap)}`),

@@ -22,6 +22,7 @@
 //   See    -> Eingaben                   { type: 'input', cmd }
 //   See    -> Autopilot                  { type: 'autopilot', points: [{ x, y } | { port }] } (aus: points null)
 //   See    -> in eine Hafeneinfahrt segeln: der Server meldet { type: 'docked', port, outcome, ... }
+//             mit town: <Hafen> in einer Stadt, in der ein Verwalter arbeitet (view, trade, cap_, ws_)
 //   Hafen  -> Postfahrt annehmen          { type: 'port', action: 'mail', to } (zurückgeben: 'mail_drop')
 //   Bots   -> { type: 'hello', bot: true, name }   KI-Kapitän stellt sich vor (nur als Gast)
 //   Admin  -> { type: 'admin', key }               Beobachter-Modus statt spielen
@@ -29,7 +30,7 @@
 // Server -> Browser:
 //   { type: 'welcome', id, map, port, accounts }
 //   { type: 'snapshot', you, focus, hold, auto, state, events }     5-10-mal pro Sekunde, nur die Umgebung
-//   { type: 'port', profile, port, market, board, orders, mail, forecast, message?, error? }
+//   { type: 'port', profile, port, home, towns, market, board, orders, mail, forecast, message?, error? }
 //   { type: 'sailed', profile, mail } oder { type: 'sailed', error }
 //   { type: 'autopilot', error }           Kurs abgelehnt (sonst steht er im nächsten Snapshot unter auto)
 //   { type: 'docked', port, outcome, wins, gold, mail, mailLost, cargo, profile, lost? }   (mail: Lohn der Postfahrt)
@@ -320,9 +321,9 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
   // ------------------------------------------------------------ Hafen
 
   /** Alles, was das Hafenfenster braucht: Profil, Hafen, Markt aus dem echten Lager, Preistafel */
-  async function portView(conn, extra = {}) {
+  async function portView(conn, extra = {}, port = conn.port) {
     const st = extra.profile ? extra : await conn.store.portState(conn.captain);
-    const isl = islandById(conn.port);
+    const isl = islandById(port), remote = port !== conn.port;
     const board = Eco.priceBoard(world.economy);
     const workshop = await workshops.view(conn.store, conn.captain, {
       name: who(conn), withReport: conn.report, ship: { port: conn.port, hull: activeShip(st.profile)?.type },
@@ -330,15 +331,17 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     return {
       profile: st.profile,
       workshop,
-      tavern: charters.view(conn.store, conn.captain, conn.port),
-      port: { id: isl.id, name: isl.name, character: isl.character, ...Eco.islandInfo(world.economy, isl.id) },
-      market: Eco.marketView(world.economy, conn.port).map(m => {
-        const o = orders.find(conn.port, m.item);
+      tavern: charters.view(conn.store, conn.captain, port),
+      home: conn.port,                                    // hier liegt das eigene Schiff
+      towns: workshops.townsOf(conn.captain),             // Städte mit Verwalter, auch aus der Ferne offen
+      port: { id: isl.id, remote, name: isl.name, character: isl.character, ...Eco.islandInfo(world.economy, isl.id) },
+      market: Eco.marketView(world.economy, port).map(m => {
+        const o = orders.find(port, m.item);
         return o ? { ...m, order: { left: o.left, bonus: o.bonus } } : m;
       }),
       orders: orders.view(),
       forecast: forecast(world.state, MAP),
-      mail: { current: orders.mailOf(conn.captain), offers: mailOffers(conn.port) },
+      mail: { current: orders.mailOf(conn.captain), offers: remote ? [] : mailOffers(port) },
       board: Object.fromEntries(MAP.islands.map(i => [i.id, { name: i.name, prices: board[i.id] }])),
       message: extra.message,
     };
@@ -368,33 +371,34 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     }
   }
 
-  /** Handel zum Preis aus dem echten Lager */
-  async function trade(conn, { item, qty, place }) {
+  /** Handel zum Preis aus dem echten Lager. remote: über den Verwalter, dann zählt nur das Hafenlager dort */
+  async function trade(conn, { item, qty, place, port, remote }) {
+    if (remote) place = 'store';
     const n = Math.abs(qty);
     if (qty > 0) {
-      if (orders.find(conn.port, item)) {
+      if (orders.find(port, item)) {
         const err = new Error('gesucht'); err.player = `${Eco.GOODS[item].name} wird hier dringend gesucht. Die Stadt gibt nichts davon ab.`; throw err;
       }
-      const cost = Eco.quoteBuy(world.economy, conn.port, item, n);
+      const cost = Eco.quoteBuy(world.economy, port, item, n);
       if (cost == null) {
-        const err = new Error('leer'); err.player = `Der Markt hat nur noch ${Math.floor(world.economy.ports[conn.port].stock[item])} Stück.`; throw err;
+        const err = new Error('leer'); err.player = `Der Markt hat nur noch ${Math.floor(world.economy.ports[port].stock[item])} Stück.`; throw err;
       }
-      Eco.buy(world.economy, conn.port, item, n);                 // sofort reservieren
+      Eco.buy(world.economy, port, item, n);                      // sofort reservieren
       let res;
-      try { res = await conn.store.trade(conn.captain, { port: conn.port, item, qty: n, gold: cost, place }); }
-      catch (err) { world.economy.ports[conn.port].stock[item] += n; throw err; }
-      observer.note('handel', `${who(conn)} kauft in ${islandById(conn.port).name}: ${goodsText({ [item]: n })} für ${cost} Gold`, { port: conn.port });
+      try { res = await conn.store.trade(conn.captain, { port, item, qty: n, gold: cost, place, remote }); }
+      catch (err) { world.economy.ports[port].stock[item] += n; throw err; }
+      observer.note('handel', `${who(conn)} kauft in ${islandById(port).name}: ${goodsText({ [item]: n })} für ${cost} Gold`, { port });
       return res;
     }
-    const bonus = orders.deliver(conn.port, item, n);             // Stadtauftrag: Menge sofort vormerken
-    const gold = Eco.quoteSell(world.economy, conn.port, item, n) + bonus.gold;
+    const bonus = orders.deliver(port, item, n);                  // Stadtauftrag: Menge sofort vormerken
+    const gold = Eco.quoteSell(world.economy, port, item, n) + bonus.gold;
     let res;
-    try { res = await conn.store.trade(conn.captain, { port: conn.port, item, qty: -n, gold, place }); }
+    try { res = await conn.store.trade(conn.captain, { port, item, qty: -n, gold, place, remote }); }
     catch (err) { bonus.undo(); throw err; }
-    world.economy.ports[conn.port].stock[item] += n;              // die Ware kommt auf der Insel an
-    observer.note('handel', `${who(conn)} verkauft in ${islandById(conn.port).name}: ${goodsText({ [item]: n })} für ${gold} Gold`, { port: conn.port });
+    world.economy.ports[port].stock[item] += n;                   // die Ware kommt auf der Insel an
+    observer.note('handel', `${who(conn)} verkauft in ${islandById(port).name}: ${goodsText({ [item]: n })} für ${gold} Gold`, { port });
     if (!bonus.n) return res;
-    observer.note('auftrag', `${who(conn)} liefert ${goodsText({ [item]: bonus.n })} für den Stadtauftrag in ${islandById(conn.port).name}, ${bonus.gold} Gold Bonus`, { port: conn.port });
+    observer.note('auftrag', `${who(conn)} liefert ${goodsText({ [item]: bonus.n })} für den Stadtauftrag in ${islandById(port).name}, ${bonus.gold} Gold Bonus`, { port });
     return { ...res, message: `${res.message ?? 'Verkauft.'} Davon ${bonus.gold} Gold Bonus für den Stadtauftrag.` };
   }
 
@@ -453,19 +457,25 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     if (!req) return reply({ error: 'Ungültige Anfrage.' });
     if (world.atSea(id) || !conn.port) return reply({ error: 'Du bist auf See. Segle in eine Hafeneinfahrt, um anzulegen.' });
     const captain = conn.captain;
+    // town: Stadt, in der ein Verwalter den Spieler vertritt. Sein Schiff bleibt, wo es ist.
+    const remote = msg.town != null && msg.town !== conn.port, port = remote ? msg.town : conn.port;
+    if (remote && !workshops.townsOf(captain).some(t => t.port === port)) return reply({ error: 'In dieser Stadt arbeitet gerade kein Verwalter für dich.', left: true });
+    if (remote && !/^(view|trade|cap_.+|ws_.+|crew_.+)$/.test(req.action)) return reply({ error: 'Das geht nur in dem Hafen, in dem dein Schiff liegt.' });
     conn.busy = true;
     try {
       let res;
       if (req.action === 'view') res = null;
-      else if (req.action === 'trade') res = await trade(conn, req.args);
+      else if (req.action === 'trade') res = await trade(conn, { ...req.args, port, remote });
       else if (req.action.startsWith('ship_')) res = await shipAction(conn, req);
       else if (req.action === 'mail' || req.action === 'mail_drop') res = mailAction(conn, req);
-      else if (req.action.startsWith('cap_')) res = await charters.action(conn.store, captain, req, { port: conn.port, name: who(conn) });
+      else if (req.action.startsWith('cap_')) res = await charters.action(conn.store, captain, req, { port, name: who(conn), remote });
       else if (/^(ws|crew|daily)_/.test(req.action)) {
-        res = await workshops.action(conn.store, captain, req, { port: conn.port, name: who(conn) });
+        // Mannschaft und Tagesaufträge hängen am eigenen Schiff, nicht an der gezeigten Stadt
+        const here = req.action.startsWith('ws_') ? { port, remote } : { port: conn.port };
+        res = await workshops.action(conn.store, captain, req, { ...here, name: who(conn) });
         if (req.action === 'ws_seen') conn.report = false;
         if (/^ws_(build|type|set|upgrade|close)$/.test(req.action)) {
-          observer.note('werkstatt', `${who(conn)} in ${islandById(conn.port).name}: ${res.message}`, { port: conn.port });
+          observer.note('werkstatt', `${who(conn)} in ${islandById(port).name}: ${res.message}`, { port });
         }
       } else {
         // Werft und Ausrüstung: fehlendes Material erst aus dem echten Markt ins Hafenlager kaufen
@@ -490,7 +500,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
         res = await conn.store.portAction(captain, req.action, { ...req.args, buy: false });
       }
       if (conn.captain !== captain) return;
-      reply(await portView(conn, res ?? {}));
+      reply(await portView(conn, res ?? {}, remote ? port : conn.port));   // ein Schiffswechsel ändert den eigenen Hafen
     } catch (err) {
       if (!err.player) log(`Hafen-Aktion ${req.action} fehlgeschlagen: ${err.message}`);
       if (conn.captain === captain) reply({ error: err.player || 'Die Datenbank antwortet gerade nicht.' });

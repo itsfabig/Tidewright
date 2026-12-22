@@ -208,6 +208,18 @@ Spiel sie am besten ein, bevor der neue Spielserver startet. Ohne sie läuft das
 
 Startet der Server neu, während ein Handelskapitän unterwegs ist, läuft er mit derselben Ladung noch einmal aus dem letzten Hafen aus.
 
+## Migration 11 einspielen: Städte aus der Ferne
+
+Damit angemeldete Spieler in der Stadt ihres Verwalters aus der Ferne handeln können, braucht die Datenbank eine weitere Migration. Sie legt nur eine neue Funktion an, Spielstände bleiben unverändert. Voraussetzung sind die Migrationen 1 bis 9.
+
+1. Neueste Dateien holen (**Fetch origin** bzw. **Pull origin**).
+2. Inhalt von `supabase/migrations/20261229000000_fernzugriff.sql` komplett kopieren.
+3. Im Supabase-Dashboard **SQL Editor** → **New query**, einfügen, **Run**.
+4. Unten sollte **Success. No rows returned** stehen.
+5. Den Spielserver neu starten.
+
+Ohne sie läuft das Spiel weiter. Die Stadt lässt sich dann ansehen, beim Handeln dort kommt aber ein Hinweis auf diese Migration. Gäste haben alles sofort.
+
 ### So spielt sich die offene Welt
 
 - **Fünf Inseln** mit eigenem Charakter: Port Royal (Hauptstadt: Rum, Zigarren, Kleidung, Proviant), Eichenholm (Holz, Planken, Hanf, Rumpfteile), Eisenfels (Erz, Eisen, Kanonen, Werkzeug, Kugeln), Zuckerbucht (Zucker, Tabak, Baumwolle, Getreide) und Fischerhuk (Fisch, Getreide, Segeltuch, Tuch). Von Rand zu Rand segelt man etwa 5 bis 10 Minuten.
