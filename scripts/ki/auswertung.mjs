@@ -16,7 +16,7 @@ const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? 
 const sum = o => Object.values(o).reduce((a, n) => a + n, 0);
 
 /** Goldflüsse, die Investitionen sind und nicht zum laufenden Verdienst zählen */
-export const INVEST = new Set(['werkstatt', 'ausbau', 'ausbaumaterial', 'schiffe', 'kasse', 'versicherung']);
+export const INVEST = new Set(['werkstatt', 'ausbau', 'ausbaumaterial', 'schiffe', 'kasse', 'versicherung', 'startgeld']);
 
 export function createMeter({ server, accounts, crew }) {
   const samples = [];
@@ -134,7 +134,7 @@ export function summarize(r) {
   }
   return {
     level, stock, empty, spread, styles,
-    gold: { start: r.players.length * 500, end: r.samples.at(-1).gold },
+    gold: { start: r.players.reduce((a, p) => a + 500 + (p.flow.startgeld ?? 0), 0), end: r.samples.at(-1).gold },
     pop: Object.fromEntries(ids.map(p => [p, r.samples.at(-1).ports[p].pop])),
     lux: Object.fromEntries(ids.map(p => [p, mean(late.map(s => s.ports[p].lux))])),
     food: Object.fromEntries(ids.map(p => [p, mean(late.map(s => s.ports[p].food))])),
@@ -148,12 +148,32 @@ const pct = n => `${f(n * 100)} %`;
 const FLOWS = {
   verkauf: 'Verkauf', stadtauftrag: 'Bonus aus Stadtaufträgen', kopfgeld: 'Kopfgeld', post: 'Postfahrten', einkauf: 'Einkauf',
   ausruestung: 'Mannschaft, Proviant, Munition', reparatur: 'Reparatur', werkstatt: 'Werkstattbau', ausbau: 'Ausbau', ausbaumaterial: 'Material für Ausbau',
-  schiffe: 'Schiffskauf', versicherung: 'Versicherung (Saldo)', kasse: 'Werkstattkassen (Saldo)',
+  schiffe: 'Schiffskauf', versicherung: 'Versicherung (Saldo)', blockade: 'Proviant und Munition weggekauft', kasse: 'Werkstattkassen (Saldo)',
 };
+
+/**
+ * Wie geht es den Einzelspielern, und was hat die Gilde davon?
+ * perHour: Verdienst je Stunde online, losses/toGuild: Verluste je Stunde online, stuck: Anteil festgelegen
+ */
+export function compareGroups(r) {
+  const group = list => {
+    const hours = list.reduce((a, p) => a + p.online, 0) / 3600 || 1, add = f => list.reduce((a, p) => a + f(p), 0);
+    return {
+      count: list.length, hours,
+      perHour: add(p => p.income + p.goods) / hours, median: median(list.map(p => (p.online ? (p.income + p.goods) / p.online * 3600 : 0))),
+      losses: add(p => p.losses) / hours, toGuild: add(p => p.lostTo.gilde ?? 0) / hours, lostGoods: add(p => p.lostGoods) / hours,
+      stuck: add(p => p.stuckSeconds) / 3600 / hours, trips: add(p => p.trips) / hours,
+      orders: add(p => p.flow.stadtauftrag ?? 0) / hours, blocked: add(p => p.blocked), blockGold: -add(p => p.flow.blockade ?? 0) / hours,
+      wealth: add(p => p.gold + p.cash + p.goods),
+    };
+  };
+  const solo = group(r.players.filter(p => !p.role)), guild = group(r.players.filter(p => p.role));
+  return { solo, guild, share: guild.wealth / Math.max(1, guild.wealth + solo.wealth) };
+}
 
 export function printReport(r) {
   const z = summarize(r), c = r.config, out = console.log;
-  out(`\n${c.players} KI-Spieler, ${f(c.hours, c.hours % 1 ? 1 : 0)} Stunden Weltzeit in ${f(r.seconds / 60, 1)} Minuten (${f(c.hours * 3600 / r.seconds)}-mal so schnell wie echt)`);
+  out(`\n${c.players}${c.guild ? ` + ${c.guild}` : ''} KI-Spieler, ${f(c.hours, c.hours % 1 ? 1 : 0)} Stunden Weltzeit in ${f(r.seconds / 60, 1)} Minuten (${f(c.hours * 3600 / r.seconds)}-mal so schnell wie echt)`);
   if (r.players.length) {
     out('\nSpielstil                    Anzahl  Verdienst/Std. online  Vermögen Ende  Fahrten  Minuten/Fahrt  Verluste  Siege');
     for (const [k, s] of Object.entries(z.styles)) {
@@ -163,6 +183,15 @@ export function printReport(r) {
     const flow = {};
     for (const p of r.players) for (const [k, n] of Object.entries(p.flow)) flow[k] = (flow[k] || 0) + n;
     for (const [k, label] of Object.entries(FLOWS)) if (flow[k]) out(`  ${label.padEnd(34)} ${f(flow[k]).padStart(12)}`);
+  }
+  if (c.guild) {
+    const { solo, guild, share } = compareGroups(r);
+    out(`\nGilde (${c.goal})             Einzelspieler        Gilde`);
+    for (const [label, k, d, p] of [['Verdienst/Std. online', 'perHour', 0], ['Verluste/Std. online', 'losses', 2], ['  davon durch die Gilde', 'toGuild', 2], ['Festgelegen', 'stuck', 0, true], ['Fahrten/Std. online', 'trips', 1], ['Auftragsbonus/Std. online', 'orders', 0]]) {
+      const v = n => (p ? pct(n) : f(n, d)).padStart(13);
+      out(`${label.padEnd(27)} ${v(solo[k])} ${v(guild[k])}`);
+    }
+    out(`${c.guild} von ${c.players + c.guild} Spielern gehören ${pct(share)} des Vermögens`);
   }
   if (r.shops.length) {
     out('\nWerkstätten (Gewinn pro Stunde Weltzeit, ohne Bau und Ausbau)');

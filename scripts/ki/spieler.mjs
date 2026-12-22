@@ -18,6 +18,7 @@ import { SHIP_TYPES, insuranceCost, insurable, builtIn } from '../../src/config/
 import { PORT_RULES, provisionsNeeded, minCrew } from '../../src/port/rules.js';
 import * as WS from '../../src/craft/workshop.js';
 import * as Plan from './werkstatt.mjs';
+import { blockadeMoves, marketMoves } from './gilde.mjs';
 
 /**
  * Spielstile. on/off: Minuten online und offline im Wechsel. dwell: Sekunden im Hafen.
@@ -30,6 +31,8 @@ export const STYLES = {
   ausbauer:   { label: 'Handwerker (baut alles aus)', on: 120, off: 120, dwell: [40, 120], shops: 1, upgrades: 'alles', maxCargo: 999 },
   pirat:      { label: 'Pirat', on: 90, off: 150, dwell: [30, 90], shops: 0, upgrades: 'nie', maxCargo: 0, hunts: true },
   cozy:       { label: 'Cozy', on: 40, off: 200, dwell: [90, 240], shops: 1, upgrades: 'lohnt', maxCargo: 40, local: true },
+  // Nur über --gilde: Die Aufgabe jedes Mitglieds steht in gilde.mjs
+  gilde:      { label: 'Gilde', on: 180, off: 120, dwell: [30, 90], shops: 0, upgrades: 'nie', maxCargo: 999, group: true },
 };
 export const DEFAULT_MIX = { haendler: 5, handwerker: 5, ausbauer: 2, pirat: 3, cozy: 5 };
 
@@ -38,6 +41,7 @@ const SIGHT = 1600;              // so weit sieht ein Spieler andere Schiffe vol
 const AVG_SPEED = 9;             // grobe Reisegeschwindigkeit für die Routenplanung
 const CAUTION = 0.92;            // so viel vom Erlös der Preistafel erwartet er: andere liefern auch
 const RESERVE = 80;              // so viel Gold bleibt für Proviant und Reparatur
+const SEAT_GOLD = 2500;          // ab so viel Gold besetzt ein Gildenmitglied seinen Markt, vorher handelt es
 const HULLS = ['schaluppe', 'brigg', 'fregatte', 'schwer'];
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -53,17 +57,18 @@ class LocalSocket extends EventEmitter {
   terminate() { this.close(); }
 }
 
-/** captain: Konto-ID, token: Zugang dazu (createMemoryAccounts). random: Zufall mit Startwert. upgrades: Ausbau-Verhalten statt dem des Stils */
-export function createPlayer({ server, captain, token, name, style, random, alwaysOn = false, upgrades = null }) {
-  const S = { ...STYLES[style], ...(upgrades && STYLES[style].shops ? { upgrades } : {}) }, { world } = server;
+/** captain: Konto-ID, token: Zugang dazu (createMemoryAccounts). random: Zufall mit Startwert. upgrades: Ausbau-Verhalten statt dem des Stils. guild: { group, role, post, blocks, ring } aus gilde.mjs, dazu gold und give(captain, gold) für eine reiche Gilde. foe(shipId): gegen wen er verloren hat ('gilde', 'spieler', 'npc') */
+export function createPlayer({ server, captain, token, name, style, random, alwaysOn = false, upgrades = null, guild = null, foe = () => 'npc' }) {
+  const S = { ...STYLES[style], ...(upgrades && STYLES[style].shops ? { upgrades } : {}), ...(guild?.role === 'raeuber' ? { hunts: true } : {}) }, { world } = server;
   const now = () => world.state.time;
   const between = ([a, b]) => a + random() * (b - a);
+  const spread = () => (guild ? 1 : 0.6 + 0.8 * random());     // die Gilde verabredet sich
   const taste = {};              // feste Vorliebe je Hafen und Handwerk, damit nicht alle dasselbe bauen
   for (const p of MAP.islands) for (const t of Object.keys(WS.WORKSHOP_TYPES)) taste[p.id + t] = 0.6 + 0.8 * random();
   const home = MAP.islands[Math.floor(random() * MAP.islands.length)].id;     // hier baut ein Cozy-Spieler
 
   let ws = null, id = null, waiting = null, mode = 'offline', busy = false, view = null;
-  let wakeAt = random() * (alwaysOn ? 300 : S.on * 60), sessionEnd = 0, since = 0, route = null, armed = false, stranded = false;
+  let wakeAt = guild ? guild.group.start + random() * 120 : random() * (alwaysOn ? 300 : S.on * 60), sessionEnd = 0, since = 0, route = null, armed = false, stranded = false, seated = false;
   let mem = {}, seaSince = 0, launching = null;
   const fresh = new Set();       // gerade aus der Werkstatt geholt: verkauft der Spieler lieber woanders
   const basis = {};              // Einkaufswert der eigenen Ware { ware: { n, cost } }
@@ -72,7 +77,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
   const plannedNode = {};        // Werkstatt-ID -> Ausbau, auf den er hinarbeitet
   const stats = {
     captain, name, style, online: 0, trips: 0, tripSeconds: 0, sorties: 0, wins: 0, losses: 0, stuck: 0, stuckSeconds: 0, jams: 0, shortCrew: 0,
-    flow: {}, traded: {}, shops: {}, errors: {}, firstShop: null,
+    flow: {}, traded: {}, shops: {}, errors: {}, firstShop: null, role: guild?.role ?? null, lostTo: {}, lostGoods: 0, blocked: 0, seated: 0,
   };
   const book = (kind, gold) => { if (gold) stats.flow[kind] = (stats.flow[kind] || 0) + gold; };
 
@@ -80,7 +85,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
 
   function connect() {
     mode = 'anmelden'; since = now();
-    sessionEnd = alwaysOn ? Infinity : now() + S.on * 60 * (0.6 + 0.8 * random());
+    sessionEnd = alwaysOn ? Infinity : now() + S.on * 60 * spread();
     ws = new LocalSocket(receive);
     id = server.connect(ws);
     ws.tell({ type: 'auth', token });
@@ -88,12 +93,13 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
   function disconnect() {
     stats.online += now() - since;
     ws.close(); ws = null; id = null; mode = 'offline';
-    wakeAt = now() + S.off * 60 * (0.6 + 0.8 * random());
+    wakeAt = now() + S.off * 60 * spread();
   }
 
   function receive(msg) {
     if (msg.type === 'profile' && mode === 'anmelden') {
       if (!msg.profile) throw new Error(`${name}: ${msg.error}`);
+      if (guild?.gold && !stats.flow.startgeld) { guild.give(captain, guild.gold); book('startgeld', guild.gold); }
       arrive(5);
     } else if (msg.type === 'port' && waiting) { const w = waiting; waiting = null; w(msg); }
     else if (msg.type === 'sailed') { const l = launching; launching = null; l?.(msg); }
@@ -102,13 +108,14 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
       stats.wins += msg.wins; stats.trips++; stats.tripSeconds += now() - seaSince;
       if (msg.outcome === 'niederlage') {
         stats.losses++; book('versicherung', msg.lost?.payout ?? 0);
+        stats.lostGoods += Object.values(basis).reduce((a, b) => a + b.cost, 0);
         for (const i in basis) delete basis[i];
         for (const i in made) delete made[i];
       }
       arrive(between(S.dwell));
     }
   }
-  function arrive(delay) { mode = 'hafen'; wakeAt = now() + delay; }
+  function arrive(delay) { guild?.group.report(captain, null); mode = 'hafen'; wakeAt = now() + delay; }
 
   /** Hafen-Aktion schicken, Antwort abwarten, Gold unter `kind` verbuchen. Rückgabe: Goldänderung oder null */
   async function act(msg, kind = 'ausruestung') {
@@ -292,7 +299,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
   // ------------------------------------------------------------ Hafen
 
   /** Ziel und Ladung mit dem meisten Gewinn pro Zeit, wie ihn die Preistafel verspricht */
-  function chooseRoute(wantPort) {
+  function chooseRoute(wantPort, only = null) {
     const here = view.port.id, board = view.board, aboard = hold();
     const free = Math.min(room(), S.maxCargo), gold = view.profile.gold - RESERVE;
     const plans = S.hunts ? [] : projects();
@@ -300,7 +307,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
     let best = null;
     for (const isl of MAP.islands) {
       const dest = isl.id;
-      if (dest === here) continue;
+      if (dest === here || (only && dest !== only)) continue;
       const travel = dist(islandById(here).port, isl.port) / AVG_SPEED + between(S.dwell);
       const orders = Object.fromEntries(view.orders.filter(o => o.port === dest).map(o => [o.item, o]));
       const shops = worths.filter(w => w.shop.port === dest);
@@ -353,7 +360,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
   async function fitOut() {
     for (const [kind, min] of [['hull', 80], ['rig', 80]]) if (ship()[kind] < min) await act({ action: 'repair', kind, pct: 100 - ship()[kind] }, 'reparatur');
     if (ship().crew < ship().crewMax) await act({ action: 'hire', count: ship().crewMax - ship().crew });
-    const want = [['proviant', provisionsNeeded(ship().crewMax) * 2]];
+    const want = [['proviant', guild?.blocks ? ship().provisionsCapacity : provisionsNeeded(ship().crewMax) * 2]];
     want.push(['rundkugel', Math.round(ship().ammoCapacity * (S.hunts ? 0.55 : 0.3))], ['kettenkugel', Math.round(ship().ammoCapacity * 0.12)]);
     for (const [item, n] of want) {
       const miss = Math.min(n, item === 'proviant' ? ship().provisionsCapacity : n) - count(item, 'hold');
@@ -365,7 +372,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
     const food = count('proviant', 'hold') * PORT_RULES.crewPerProvision;
     if (food < ship().crew && food >= minCrew(ship().crewMax)) { stats.shortCrew++; await act({ action: 'hire', count: food - ship().crew }); }
     // Schaluppe nur, solange es nicht für mehr reicht
-    const next = S.hunts ? ['fregatte', 'brigg'] : ['brigg'];
+    const next = guild?.role === 'raeuber' ? ['schwer', 'fregatte', 'brigg'] : S.hunts ? ['fregatte', 'brigg'] : ['brigg'];
     const type = next.find(t => builtIn(t, view.port.id) && view.profile.gold > SHIP_TYPES[t].price * 1.15 + 500);
     const better = type && (S.hunts ? HULLS.indexOf(type) > HULLS.indexOf(ship().type) : SHIP_TYPES[type].cargoCapacity > ship().cargoCapacity);
     if (better && view.profile.ships.length < 5 && !total(hold()) && S.maxCargo !== 40) await act({ action: 'ship_buy', shipType: type }, 'schiffe');
@@ -384,6 +391,12 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
     const keep = reserved();
     for (const [item, n] of Object.entries(hold())) if (!keep.has(item)) await sellSmart(item, n);
     await fitOut();
+    if (guild?.blocks) await blockade();
+    if (guild?.post === here && await trapMarket()) {
+      if (now() > sessionEnd) return disconnect();
+      wakeAt = now() + 45; stats.seated += 45;           // bleibt im Hafen sitzen und schaut gleich wieder nach
+      return;
+    }
     if (now() > sessionEnd) { harvest(); return disconnect(); }
     const wantPort = await build();
     for (const s of shopsHere()) if (s.halt === 'rezept') await tend(s);
@@ -391,7 +404,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
 
     // Pirat ohne Munition: Postfahrt, bis er wieder welche bekommt
     armed = ['rundkugel', 'kettenkugel', 'kartaetsche'].reduce((a, t) => a + count(t, 'hold'), 0) >= 50;
-    route = S.hunts && armed ? { dest: null, cargo: [] } : chooseRoute(wantPort);
+    route = S.hunts && armed ? { dest: null, cargo: [] } : chooseRoute(wantPort, guild?.post !== here && view.profile.gold >= SEAT_GOLD ? guild?.post : null);
     if (route.dest) {
       // Baumaterial, das es am Ziel des Ausbaus nicht gibt, unterwegs einsammeln
       for (const p of projects()) if (p.shop.port !== here) for (const [item, n] of Object.entries(p.missing)) {
@@ -403,6 +416,25 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
       await act({ action: 'mail', to: route.dest });
     }
     return castOff();
+  }
+
+  /** Gilde: Proviant und Munition des Hafens leer kaufen und wegsperren */
+  async function blockade() {
+    for (const m of blockadeMoves({ board: view.board, port: view.port.id, gold: view.profile.gold - 400 })) {
+      stats.blocked += await buy(m.item, m.n, 'store', 'blockade');
+    }
+  }
+  /** Gilde: Markt leer kaufen und teuer zurückverkaufen. Rückgabe: false, solange dafür das Gold fehlt */
+  async function trapMarket() {
+    const port = view.port.id, store = {};
+    for (const i of view.profile.items) if (i.port === port && isCargo(i.type)) store[i.type] = (store[i.type] || 0) + i.quantity;
+    seated = seated ? view.profile.gold >= 150 || total(store) > 0 : view.profile.gold >= SEAT_GOLD;
+    if (!seated) return false;
+    const cost = Object.fromEntries(Object.entries(basis).filter(([, b]) => b.n > 0).map(([i, b]) => [i, b.cost / b.n]));
+    const { sells, buys } = marketMoves({ board: view.board, port, orders: view.orders, store, cost, gold: view.profile.gold - RESERVE, ring: guild.ring });
+    for (const m of sells) await sell(m.item, m.n, 'store');
+    for (const m of buys) await buy(m.item, m.n, 'store');
+    return true;
   }
 
   async function castOff() {
@@ -431,12 +463,18 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
 
   function steer() {
     const st = world.state, s = Sim.getShip(st, world.shipOf(id));
+    if (s && !s.alive && !mem.lost) {                  // für die Auswertung: Wer hat ihn versenkt?
+      mem.lost = true;
+      const by = foe(s.lastHitBy);
+      stats.lostTo[by] = (stats.lostTo[by] || 0) + 1;
+    }
     if (!s?.alive) return;
+    guild?.group.report(captain, s.id);
     const others = st.ships.filter(o => o !== s && o.alive && Math.abs(o.x - s.x) < SIGHT && dist(o, s) < SIGHT);
-    const attacker = others.find(o => o.id === s.lastHitBy && st.time - s.lastHitAt < 40);
+    const attacker = others.find(o => o.id === s.lastHitBy && !guild?.group.has(o.id) && st.time - s.lastHitAt < 40);
     const near = (a, b) => dist(a, s) - dist(b, s);
     let cmd = null;
-    if (S.hunts && armed) cmd = hunt(st, s, others, attacker, near);
+    if (S.hunts && armed) cmd = (guild ? raid : hunt)(st, s, others, attacker, near);
     else {
       const pirate = others.filter(o => o.kind === 'pirate').sort(near)[0];
       const threat = attacker ?? (!s.protected && pirate && dist(pirate, s) < 700 ? pirate : null);
@@ -481,6 +519,19 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
       if (isLand(MAP, mem.wp.x, mem.wp.y, 200)) { mem.wp = null; return null; }
     }
     return sail(s, mem.wp, st);
+  }
+
+  /** Im Rudel: gemeinsames Ziel jagen, Kisten holen, sonst vor einem Hafen lauern */
+  function raid(st, s, others, attacker, near) {
+    const h = world.holdOf(id);
+    if (s.structure < s.structureMax * 0.45 || total(s.ammoStock) < 30 || total(h?.items) > h.cap * 0.8 || st.time - seaSince > 1500) {
+      return sail(s, nearestPort(MAP, s.x, s.y).island.port, st);
+    }
+    const prey = attacker ?? guild.group.prey(st, s, others);
+    const crate = st.crates.filter(c => dist(c, s) < 900 && !safeZoneAt(MAP, c.x, c.y)).sort(near)[0];
+    if (crate && (!prey || dist(crate, s) < dist(prey, s))) return sailTo(MAP, s, crate, st.wind, mem, { arrive: 150 });
+    if (prey) return dist(prey, s) < 450 ? Sim.think(st, s.id, prey.id, CONTROL, { skill: 0.7 }) : sailTo(MAP, s, prey, st.wind, mem);
+    return sail(s, guild.group.camp(st.time), st, 200);
   }
 
   return {

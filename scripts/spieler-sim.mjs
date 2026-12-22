@@ -12,6 +12,8 @@
 //   npm run spieler -- 24 --dauer-online           alle spielen durch, ohne Pausen
 //   npm run spieler -- 24 --startwert 7 --json lauf.json
 //   npm run spieler -- 48 --ausbau nie             alle Werkstätten ohne Ausbau (oder: lohnt, alles)
+//   npm run spieler -- 24 --gilde 6 --gildenziel markt    dazu 6 Spieler, die sich absprechen (scripts/ki/gilde.mjs)
+//   npm run spieler -- 24 --gilde 6 --gildengold 20000    die Gilde ist schon reich, je Mitglied so viel mehr Gold
 //   npm run spieler -- 24 --spieler 0              Vergleich: nur NPCs
 //   npm run spieler -- 1 --tempo 20                genau 20-mal so schnell wie echt
 //
@@ -24,6 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { startServer } from '../server/index.mjs';
 import { createMemoryAccounts } from '../server/accounts.mjs';
 import { createPlayer, CONTROL, STYLES, DEFAULT_MIX } from './ki/spieler.mjs';
+import { createGuild, GOALS } from './ki/gilde.mjs';
 import { createMeter, printReport } from './ki/auswertung.mjs';
 
 const NAMES = ['Anna', 'Bruno', 'Clara', 'Dirk', 'Erik', 'Frida', 'Greta', 'Hanno', 'Ida', 'Jonas', 'Kai', 'Lena', 'Mats', 'Nele', 'Ole', 'Pia', 'Rike', 'Sven', 'Tilda', 'Uwe'];
@@ -51,13 +54,17 @@ export function castStyles(count, mix = DEFAULT_MIX) {
 }
 
 /** Einen Lauf rechnen. Rückgabe: Messwerte (siehe ki/auswertung.mjs) */
-export async function simulate({ hours = 24, players = 20, mix = DEFAULT_MIX, seed = 1, alwaysOn = false, upgrades = null, tempo = 0, onHour = null } = {}) {
-  const random = rng(seed), styles = castStyles(players, mix), tokens = {};
+export async function simulate({ hours = 24, players = 20, mix = DEFAULT_MIX, seed = 1, alwaysOn = false, upgrades = null, tempo = 0, onHour = null, guild = 0, goal = 'alles', guildGold = 0 } = {}) {
+  // Die Gilde steht hinten, damit die anderen mit und ohne sie dieselben Spieler sind
+  const styles = [...castStyles(players, mix), ...Array(guild).fill('gilde')], tokens = {};
+  const group = guild ? createGuild({ goal, random: rng(seed + 2000) }) : null;
   styles.forEach((style, i) => { tokens[`ki-${i + 1}`] = { id: `spieler-${i + 1}`, name: `${NAMES[i % NAMES.length]} ${i + 1}` }; });
   const accounts = createMemoryAccounts(tokens);
   const server = await startServer({ manual: true, accounts, log: () => {}, world: { random: rng(seed + 1000) } });
+  const foe = ship => (group?.has(ship) ? 'gilde' : /^p\d+-/.test(ship ?? '') ? 'spieler' : 'npc');
   const crew = styles.map((style, i) => createPlayer({
-    server, captain: `spieler-${i + 1}`, token: `ki-${i + 1}`, name: tokens[`ki-${i + 1}`].name, style, random: rng(seed * 7919 + i), alwaysOn, upgrades,
+    server, captain: `spieler-${i + 1}`, token: `ki-${i + 1}`, name: tokens[`ki-${i + 1}`].name, style, random: rng(seed * 7919 + i), alwaysOn, upgrades, foe,
+    guild: i >= players ? { group, ...group.job(i - players), gold: guildGold, give: (captain, gold) => { accounts.players.get(captain).gold += gold; } } : null,
   }));
   const meter = createMeter({ server, accounts, crew });
   const t0 = performance.now(), steps = Math.round(hours * 3600 / CONTROL);
@@ -71,7 +78,7 @@ export async function simulate({ hours = 24, players = 20, mix = DEFAULT_MIX, se
     const ahead = tempo ? n * CONTROL / tempo * 1000 - (performance.now() - t0) : 0;
     if (ahead > 5) await new Promise(ok => setTimeout(ok, ahead));
   }
-  return { config: { hours, players, mix, seed, alwaysOn, upgrades }, seconds: (performance.now() - t0) / 1000, ...meter.finish() };
+  return { config: { hours, players, mix, seed, alwaysOn, upgrades, guild, goal: guild ? goal : null, guildGold }, seconds: (performance.now() - t0) / 1000, ...meter.finish() };
 }
 
 /** Kommandozeile lesen. Rückgabe: { ...Optionen, json } oder { error } */
@@ -87,17 +94,22 @@ export function parseArgs(args) {
     else if (a === '--ausbau') {
       o.upgrades = args[++i];
       if (!['nie', 'lohnt', 'alles'].includes(o.upgrades)) return { error: 'Bitte --ausbau nie, lohnt oder alles.' };
+    } else if (a === '--gilde') o.guild = num();
+    else if (a === '--gildengold') o.guildGold = num();
+    else if (a === '--gildenziel') {
+      o.goal = args[++i];
+      if (!GOALS.includes(o.goal)) return { error: `Bitte --gildenziel ${GOALS.join(', ')}.` };
     } else if (a === '--json') o.json = args[++i];
     else if (a === '--mix') {
       o.mix = Object.fromEntries((args[++i] ?? '').split(',').map(p => p.split('=')).map(([k, n]) => [k, Number(n)]));
-      const bad = Object.entries(o.mix).find(([k, n]) => !Object.hasOwn(STYLES, k) || !(n >= 0));
-      if (bad) return { error: `Unbekannte Mischung "${bad[0]}". Spielstile: ${Object.keys(STYLES).join(', ')}, z. B. --mix haendler=4,pirat=2` };
+      const bad = Object.entries(o.mix).find(([k, n]) => !Object.hasOwn(STYLES, k) || STYLES[k].group || !(n >= 0));
+      if (bad) return { error: `Unbekannte Mischung "${bad[0]}". Spielstile: ${Object.keys(STYLES).filter(k => !STYLES[k].group).join(', ')}, z. B. --mix haendler=4,pirat=2` };
     } else return { error: `Unbekannte Option ${a}` };
   }
   // Ohne eigene Spielerzahl zählt die Mischung
   if (o.mix && o.players == null) o.players = Object.values(o.mix).reduce((a, n) => a + n, 0);
-  for (const k of ['hours', 'players', 'seed', 'tempo']) if (k in o && !(Number.isFinite(o[k]) && o[k] >= 0)) return { error: `Ungültige Zahl bei ${k}` };
-  if (o.players > 200) return { error: 'Höchstens 200 Spieler.' };
+  for (const k of ['hours', 'players', 'seed', 'tempo', 'guild', 'guildGold']) if (k in o && !(Number.isFinite(o[k]) && o[k] >= 0)) return { error: `Ungültige Zahl bei ${k}` };
+  if ((o.players ?? 0) + (o.guild ?? 0) > 200) return { error: 'Höchstens 200 Spieler.' };
   return o;
 }
 

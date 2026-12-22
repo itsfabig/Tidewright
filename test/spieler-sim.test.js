@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { simulate, castStyles, parseArgs } from '../scripts/spieler-sim.mjs';
 import { nextUpgrade, bestSite, bestRecipe, limits } from '../scripts/ki/werkstatt.mjs';
-import { summarize, printReport } from '../scripts/ki/auswertung.mjs';
+import { createGuild, blockadeMoves, marketMoves, GOALS } from '../scripts/ki/gilde.mjs';
+import { summarize, compareGroups, printReport } from '../scripts/ki/auswertung.mjs';
 import { startServer } from '../server/index.mjs';
 import { createShop } from '../src/craft/workshop.js';
 import { ISLANDS, WORKSHOP } from '../src/config/wirtschaft.js';
@@ -26,6 +27,9 @@ test('Kommandozeile: Optionen werden gelesen, Unsinn abgelehnt', () => {
   assert.ok(parseArgs(['--spieler', 'viele']).error);
   assert.ok(parseArgs(['--ausbau', 'vielleicht']).error);
   assert.ok(parseArgs(['--quatsch']).error);
+  assert.deepEqual(parseArgs(['--gilde', '6', '--gildenziel', 'markt', '--gildengold', '900']), { guild: 6, goal: 'markt', guildGold: 900 });
+  assert.ok(parseArgs(['--gildenziel', 'weltfrieden']).error);
+  assert.ok(parseArgs(['--mix', 'gilde=2']).error, 'die Gilde ist kein Spielstil für die Mischung');
 });
 
 test('Werkstatt-Planung: Standort, Preisgrenzen und Ausbau', () => {
@@ -63,4 +67,53 @@ test('KI-Spieler segeln, handeln und bauen Werkstätten, und derselbe Startwert 
   assert.equal(z.gold.start, 2000);
   const log = console.log;
   try { console.log = () => {}; printReport(a); } finally { console.log = log; }
+});
+
+test('Gilde: Markt leer kaufen, teuer oder an den Stadtauftrag zurückverkaufen', () => {
+  const b = board(), port = 'eichenholm', none = { board: b, port, orders: [], store: {}, cost: {} };
+  const { buys, sells } = marketMoves({ ...none, gold: 1e6 });
+  assert.equal(sells.length, 0);
+  for (const m of buys) assert.equal(m.n, Math.min(1000, b[port].prices[m.item].stock), 'ganz leer oder gar nicht');
+  assert.deepEqual(marketMoves({ ...none, gold: 0 }).buys, []);
+  // Bei Normalpreis bleibt die gehortete Ware liegen, bei leerem Markt und für einen Auftrag geht sie weg
+  const full = { ...none, gold: 0, store: { zucker: 30 }, cost: { zucker: 25 } };
+  assert.deepEqual(marketMoves(full).sells, []);
+  const order = { port, item: 'zucker', left: 20, bonus: 20 };
+  assert.deepEqual(marketMoves({ ...full, orders: [order] }).sells, [{ item: 'zucker', n: 20 }]);
+  b[port].prices.zucker.stock = 0;
+  assert.equal(marketMoves(full).sells[0].item, 'zucker');
+  assert.deepEqual(marketMoves({ ...full, ring: true }).sells, [], 'der Auftragsring verkauft nur an Aufträge');
+});
+
+test('Gilde: Blockade gibt nicht mehr aus, als da ist', () => {
+  const b = board();
+  assert.ok(blockadeMoves({ board: b, port: 'eisenfels', gold: 1e6 }).some(m => m.item === 'proviant'));
+  assert.deepEqual(blockadeMoves({ board: b, port: 'eisenfels', gold: 0 }), []);
+});
+
+test('Gilde: Aufgaben, gemeinsames Ziel und keine Angriffe auf Mitglieder', () => {
+  for (const goal of GOALS) assert.ok(createGuild({ goal, random: () => 0.5 }).job(0).role);
+  const g = createGuild({ goal: 'ueberfall', random: () => 0.5 });
+  const at = (id, x, kind = 'player') => ({ id, kind, x, y: g.camp(0).y, alive: true, protected: false });
+  const c = g.camp(0), me = at('p1-1', c.x), mate = at('p2-1', c.x + 10), solo = at('p3-1', c.x + 60), state = { ships: [me, mate, solo] };
+  g.report('a', me.id); g.report('b', mate.id);
+  assert.equal(g.prey(state, me, [mate, solo])?.id, solo.id);
+  assert.equal(g.prey(state, mate, [])?.id, solo.id, 'wen einer sieht, den jagen alle');
+  solo.alive = false;
+  assert.equal(g.prey(state, me, [mate]), null);
+});
+
+test('Gilde im Lauf: Buchführung stimmt, und ihre Verluste und Opfer werden gezählt', async () => {
+  const r = await simulate({ hours: 0.5, mix: { haendler: 1 }, players: 2, guild: 4, goal: 'alles', guildGold: 8000, seed: 3, alwaysOn: true });
+  assert.equal(r.players.length, 6);
+  for (const p of r.players) assert.equal(500 + Object.values(p.flow).reduce((x, y) => x + y, 0), p.gold);
+  for (const p of r.players) assert.equal(p.flow.startgeld ?? 0, p.role ? 8000 : 0);
+  assert.ok(r.players.some(p => p.seated > 0), 'jemand besetzt einen Markt');
+  assert.ok(r.players.some(p => p.blocked > 0), 'jemand kauft Proviant oder Munition weg');
+  const { solo, guild, share } = compareGroups(r);
+  assert.equal(solo.count + guild.count, 6);
+  assert.ok(share > 0 && share < 1);
+  assert.equal(r.samples[0].t < 10, true);
+  const log = console.log;
+  try { console.log = () => {}; printReport(r); } finally { console.log = log; }
 });
