@@ -319,12 +319,13 @@ export function createWorkshopScreen(ui) {
   function payback(shop, id, next) {
     if (!isHere(shop) || !shop.recipe) return null;
     const hour = s => WS.siteReport(shop.recipe, ui.market, s).perHour;
-    const now = hour(shop), then = hour(WS.withLevel(shop, id));
+    const fork = WS.PERK_LEVELS.includes(next.level);
+    const now = hour(shop), then = Math.max(...(fork ? ['a', 'b'].map(p => ({ [id + next.level]: p })) : [{}]).map(perks => hour(WS.withLevel(shop, id, perks))));
     if (now == null || !(then - now > 0.05) || then <= 0) return null;
     const cost = next.gold + Object.entries(next.items).reduce((a, [i, n]) => a + (ui.unit(i, 'buy') ?? GOODS[i].base * 1.1) * n, 0);
     const days = cost / (then - Math.max(0, now)) / 24 / ui.data().workshop.timeScale;
-    return el('p', {}, `Bringt bei ${good(shop.recipe)} hier etwa ${price((then - now) * ui.data().workshop.timeScale)} Gold mehr pro Stunde`, days < 90 ? `, bezahlt nach etwa ${days < 1 ? `${Math.max(1, Math.round(days * 24))} Stunden` : `${price(days)} Tagen`} Betrieb.` : '.',
-      el('small', { className: 'hint', style: 'display:block' }, 'Zu den Preisen von heute in diesem Hafen, ohne eigene Fahrten.'));
+    return el('p', {}, `Bringt bei ${good(shop.recipe)} hier etwa ${price((then - now) * ui.data().workshop.timeScale)} Gold mehr pro Stunde`, days < 90 ? `, bezahlt nach etwa ${days < 1 ? `${Math.max(1, Math.round(days * 24))} Stunden` : `${price(days < 10 ? days : Math.round(days))} Tagen`} Betrieb.` : '.',
+      el('small', { className: 'hint', style: 'display:block' }, `Zu den Preisen von heute in diesem Hafen, ohne eigene Fahrten${fork ? ', mit dem einträglicheren Weg' : ''}.`));
   }
 
   /** Die beiden Wege einer Stufe: wählen, gewählt oder noch gesperrt */
