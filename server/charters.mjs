@@ -102,10 +102,11 @@ export function createCharters({ eco, captains, orders, onNews = () => {}, note 
 
   // ------------------------------------------------------------ Anheuern
 
-  async function hire(store, owner, { captain, to, cargo, sell, max }, { port, name }) {
+  async function hire(store, owner, { captain, to, cargo, sell, max }, { port, name, remote = false }) {
     if (failed.has(store)) throw playerError(failed.get(store));
     const c = captains().get(captain);
     if (!c || c.port !== port || !captains().hireable(c)) throw playerError('Dieser Kapitän ist nicht mehr frei.');
+    if (remote && total(cargo.hold)) throw playerError('Dein Schiff liegt nicht hier. Mitgeben kannst du nur Ware aus dem Hafenlager oder vom Markt.');
     if (to === port) throw playerError('Da liegt das Schiff schon.');
     if (mine(owner).length + (starting.get(owner) ?? 0) >= R.maxPerPlayer) throw playerError(`Mehr als ${R.maxPerPlayer} Fahrten gleichzeitig kannst du nicht in Auftrag geben.`);
     if (!captains().fit(c)) throw playerError(`${c.name} muss das Schiff erst reparieren.`);
@@ -143,7 +144,7 @@ export function createCharters({ eco, captains, orders, onNews = () => {}, note 
       let res;
       try {
         res = await store.charterStart(owner, {
-          id: ch.id, port, gold, take: { hold: cargo.hold, store: cargo.store }, data: ch,
+          id: ch.id, port, gold, take: { hold: cargo.hold, store: cargo.store }, data: ch, remote,
           message: `${c.name} läuft mit ${goodsText(load)} nach ${portName(to)} aus. ${q.advance} Gold Anzahlung, ${q.rest} Gold liegen beim Wirt.`,
         });
       } finally {
@@ -249,6 +250,7 @@ export function createCharters({ eco, captains, orders, onNews = () => {}, note 
       };
     },
 
+    /** where: { port, name, remote }. remote: Der Spieler ist nicht dort, sein Verwalter vertritt ihn */
     async action(store, owner, req, where) {
       if (req.action === 'cap_seen') { news.delete(owner); return {}; }
       return hire(store, owner, req.args, where);

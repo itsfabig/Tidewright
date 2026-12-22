@@ -58,6 +58,7 @@ export function forecastText(f, name) {
  */
 export function createPort(root, { send, onSail, onClose, tip = () => null }) {
   let data = null;               // { profile, port, market }
+  let town = null;               // Stadt, die gerade aus der Ferne offen ist (dort arbeitet ein Verwalter), null: der eigene Hafen
   let tab = 'market', qty = 10, busy = false, message = '', bad = false, sailing = false;
   let clockOffset = 0, refreshAsked = false, place = null, silent = false, queued = null, lastTouch = 0, note = '';
 
@@ -68,21 +69,32 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
 
   const ship = () => data?.profile.ships.find(s => s.id === data.profile.activeShip) ?? data?.profile.ships[0];
   // Das Profil enthält Ware in allen Häfen und auf allen Schiffen. Hier zählt nur dieser Hafen und das aktive Schiff.
-  const itemsAt = where => (data?.profile.items ?? []).filter(i => where === 'ship' ? i.ship && i.ship === ship()?.id : i.port && i.port === data.port?.id);
+  // In einer Stadt aus der Ferne liegt das Schiff nicht, dort gibt es nur das Hafenlager.
+  const remote = () => !!data?.port?.remote;
+  const itemsAt = where => (data?.profile.items ?? []).filter(i => where === 'ship' ? !remote() && i.ship && i.ship === ship()?.id : i.port && i.port === data.port?.id);
   const count = (type, where) => itemsAt(where).filter(i => i.type === type).reduce((a, i) => a + i.quantity, 0);
   const market = item => data?.market.find(m => m.item === item);
   const gold = () => data?.profile.gold ?? 0;
   const ammoAboard = () => AMMO.reduce((a, t) => a + count(t, 'ship'), 0);
   const cargoAboard = () => itemsAt('ship').filter(i => CARGO.has(i.category)).reduce((a, i) => a + i.quantity, 0);
   const gunsOf = s => SHIP_TYPES[s.type]?.guns ?? 8;
-  const cargoCap = () => ship()?.cargoCapacity ?? 100;
+  const cargoCap = () => remote() ? 0 : ship()?.cargoCapacity ?? 100;
+
+  const ask = msg => send({ type: 'port', ...msg, ...(town ? { town } : {}) });
 
   /** Aktion an den Server schicken, bis zur Antwort sind alle Knöpfe gesperrt */
   function act(msg) {
     if (busy) return;
     busy = true; message = ''; render();
     if (silent) { queued = msg; return; }              // stille Auffrischung läuft noch, gleich danach
-    send({ type: 'port', ...msg });
+    ask(msg);
+  }
+
+  /** Stadt mit Verwalter aus der Ferne öffnen, null oder der eigene Hafen: zurück zum Schiff */
+  function visit(id) {
+    if (busy) return;
+    town = id === data?.home ? null : id;
+    act({ action: 'view' });
   }
 
   /** Kosten einer Aktion schätzen: Material aus dem Lager, Rest vom Händler */
@@ -119,16 +131,16 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
         const unit = m.stock > 0 ? buyTotal(m, 1) : null;
         const trend = m.stock < m.target * 0.5 ? 'knapp' : m.stock > m.target * 1.5 ? 'reichlich' : '';
         const from = hold >= qty ? 'hold' : store >= qty ? 'store' : null;
-        const noRoom = cargo && room < qty;
+        const noRoom = cargo && !remote() && room < qty;
         return el('div', { className: 'port-row' },
           el('div', { className: 'port-name' },
             el('b', {}, m.name, m.produced ? el('em', { className: 'made', title: 'Wird auf dieser Insel hergestellt' }, ' · von hier') : null),
             el('small', {}, `${unit == null ? 'ausverkauft' : fmt(unit) + ' G'} · Lager der Insel ${fmt(m.stock)}`, trend ? el('em', { className: trend }, ` · ${trend}`) : null),
             o ? el('small', { className: 'port-order' }, `Stadtauftrag: noch ${fmt(o.left)} gesucht, +${o.bonus} G pro Stück`) : null,
-            el('small', {}, cargo ? `An Bord ${fmt(hold)}${store ? ` · dein Hafenlager ${fmt(store)}` : ''}` : `Dein Hafenlager ${fmt(store)} (an Bord laden unter Ausrüstung)`)),
+            el('small', {}, remote() ? `Dein Hafenlager hier ${fmt(store)}` : cargo ? `An Bord ${fmt(hold)}${store ? ` · dein Hafenlager ${fmt(store)}` : ''}` : `Dein Hafenlager ${fmt(store)} (an Bord laden unter Ausrüstung)`)),
           el('div', { className: 'port-btns' },
             btn(o ? 'wird gesucht' : buy == null ? 'zu wenig da' : noRoom ? 'Laderaum voll' : `Kaufen ${fmt(buy)} G`,
-              () => act({ action: 'trade', item: m.item, qty, place: cargo ? 'hold' : 'store' }),
+              () => act({ action: 'trade', item: m.item, qty, place: cargo && !remote() ? 'hold' : 'store' }),
               { disabled: !!o || buy == null || buy > gold() || noRoom, cls: 'buy' }),
             btn(`Verkaufen ${fmt(sell)} G`, () => act({ action: 'trade', item: m.item, qty: -qty, place: from }),
               { disabled: !from, cls: 'sell' })));
@@ -138,7 +150,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       el('p', { className: 'port-hint port-intro' },
         `${p.character ?? ''}. ${fmt(p.pop ?? 0)} Einwohner, Nahrung ${p.food ?? 100} %, Luxus ${p.luxury ?? 100} %. `,
         'Jede Ware liegt hier wirklich im Lager. Wenig Bestand heißt hoher Preis, und Nachschub kommt nur per Schiff.'),
-      el('p', { className: 'port-hint port-load' }, `Laderaum: ${cargoAboard()} von ${cargoCap()} belegt. Volle Laderäume machen das Schiff etwas langsamer.`),
+      el('p', { className: 'port-hint port-load' }, remote() ? 'Dein Schiff ist nicht hier. Gekauftes kommt ins Hafenlager dieser Stadt, verkaufen kannst du, was dort liegt.' : `Laderaum: ${cargoAboard()} von ${cargoCap()} belegt. Volle Laderäume machen das Schiff etwas langsamer.`),
       qtyPick, rows,
     ];
   }
@@ -185,7 +197,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     const here = data.port?.id, cur = data.mail?.current;
     const list = [...(data.orders ?? [])].sort((a, b) => (b.port === here) - (a.port === here));
     return [
-      dailyView(),
+      remote() ? null : dailyView(),
       el('section', { className: 'port-group' },
         el('h3', {}, 'Stadtaufträge'),
         el('p', { className: 'port-hint' }, 'Diese Städte brauchen dringend Ware und zahlen einen Bonus auf den Marktpreis. Du musst nichts annehmen: Verkauf die Ware dort, bevor es ein anderer tut.'),
@@ -201,7 +213,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
             o.port === here ? el('div', { className: 'port-btns' },
               btn(n ? `${fmt(n)} abliefern` : 'nichts dabei', () => act({ action: 'trade', item: o.item, qty: -n, place: from }), { disabled: !n, cls: 'buy' })) : null);
         }) : el('p', { className: 'port-hint' }, 'Gerade fehlt nirgends etwas Dringendes. Schau später noch einmal vorbei.')),
-      el('section', { className: 'port-group' },
+      remote() ? null : el('section', { className: 'port-group' },
         el('h3', {}, 'Postfahrten'),
         el('p', { className: 'port-hint' }, 'Post gibt es immer, sie braucht keinen Laderaum und kein Startgold. Wirst du unterwegs besiegt, ist sie weg.'),
         cur ? el('div', { className: 'port-row' },
@@ -247,7 +259,10 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
   const ui = {
     el, fmt, fmtLeft, btn, act, gold, count, market,
     data: () => data, busy: () => busy, render, message: () => ({ text: message, bad }), clearMessage: () => { message = ''; },
-    openCrew: () => enter('crew'),
+    openCrew: () => { enter('crew'); if (town) visit(null); },          // die Mannschaft gehört zum eigenen Hafen
+    remote, visit,
+    /** Arbeitet in dieser Stadt gerade ein Verwalter? Dann ist sie auch aus der Ferne offen */
+    canVisit: id => id !== data?.port?.id && (id === data?.home || !!data?.towns.some(t => t.port === id)),
     close: () => { place = null; message = ''; render(); },
     isCargo: item => CARGO.has(GOODS[item]?.category),
     cargoRoom: () => Math.max(0, cargoCap() - cargoAboard()), cargoCap,
@@ -278,7 +293,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     const due = ++ticks % 4 === 0 || (expired && !refreshAsked);
     if (due && !busy && !silent && !typing && performance.now() - lastTouch > 600) {
       refreshAsked = expired; silent = true;
-      send({ type: 'port', action: 'view' });
+      ask({ action: 'view' });
     }
   }
   setInterval(tick, 1000);
@@ -421,6 +436,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     }
     const keep = root.querySelector('.port-body')?.scrollTop ?? 0, keepBox = root.querySelector('.port-box')?.scrollTop ?? 0;
     root.replaceChildren();
+    if (remote() && (tab === 'yard' || tab === 'equip')) tab = 'market';
     if (!data) {
       root.append(el('div', { className: 'port-box' }, el('p', { className: 'port-hint' }, message || 'Hafen wird geladen …'),
         btn('Schließen', close)));
@@ -440,43 +456,55 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
         el('h2', {}, data.port?.name ?? 'Hafen'),
         el('span', { className: 'port-gold' }, `${fmt(gold())} Gold`),
         el('button', { type: 'button', className: 'port-x', ariaLabel: 'Hafen schließen', onclick: close }, '×')),
-      el('div', { className: 'port-ship' },
-        `${s.typeName} ${s.name} · Rumpf ${s.hull} % · Takelage ${s.rig} % · ${s.crew} Mann · Laderaum ${cargoAboard()}/${cargoCap()}`),
+      el('div', { className: 'port-ship' }, remote() ? `${data.towns.find(t => t.port === data.port.id)?.name ?? 'Dein Verwalter'} vertritt dich hier. Dein Schiff liegt in ${portName(data.home)}.`
+        : `${s.typeName} ${s.name} · Rumpf ${s.hull} % · Takelage ${s.rig} % · ${s.crew} Mann · Laderaum ${cargoAboard()}/${cargoCap()}`),
       data.forecast.length ? el('p', { className: 'port-weather' }, 'Wetter: ', data.forecast.map((f, i) => [i ? ' · ' : '',
         el(f.level >= 2 && f.ports.some(p => p.id === data.port?.id) ? 'b' : 'span', {}, forecastText(f, portName))])) : null,
-      tip(),
+      townsView(),
+      remote() ? null : tip(),
       crewNews({ el, btn, act }, data.crew, ui.openCrew),
       tavernNews({ el, btn, act }, data.tavern?.news),
       newsView({ el, fmt, btn, act }, data.workshop?.news, openWorkshop),
       el('div', { className: 'port-tabs', role: 'tablist' },
-        TABS.map(([id, label]) => el('button', {
+        TABS.filter(([id]) => !remote() || (id !== 'yard' && id !== 'equip')).map(([id, label]) => el('button', {
           type: 'button', role: 'tab', ariaSelected: String(tab === id), className: tab === id ? 'on' : '',
           onclick: () => { tab = id; render(); root.querySelector('.port-body').scrollTop = 0; },
         }, id === 'jobs' && data.workshop?.daily?.list.some(j => j.done && !j.paid) ? `${label} ●` : label))),
       body,
       message ? el('p', { className: 'port-msg' + (bad ? ' bad' : ''), role: 'status' }, message) : null,
       el('div', { className: 'port-foot' },
-        why.length && !ration ? el('p', { className: 'port-why' }, 'Noch nicht seetüchtig: ', why.join(' ')) : null,
-        !why.length && ammoAboard() < gunsOf(s) * 15 ? el('p', { className: 'port-why' },
+        remote() ? null : why.length && !ration ? el('p', { className: 'port-why' }, 'Noch nicht seetüchtig: ', why.join(' ')) : null,
+        !remote() && !why.length && ammoAboard() < gunsOf(s) * 15 ? el('p', { className: 'port-why' },
           `Wenig Munition: ${ammoAboard()} Kugeln reichen für etwa ${Math.floor(ammoAboard() / gunsOf(s))} Breitseiten. Unter Ausrüstung auffüllen.`) : null,
-        poor ? btn('Hafenbehörde um Hilfe bitten', () => act({ action: 'aid' }), { cls: 'sell', title: 'Kostenlos: flickt das Schiff bis 25 %, stellt Matrosen und Proviant' }) : null,
-        ration ? el('p', { className: 'port-why' }, 'Zu wenig Proviant, und der Markt hat nicht genug. Die Hafenbehörde gibt dir eine teure Notration, sie reicht nur für diese Ausfahrt.') : null,
-        ration ? btn(`Mit Notration auslaufen (${fmt(ration.gold)} G)`, () => { sailing = true; message = ''; render(); onSail(true); }, { disabled: sailing, cls: 'sell' }) : null,
+        poor && !remote() ? btn('Hafenbehörde um Hilfe bitten', () => act({ action: 'aid' }), { cls: 'sell', title: 'Kostenlos: flickt das Schiff bis 25 %, stellt Matrosen und Proviant' }) : null,
+        ration && !remote() ? el('p', { className: 'port-why' }, 'Zu wenig Proviant, und der Markt hat nicht genug. Die Hafenbehörde gibt dir eine teure Notration, sie reicht nur für diese Ausfahrt.') : null,
+        ration && !remote() ? btn(`Mit Notration auslaufen (${fmt(ration.gold)} G)`, () => { sailing = true; message = ''; render(); onSail(true); }, { disabled: sailing, cls: 'sell' }) : null,
         btn(`Werkstätten${data.workshop?.shops?.length ? ` (${data.workshop.shops.length})` : ''}`, openWorkshop, { cls: 'ws-open' }),
-        data.crew ? btn(`Mannschaft${data.crew.list.length ? ` (${data.crew.list.length})` : ''}`, ui.openCrew, { cls: 'ws-open tv-open', title: 'Verwalter, Kapitäne und Steuermann' }) : null,
+        data.crew && !remote() ? btn(`Mannschaft${data.crew.list.length ? ` (${data.crew.list.length})` : ''}`, ui.openCrew, { cls: 'ws-open tv-open', title: 'Verwalter, Kapitäne und Steuermann' }) : null,
         data.tavern ? btn(`Taverne${data.tavern.captains.length ? ` (${data.tavern.captains.length})` : ''}`, () => openTavern(), { cls: 'ws-open tv-open', title: 'Freie Kapitäne für eine Fahrt anheuern' }) : null,
-        btn(sailing ? 'Lege ab …' : 'Auslaufen', () => { sailing = true; message = ''; render(); onSail(); },
+        remote() ? btn(`Zurück nach ${portName(data.home)}`, () => visit(null), { cls: 'port-sail' }) : btn(sailing ? 'Lege ab …' : 'Auslaufen', () => { sailing = true; message = ''; render(); onSail(); },
           { disabled: why.length > 0 || sailing, cls: 'port-sail' }))));
     body.scrollTop = keep;
     root.firstChild.scrollTop = keepBox;                 // Handy quer mit vielen Nachrichten: der ganze Kasten scrollt
   }
 
+  /** Der eigene Hafen und die Städte mit Verwalter, zwischen denen man hier wechselt */
+  function townsView() {
+    const away = data.towns.filter(t => t.port !== data.home);
+    if (!away.length && !remote()) return null;
+    return el('div', { className: 'port-towns', role: 'group', ariaLabel: 'Deine Städte' },
+      [{ port: data.home }, ...away].map(t => el('button', {
+        type: 'button', className: t.port === data.port.id ? 'on' : '', ariaPressed: String(t.port === data.port.id), disabled: busy,
+        title: t.name ? `${t.name} vertritt dich hier` : 'Hier liegt dein Schiff', onclick: () => { if (t.port !== data.port.id) visit(t.port); },
+      }, portName(t.port), el('small', {}, t.name ? 'Verwalter' : 'dein Schiff'))));
+  }
+
   /** Hafenfenster öffnen und neu laden. text: Meldung, die auch nach dem Laden stehen bleibt */
   function open(text = '') {
-    root.hidden = false; sailing = false; message = note = text; bad = false; place = null; silent = false; queued = null;
+    root.hidden = false; sailing = false; message = note = text; bad = false; place = null; town = null; silent = false; queued = null;
     render();
     busy = false;
-    send({ type: 'port', action: 'view' });
+    ask({ action: 'view' });
   }
 
   /** Hafenfenster schließen. silent: ohne Rückmeldung (z. B. beim Auslaufen) */
@@ -494,7 +522,12 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       silent = false;
       if (queued) {                                  // Antwort der stillen Auffrischung, jetzt die wartende Aktion
         const next = queued; queued = null;
-        send({ type: 'port', ...next });
+        ask(next);
+        return;
+      }
+      if (msg.left && town) {                        // der Verwalter ist weg: zurück in den eigenen Hafen
+        town = null; place = null; note = msg.error; busy = true;
+        ask({ action: 'view' });
         return;
       }
       if (quiet) {                                   // nur neue Daten, die letzte Meldung bleibt stehen
@@ -504,7 +537,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       busy = false;
       if (msg.error) { message = msg.error; bad = true; }
       else {
-        data = { profile: msg.profile, port: msg.port, market: msg.market, board: msg.board, workshop: msg.workshop, crew: msg.workshop?.crew ?? null, tavern: msg.tavern, orders: msg.orders ?? [], forecast: msg.forecast ?? [], mail: msg.mail ?? null };
+        data = { profile: msg.profile, port: msg.port, home: msg.home ?? msg.port?.id, towns: msg.towns ?? [], market: msg.market, board: msg.board, workshop: msg.workshop, crew: msg.workshop?.crew ?? null, tavern: msg.tavern, orders: msg.orders ?? [], forecast: msg.forecast ?? [], mail: msg.mail ?? null };
         if (msg.workshop?.now) clockOffset = msg.workshop.now - Date.now();
         refreshAsked = false;
         message = msg.message || note; note = ''; if (!quiet) bad = false;
@@ -516,7 +549,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       if (root.hidden) return;
       if (busy || silent) { setTimeout(this.refresh.bind(this), 500); return; }     // erst die laufende Anfrage abwarten
       silent = true;
-      send({ type: 'port', action: 'view' });
+      ask({ action: 'view' });
     },
     /** Verbindung weg: Knöpfe sperren, nach dem Wiederverbinden öffnet open() neu */
     offline() {

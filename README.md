@@ -75,6 +75,7 @@ So spielt es sich:
   - Produziert wird nur, solange der Server läuft, genau wie auf den Inseln. Mit `ZEITRAFFER=20` läuft alles zwanzigmal so schnell. Alle Zahlen stehen in `src/config/wirtschaft.js`.
 - **Mannschaft:** Der Knopf *Mannschaft* im Hafenfenster zeigt deine Angestellten. Du kannst zwei haben, jeder hat genau eine Aufgabe. So entscheidest du, ob du Handwerker, Händler oder Krieger bist.
   - **Verwalter:** führt eine Werkstatt. Seinen Lohn nimmt er aus ihrer Kasse.
+  - **Stadt aus der Ferne:** Wo ein Verwalter arbeitet, vertritt er dich. Liegst du in irgendeinem Hafen, öffnest du seine Stadt oben im Hafenfenster. Dort kaufst und verkaufst du über dein Hafenlager in dieser Stadt, heuerst freie Kapitäne an und führst die Werkstatt. Ware springt nie zwischen Städten. Beladen, Reparieren, Werft und Postfahrten gehen nur dort, wo dein Schiff liegt, und auf See ist der Zugriff zu. Während er sich einarbeitet, vertritt er dich noch nicht.
   - **Handelskapitän:** fährt mit einem deiner Schiffe eine feste Route, auch wenn du offline bist. Du wählst zwei Häfen und die Ware für hin und zurück. Er läuft nur aus, wenn sich die Fahrt nach Lohn und Proviant lohnt.
   - **Kriegskapitän:** segelt mit einem deiner Schiffe neben dir her, mit zweien sind es drei Schiffe. Er kämpft gegen jeden, der euch beschießt oder den du angreifst, auf andere Spieler schießt er nie zuerst.
   - **Steuermann:** steuert dein eigenes Schiff auf der Seekarte besser als der einfache Autopilot und warnt früher.
@@ -342,6 +343,7 @@ test/server.test.js     Tests der offenen Welt: Anlegen, Schutzzonen, Beute, Int
 test/economy.test.js    Tests der Inselwirtschaft: Verbrauch, Blockade, Bevölkerung, Grenzen
 test/quality.test.js    Tests der Grafikstufen und der automatischen Auflösung
 test/accounts.test.js   Tests für Anmeldung und Siege (ohne echtes Supabase)
+test/fernzugriff.test.js Tests für Städte mit Verwalter: Handel, Kapitäne und Werkstatt aus der Ferne
 test/port.test.js       Tests für Markt, Laderaum, Werft, Ausrüstung und Fahrten
 test/net.test.js        Tests der Spieluhr: gleichmäßige Fahrt trotz unregelmäßiger Snapshots
 test/pirates.test.js    Tests für Rümpfe und Piratenstufen
