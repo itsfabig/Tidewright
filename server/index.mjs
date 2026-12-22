@@ -24,12 +24,15 @@
 //   See    -> in eine Hafeneinfahrt segeln: der Server meldet { type: 'docked', port, outcome, ... }
 //             mit town: <Hafen> in einer Stadt, in der ein Verwalter arbeitet (view, trade, cap_, ws_)
 //   Hafen  -> Postfahrt annehmen          { type: 'port', action: 'mail', to } (zurückgeben: 'mail_drop')
+//   Neu    -> Fahrt nach einem Abbruch fortsetzen  { type: 'resume', token }
 //   Bots   -> { type: 'hello', bot: true, name }   KI-Kapitän stellt sich vor (nur als Gast)
 //   Admin  -> { type: 'admin', key }               Beobachter-Modus statt spielen
 //
 // Server -> Browser:
-//   { type: 'welcome', id, map, port, accounts }
+//   { type: 'welcome', id, map, port, accounts, resume }     resume: Kennwort zum Fortsetzen nach einem Abbruch
+//   { type: 'resumed', ok, port, sea, ... }                  Antwort auf resume (ok: false = Fahrt gibt es nicht mehr)
 //   { type: 'snapshot', you, focus, hold, auto, state, events }     5-10-mal pro Sekunde, nur die Umgebung
+//        mit ?delta in der Adresse: ships statt state.ships, nur Änderungen (src/net/snapshot.js)
 //   { type: 'port', profile, port, home, towns, market, board, orders, mail, forecast, message?, error? }
 //   { type: 'sailed', profile, mail } oder { type: 'sailed', error }
 //   { type: 'autopilot', error }           Kurs abgelehnt (sonst steht er im nächsten Snapshot unter auto)
@@ -43,6 +46,7 @@
 // =====================================================================
 
 import { createServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -61,11 +65,15 @@ import { createAccounts, createMemoryAccounts, supabaseConfigFromEnv } from './a
 import { MAP, islandById } from '../src/world/map.js';
 import { forecast, WEATHER_TYPES } from '../src/world/weather.js';
 import * as Eco from '../src/world/economy.js';
+import { createEncoder } from '../src/net/snapshot.js';
 import { repairMaterial, provisionsNeeded, rationFor, seaworthiness } from '../src/port/rules.js';
 
 const MAX_CATCHUP = 10;          // höchstens so viele Takte nachholen, falls der Server hängt
 const SAVE_EVERY = 60;           // Sekunden zwischen zwei Sicherungen der Wirtschaft
 const OBSERVER_MAX_TRIES = 5;    // falsche Admin-Schlüssel pro Verbindung
+const PING_EVERY = 10;           // Sekunden: Wer bis zum nächsten Mal nicht antwortet, ist weg
+/** So lange (Sekunden) wartet der Server nach einem Abbruch auf den Spieler: auf See, im Hafen (nur Gäste, Konten sind gespeichert) */
+export const RESUME_WAIT = { sea: 45, port: 600 };
 
 /** Hafen-Anfragen des Browsers streng prüfen. Rückgabe: { action, args } oder null */
 const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
@@ -112,8 +120,9 @@ const activeShip = profile => profile?.ships.find(s => s.id === profile.activeSh
  *   Zeiten (auch der Werkstätten) folgen der Weltzeit. Snapshots entfallen. Damit
  *   spult scripts/spieler-sim.mjs Stunden in Minuten vor, mit den echten Regeln.
  */
-export async function startServer({ port = 8080, host = '127.0.0.1', log = console.log, accounts = null, publicAuth = null, adminKey = '', world: worldOpts = {}, manual = false } = {}) {
+export async function startServer({ port = 8080, host = '127.0.0.1', log = console.log, accounts = null, publicAuth = null, adminKey = '', world: worldOpts = {}, resumeWait = RESUME_WAIT, manual = false } = {}) {
   const conns = new Map();       // Verbindungs-ID -> { ws, user, store, captain, port, busy, name }
+  const saving = new Map();      // Kapitän -> Versprechen: Ende der Fahrt wird gerade gespeichert
   const guests = createMemoryAccounts();
   let saved = null;
   if (accounts?.loadWorld) {
@@ -180,7 +189,8 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     }
     staticHandler(req, res);
   });
-  const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 4096 });
+  // Komprimiert wird mit Gedächtnis über Nachrichten hinweg: Aufeinanderfolgende Snapshots ähneln sich stark
+  const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 4096, perMessageDeflate: { zlibDeflateOptions: { level: 3 } } });
   let nextId = 1;
 
   const send = (ws, msg) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg)); };
@@ -198,22 +208,35 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     world.setFocusPort(id, conn.port);
   }
 
-  function connect(ws) {
+  function connect(ws, { delta = false } = {}) {
     const id = nextId++;
-    const conn = { ws, user: null, store: guests, captain: null, port: null, busy: false, name: null, bot: false, admin: false, adminTries: 0 };
+    const conn = { ws, id, resume: randomUUID(), lostAt: null, missed: null, encode: null, user: null, store: guests, captain: null, port: null, busy: false, name: null, bot: false, admin: false, adminTries: 0 };
     conns.set(id, conn);
     world.join(id);
     becomeGuest(id, conn);
     log(`Spieler ${id} verbunden, online: ${conns.size}`);
-    send(ws, { type: 'welcome', id, map: MAP.id, port: conn.port, tick: TICK, accounts: !!accounts });
+    send(ws, { type: 'welcome', id, map: MAP.id, port: conn.port, tick: TICK, accounts: !!accounts, resume: conn.resume });
+    if (delta) conn.encode = createEncoder();
+    attach(ws, conn, delta);
+    return id;
+  }
+  wss.on('connection', (ws, req) => {
+    ws.alive = true;
+    ws.on('pong', () => { ws.alive = true; });
+    connect(ws, { delta: new URL(req.url, 'http://x').searchParams.has('delta') });
+  });
 
+  /** Nachrichten dieser Leitung gehören zu conn. Nach resume gehören sie zur alten Verbindung des Spielers. */
+  function attach(ws, conn, delta) {
     ws.on('message', data => {
       let msg;
       try { msg = JSON.parse(data); } catch { return; }
-      if (!msg || typeof msg !== 'object') return;
+      if (!msg || typeof msg !== 'object' || conn.ws !== ws) return;
+      const id = conn.id;
       if (msg.type === 'admin') return becomeAdmin(id, msg.key);
       if (conn.admin) return;                          // Beobachter spielen nicht mit
-      if (msg.type === 'hello') hello(id, msg);
+      if (msg.type === 'resume') resume(conn, msg.token, delta, old => { conn = old; });
+      else if (msg.type === 'hello') hello(id, msg);
       else if (msg.type === 'input') world.input(id, msg.cmd);
       else if (msg.type === 'autopilot') {
         const { error } = world.autopilot(id, msg.points ?? null, crew.mate(conn.captain));
@@ -224,20 +247,88 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       else if (msg.type === 'port') handlePort(id, msg);
       else if (msg.type === 'sail') sail(id, msg.ration === true);
     });
-    ws.on('close', () => {
-      world.leave(id);              // Fahrt endet (oder das Schiff bleibt im Kampf noch eine Weile)
-      conns.delete(id);
-      guests.players.delete(`gast-${id}`);
-      orders.dropMail(`gast-${id}`);
-      workshops.remove(`gast-${id}`);
-      charters.remove(`gast-${id}`);
-      world.discoveries.forget(`gast-${id}`);
-      log(`Spieler ${id} getrennt, online: ${conns.size}`);
+    ws.on('close', code => {
+      if (conn.ws !== ws || conns.get(conn.id) !== conn) return;      // inzwischen ersetzt oder schon weg
+      // 1001: Seite neu geladen oder zu, 1006: Leitung gerissen, 4000: Browser hörte nichts mehr (net.js). Dann kann der Spieler gleich wieder da sein.
+      if ([1001, 1006, 4000].includes(code) && !conn.admin && !manual) return hold(conn);
+      drop(conn);
     });
     ws.on('error', () => {});
-    return id;
   }
-  wss.on('connection', connect);
+
+  /** Leitung weg: Der Spieler bleibt eine Weile in der Welt. Ohne Autopilot holt die Mannschaft die Segel ein. */
+  function hold(conn) {
+    conn.lostAt = performance.now();
+    if (!world.voyageOf(conn.id)?.auto) world.input(conn.id, { rudder: 0, sailSet: 0 });
+    log(`Spieler ${conn.id} hat die Verbindung verloren, warte auf ihn`);
+  }
+
+  /** Verbindung endgültig vergessen */
+  function drop(conn) {
+    const { id } = conn;
+    world.leave(id);                // Fahrt endet (oder das Schiff bleibt im Kampf noch eine Weile)
+    conns.delete(id);
+    guests.players.delete(`gast-${id}`);
+    orders.dropMail(`gast-${id}`);
+    workshops.remove(`gast-${id}`);
+    charters.remove(`gast-${id}`);
+    world.discoveries.forget(`gast-${id}`);
+    log(`Spieler ${id} getrennt, online: ${conns.size}`);
+  }
+
+  /** Jede Sekunde: Wer zu lange weg ist, dessen Fahrt endet wie beim Verlassen des Spiels */
+  function dropLost() {
+    for (const conn of [...conns.values()]) {
+      if (conn.lostAt == null || conn.busy) continue;
+      const wait = world.atSea(conn.id) || conn.user ? resumeWait.sea : resumeWait.port;
+      if (performance.now() - conn.lostAt > wait * 1000) drop(conn);
+    }
+  }
+
+  /**
+   * Nach einem Abbruch weiterspielen: Die neue Leitung übernimmt die alte Verbindung
+   * samt Schiff, Ladung und Gold. fresh: gerade erst angelegte Verbindung dieser Leitung.
+   * take(old): ab jetzt gehören die Nachrichten der neuen Leitung zu old.
+   */
+  async function resume(fresh, token, delta, take) {
+    const ws = fresh.ws, find = () => [...conns.values()].find(c => c !== fresh && c.resume === token && !c.admin);
+    let old = typeof token === 'string' ? find() : null;
+    // Die alte Leitung sieht noch offen aus: toter Rest nach einem Netzwechsel oder ein zweites Fenster, das wirklich spielt?
+    if (old && old.lostAt == null) old = await answers(old.ws) ? null : find();
+    if (conns.get(fresh.id) !== fresh) return;
+    if (!old || fresh.user || fresh.authPending || fresh.busy || world.atSea(fresh.id)) return send(ws, { type: 'resumed', ok: false });
+    const before = old.ws;
+    old.ws = ws; old.lostAt = null; old.encode = delta ? createEncoder() : null;
+    take(old);
+    before.terminate();
+    drop(fresh);
+    world.snapshotFor(old.id);                        // Ereignisse von unterwegs nicht nachträglich abspielen
+    log(`Spieler ${old.id} ist wieder da`);
+    tellResumed(old);
+  }
+
+  /** Antwortet der Browser am anderen Ende noch? */
+  const answers = ws => new Promise(ok => {
+    if (ws.readyState !== ws.OPEN) return ok(false);
+    const done = yes => { clearTimeout(timer); ws.off('pong', pong); ok(yes); };
+    const pong = () => done(true), timer = setTimeout(done, 1500, false);
+    ws.on('pong', pong);
+    ws.ping();
+  });
+
+  async function tellResumed(conn) {
+    const { ws, captain, missed } = conn;
+    let profile = null;
+    try { ({ profile } = await conn.store.portState(captain)); } catch (err) { log(`Profil nach dem Wiederverbinden nicht geladen: ${err.message}`); }
+    if (conn.ws !== ws || conn.captain !== captain) return;
+    const sea = world.atSea(conn.id);
+    send(ws, {
+      type: 'resumed', ok: true, sea, port: conn.port, origin: world.voyageOf(conn.id)?.origin ?? null, account: !!conn.user, profile,
+      mail: orders.mailOf(captain), charters: charters.running(captain), mate: crew.mate(captain), daily: daily.of(captain),
+    });
+    if (missed && !sea) send(ws, missed);             // in der Zwischenzeit eingelaufen oder besiegt
+    if (conn.missed === missed) conn.missed = null;
+  }
 
   /** KI-Kapitän (scripts/bots.mjs) stellt sich vor: Name für Schiff und Beobachter */
   function hello(id, msg) {
@@ -278,15 +369,26 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     try {
       const user = await accounts.verify(token);
       if (!user) { send(conn.ws, { type: 'profile', profile: null, error: 'Anmeldung abgelaufen oder ungültig. Bitte neu anmelden.' }); return; }
-      const profile = await accounts.ensurePlayer(user.id, user.name);
-      if (conns.get(id) !== conn) return;                 // Verbindung inzwischen weg
-      // Dasselbe Konto ist schon verbunden: die alte Verbindung muss gehen
-      for (const [otherId, other] of conns) {
-        if (otherId !== id && other.user?.id === user.id) {
+      // Schon mit diesem Konto unterwegs (neues Token nach Ablauf): nichts anfassen
+      if (conn.user?.id === user.id) {
+        const { profile } = await accounts.portState(user.id);
+        send(conn.ws, { type: 'profile', profile, ...(world.atSea(id) ? {} : { port: conn.port }) });
+        return;
+      }
+      // Dasselbe Konto ist schon verbunden: die alte Verbindung muss gehen, ihre Fahrt wird zuerst gespeichert
+      const kickOthers = () => {
+        for (const other of [...conns.values()]) {
+          if (other === conn || other.user?.id !== user.id) continue;
           send(other.ws, { type: 'kicked', reason: 'Du hast dich in einem anderen Fenster angemeldet.' });
           other.ws.close(4001, 'angemeldet woanders');
+          drop(other);
         }
-      }
+      };
+      kickOthers();
+      await saving.get(user.id);
+      const profile = await accounts.ensurePlayer(user.id, user.name);
+      if (conns.get(id) !== conn) return;                 // Verbindung inzwischen weg
+      kickOthers();                                       // zwei Anmeldungen gleichzeitig
       // Als Gast unterwegs? Die Gastfahrt endet ohne Folgen.
       world.dropShip(id);
       orders.dropMail(`gast-${id}`);
@@ -603,15 +705,19 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       port, cond: conditionForDb(ship), hold: cargo, wins: voyage.wins, lost, gold: voyage.gold + mail,
       details: { ausgang: outcome, ursache: ship.cause || null },
     };
-    (lost ? loseShip(voyage, end) : store.endVoyage(captain, shipDbId, end).then(profile => ({ profile }))).then(({ profile, lost: loss }) => {
+    const done = (lost ? loseShip(voyage, end) : store.endVoyage(captain, shipDbId, end).then(profile => ({ profile }))).then(({ profile, lost: loss }) => {
       const conn = conns.get(playerId);
       if (!conn || conn.captain !== captain) return;
       port = (lost && activeShip(profile)?.port) || port;
       conn.port = port;
       conn.report = true;
       world.setFocusPort(playerId, port);
-      send(conn.ws, { type: 'docked', port, outcome, wins: voyage.wins, gold: voyage.gold, mail, mailLost, lost: loss ?? undefined, cause: ship.cause || null, cargo, profile });
-    }).catch(err => log(`Fahrt von ${voyage.name} nicht gespeichert: ${err.message}`));
+      const msg = { type: 'docked', port, outcome, wins: voyage.wins, gold: voyage.gold, mail, mailLost, lost: loss ?? undefined, cause: ship.cause || null, cargo, profile };
+      if (conn.lostAt != null) conn.missed = msg;          // erfährt er, wenn er wieder da ist
+      else send(conn.ws, msg);
+    }).catch(err => log(`Fahrt von ${voyage.name} nicht gespeichert: ${err.message}`))
+      .finally(() => { if (saving.get(captain) === done) saving.delete(captain); });
+    saving.set(captain, done);
   }
 
   /** Wer handelt da? Für die Ereignis-Liste des Beobachters */
@@ -650,7 +756,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       // Langsame Verbindung: lieber einen Snapshot auslassen als Rückstau aufbauen
       if (ws.bufferedAmount > 256 * 1024) continue;
       const snap = world.snapshotFor(id);
-      if (snap) ws.send(JSON.stringify({ type: 'snapshot', ...snap }));
+      if (snap) ws.send(conn.encode ? conn.encode({ type: 'snapshot', ...snap }) : JSON.stringify({ type: 'snapshot', ...snap }));
     }
   }
 
@@ -684,7 +790,13 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
   const saveWorld = () => accounts?.saveWorld?.(world.economy).catch(err => log(`Wirtschaft nicht gespeichert: ${err.message}`));
   const saveAll = () => Promise.all([saveWorld(), workshops.save()]);
   const saver = accounts ? setInterval(saveAll, SAVE_EVERY * 1000) : null;
-  const crafting = setInterval(() => { workshops.tick(); crew.tick(); charters.tick(); daily.tick(); }, 1000);
+  const crafting = setInterval(() => { workshops.tick(); crew.tick(); charters.tick(); daily.tick(); dropLost(); }, 1000);
+  const pinger = setInterval(() => {
+    for (const ws of wss.clients) {
+      if (!ws.alive) { ws.terminate(); continue; }
+      ws.alive = false; ws.ping();
+    }
+  }, PING_EVERY * 1000);
 
   return new Promise((ok, fail) => {
     http.once('error', fail);
@@ -695,8 +807,9 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
         close: () => new Promise(done => {
           clearInterval(loop);
           clearInterval(crafting);
+          clearInterval(pinger);
           if (saver) clearInterval(saver);
-          for (const c of conns.values()) c.ws.terminate();
+          for (const ws of wss.clients) ws.terminate();
           wss.close();
           http.close(() => done());
         }),
