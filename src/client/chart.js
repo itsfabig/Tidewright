@@ -152,7 +152,7 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
     lastInfo = now;
     const goal = auto.port ? `nach ${islandById(auto.port).name}` : 'zum Punkt auf See';
     const text = foe
-      ? `Feind in Sicht! ${foe.name}, ${Math.round(Math.hypot(foe.x - me.x, foe.y - me.y) / 50) * 50} m im ${direction(me, foe)}. ${document.body.classList.contains('touch') ? 'Lenken' : 'A oder D'} übernimmt sofort.`
+      ? `Feind in Sicht! ${foe.name}, ${Math.round(Math.hypot(foe.x - me.x, foe.y - me.y) / 50) * 50} m im ${direction(me, foe)}.${document.body.classList.contains('touch') ? '' : ' A oder D übernimmt sofort.'}`
       : `Autopilot ${goal}, noch ${duration(seconds(me, auto.path))}`;
     if (barText.textContent !== text) barText.textContent = text;
   }

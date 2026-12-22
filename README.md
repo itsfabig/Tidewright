@@ -281,6 +281,7 @@ server/
   world.mjs             Offene Welt: Schiffe kommen und gehen, Anlegen, Schutzzonen, Beute, Interessengebiete
   npc.mjs               NPC-Händler (Routen nach Gewinn, Flucht, Flagge streichen) und Piraten
   merchant.mjs          Handelsschiffe auf See: Kurs, Flucht, Abwehr (NPC-Händler und freie Kapitäne)
+  autopilot.mjs         Steuermann auf dem Schiff eines Spielers: Kurs halten, Feinde melden
   captains.mjs          Freie Kapitäne in der Welt: Angebot, Ausrüstung, Fahrt, Reparatur
   charters.mjs          Frachtaufträge der Spieler an freie Kapitäne, Buchung und Speichern
   orders.mjs            Stadtaufträge mit Bonus und Postfahrten
