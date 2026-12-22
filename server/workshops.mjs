@@ -9,9 +9,10 @@
 //   ws_set     { shop, recipe, target }    Rezept für die Dauerproduktion, Stopp-Ziel (beides darf null sein)
 //   ws_rule    { shop, side, item, price } Verwalter: side 'buy' bis Preis, 'sell' ab Preis, null = aus
 //   ws_cash    { shop, gold }              Kasse: einzahlen (+) oder entnehmen (-)
-//   ws_put     { shop, item, qty }         Rohstoffe aus Hafenlager und Laderaum einlagern
+//   ws_put     { shop, item, qty, place }  Rohstoffe einlagern: place 'hold' (Laderaum) | 'store' (Hafenlager), ohne place aus beiden
 //   ws_collect { shop, item, qty, from, place }   Ware abholen: from 'store' | 'input', place 'store' (Hafenlager) | 'hold'
 //   ws_upgrade { shop, node }              Ausbau im Forschungsbaum starten
+//   ws_load    { shop, item, qty, to }     Ware zwischen Laderaum und Hafenlager umladen: to 'hold' | 'store'
 //   ws_close   { shop }                    Werkstatt aufgeben (Ware ins Hafenlager, Kasse zurück)
 //   ws_seen                                Bericht gelesen
 //
@@ -60,7 +61,13 @@ export function sanitizeWorkshopRequest(msg) {
   }
   if (a === 'ws_put') {
     const qty = int(msg.qty, 1, 100000);
-    return qty && has(GOODS, msg.item) ? ok({ item: msg.item, qty }) : null;
+    const place = msg.place === 'hold' || msg.place === 'store' ? msg.place : null;
+    return qty && has(GOODS, msg.item) ? ok({ item: msg.item, qty, place }) : null;
+  }
+  if (a === 'ws_load') {
+    const qty = int(msg.qty, 1, 100000);
+    if (!qty || !has(GOODS, msg.item) || (msg.to !== 'hold' && msg.to !== 'store')) return null;
+    return ok({ item: msg.item, qty, to: msg.to });
   }
   if (a === 'ws_collect') {
     const qty = msg.qty == null ? 0 : int(msg.qty, 1, 100000);
@@ -93,6 +100,16 @@ function counter(profile, port) {
   return (item, place) => (profile?.items ?? [])
     .filter(i => i.type === item && (place === 'hold' ? i.ship === ship?.id : i.port === port))
     .reduce((a, i) => a + i.quantity, 0);
+}
+
+/** Wie viel davon noch in den Laderaum passt, höchstens n */
+function fitsAboard(profile, item, n) {
+  if (!isCargo(item)) throw playerError(`${GOODS[item].name} kommt nicht in den Laderaum, nimm das Hafenlager.`);
+  const ship = activeShip(profile);
+  const aboard = (profile.items ?? []).filter(i => i.ship === ship?.id && isCargo(i.type)).reduce((a, i) => a + i.quantity, 0);
+  const fits = Math.min(n, (ship?.cargoCapacity ?? 100) - aboard);
+  if (fits <= 0) throw playerError('Der Laderaum ist voll.');
+  return fits;
 }
 
 /**
@@ -153,21 +170,26 @@ function plan(all, { action, args }, { profile, port, now, timeScale }) {
     return { gold, message: gold > 0 ? `${gold} Gold in die Kasse gelegt.` : `${-gold} Gold aus der Kasse genommen.` };
   }
   if (action === 'ws_put') {
-    const n = check(WS.planPut(shop, args.item, args.qty, have(args.item)));
-    WS.putIn(shop, args.item, n);
-    return { take: WS.splitTake({ [args.item]: n }, count), message: `${n} ${GOODS[args.item].name} in die Werkstatt gebracht.` };
+    const { item, place } = args;
+    const n = check(WS.planPut(shop, item, args.qty, place ? count(item, place) : have(item)));
+    WS.putIn(shop, item, n);
+    return { take: place ? { [place]: { [item]: n } } : WS.splitTake({ [item]: n }, count), message: `${n} ${GOODS[args.item].name} in die Werkstatt gebracht.` };
   }
   if (action === 'ws_collect') {
     let n = check(WS.planCollect(shop, args.item, args.qty, args.from));
     if (args.place === 'hold') {
-      if (!isCargo(args.item)) throw playerError(`${GOODS[args.item].name} kommt nicht in den Laderaum, nimm das Hafenlager.`);
-      const ship = activeShip(profile);
-      const aboard = (profile.items ?? []).filter(i => i.ship === ship?.id && isCargo(i.type)).reduce((a, i) => a + i.quantity, 0);
-      n = Math.min(n, (ship?.cargoCapacity ?? 100) - aboard);
-      if (n <= 0) throw playerError('Der Laderaum ist voll.');
+      n = fitsAboard(profile, args.item, n);
     }
     WS.takeOut(shop, args.item, n, args.from);
     return { give: { [args.place]: { [args.item]: n } }, message: `${n} ${GOODS[args.item].name} ${args.place === 'hold' ? 'in den Laderaum' : 'ins Hafenlager'} gebracht.` };
+  }
+  if (action === 'ws_load') {
+    const { item, to } = args, from = to === 'hold' ? 'store' : 'hold';
+    let n = Math.min(args.qty, count(item, from));
+    if (n <= 0) throw playerError(`Davon liegt nichts ${from === 'hold' ? 'im Laderaum' : 'im Hafenlager'}.`);
+    if (!isCargo(item)) throw playerError(`${GOODS[item].name} lädst du unter Ausrüstung um.`);
+    if (to === 'hold') n = fitsAboard(profile, item, n);
+    return { take: { [from]: { [item]: n } }, give: { [to]: { [item]: n } }, message: `${n} ${GOODS[item].name} ${to === 'hold' ? 'in den Laderaum' : 'ins Hafenlager'} gebracht.` };
   }
   if (action === 'ws_upgrade') {
     const p = check(WS.planUpgrade(shop, args.node, now, have, profile.gold, timeScale));
