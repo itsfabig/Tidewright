@@ -96,8 +96,12 @@ const activeShip = profile => profile?.ships.find(s => s.id === profile.activeSh
  * accounts: Konten-Schnittstelle aus accounts.mjs oder null (nur Gäste).
  * publicAuth: { url, key } für den Browser (öffentlicher Schlüssel) oder null.
  * world: Optionen für createWorld (Tests: npcs, random, economySpeed).
+ * manual: true = keine eigene Uhr und kein Netzwerk. Die Welt läuft nur über
+ *   advance(sekunden) weiter, Mitspieler kommen über connect(ws) dazu, und alle
+ *   Zeiten (auch der Werkstätten) folgen der Weltzeit. Snapshots entfallen. Damit
+ *   spult scripts/spieler-sim.mjs Stunden in Minuten vor, mit den echten Regeln.
  */
-export async function startServer({ port = 8080, host = '127.0.0.1', log = console.log, accounts = null, publicAuth = null, adminKey = '', world: worldOpts = {} } = {}) {
+export async function startServer({ port = 8080, host = '127.0.0.1', log = console.log, accounts = null, publicAuth = null, adminKey = '', world: worldOpts = {}, manual = false } = {}) {
   const conns = new Map();       // Verbindungs-ID -> { ws, user, store, captain, port, busy, name }
   const guests = createMemoryAccounts();
   let saved = null;
@@ -115,6 +119,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
   });
   const workshops = createWorkshops({
     eco: () => world.economy, timeScale: worldOpts.economySpeed ?? 1, log,
+    ...(manual ? { now: () => Math.round(world.state.time * 1000) } : {}),
     blocked: (port, item) => !!orders.find(port, item),
     note: (text, port) => observer.note('werkstatt', text, { port }),
   });
@@ -159,7 +164,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     world.setFocusPort(id, conn.port);
   }
 
-  wss.on('connection', ws => {
+  function connect(ws) {
     const id = nextId++;
     const conn = { ws, user: null, store: guests, captain: null, port: null, busy: false, name: null, bot: false, admin: false, adminTries: 0 };
     conns.set(id, conn);
@@ -191,7 +196,9 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       log(`Spieler ${id} getrennt, online: ${conns.size}`);
     });
     ws.on('error', () => {});
-  });
+    return id;
+  }
+  wss.on('connection', connect);
 
   /** KI-Kapitän (scripts/bots.mjs) stellt sich vor: Name für Schiff und Beobachter */
   function hello(id, msg) {
@@ -569,6 +576,20 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       const snap = world.snapshotFor(id);
       if (snap) ws.send(JSON.stringify({ type: 'snapshot', ...snap }));
     }
+  }
+
+  if (manual) {
+    let ticks = 0;
+    return {
+      world, guests, observer, orders, workshops, connect,
+      /** Welt um so viele Sekunden weiterrechnen, so schnell der Rechner kann */
+      advance(seconds) {
+        for (let n = Math.round(seconds / TICK); n > 0; n--) {
+          if (world.tick()) orders.update();
+          if (++ticks % Math.round(1 / TICK) === 0) workshops.tick();
+        }
+      },
+    };
   }
 
   // Feste Takte, unabhängig davon, wie pünktlich setInterval feuert
