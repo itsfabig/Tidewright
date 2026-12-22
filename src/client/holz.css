@@ -225,6 +225,31 @@ kbd{background:linear-gradient(#f1e3c2,#cdb88c);color:var(--dark);border-color:#
 #tAim i{background:linear-gradient(#f0d592,#a97a30);box-shadow:0 0 0 1px #1b0e05}
 @media(max-width:560px),(max-height:500px){.port-box{padding:10px 12px;border-radius:0}.port-box::before{display:none}.port-body{padding:8px 10px}.port-tabs{padding:0 4px}}
 @media(max-height:500px){.port-tabs{margin-bottom:-1px}}
+/* Handy quer: Name, Schiff und Gold in einer Zeile, Reiter als Leiste links, die Höhe gehört der Liste */
+@media(max-height:500px) and (orientation:landscape){
+  .port-box:has(>.port-tabs){display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-rows:repeat(5,auto) minmax(150px,1fr) auto auto;overflow-y:auto;
+    grid-template-areas:"name ship gold x" "wx wx wx wx" "tip tip tip tip" "cap cap cap cap" "news news news news" "tabs body body body" "msg msg msg msg" "foot foot foot foot";
+    padding:6px max(12px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+  .port-box>.port-head{display:contents}
+  .port-head h2{grid-area:name;align-self:center;margin-right:12px}
+  .port-box>.port-ship{grid-area:ship;align-self:center;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .port-head .port-gold{grid-area:gold;align-self:center;margin:0 10px}
+  .port-head .port-x{grid-area:x}
+  .port-box>.port-weather{grid-area:wx;padding:2px 0 0;font-size:12.5px}
+  .port-box>.port-tip{grid-area:tip;margin:4px 0 0;padding:3px 8px;font-size:13px;line-height:1.2}
+  .port-box>.ws-news{grid-area:news;margin:4px 0 0;padding:4px 10px;font-size:13px;min-height:64px;max-height:80px}
+  .port-box>.tv-news{grid-area:cap}
+  .port-box>.port-tabs{grid-area:tabs;flex-direction:column;gap:3px;margin:5px -1px 0 0;padding:4px 0}
+  .port-box>.port-tabs button{flex:1 1 0;min-height:26px;max-height:44px;padding:0 10px;font-size:14px;border-radius:7px 0 0 7px}
+  .port-box>.port-tabs button.on{border-color:#1b0e05;border-right-color:#ead9b2}
+  .port-box>.port-body{grid-area:body;margin-top:5px;padding:4px 10px}
+  .port-box>.port-msg{grid-area:msg}
+  .port-box>.port-foot{grid-area:foot;padding-top:2px}
+  .port-load{display:none}
+  .port-row{padding:5px 0}
+  .port-name{flex-basis:130px}
+  .port-btns button{padding:0 10px}
+}
 
 /* Handy: Statuszeile unten über die Fahrtanzeige, damit oben nichts übereinander liegt */
 body.touch #seaStatus{top:auto;bottom:calc(58px + env(safe-area-inset-bottom));font-size:12px;padding:3px 10px;max-width:calc(100% - 500px)}
