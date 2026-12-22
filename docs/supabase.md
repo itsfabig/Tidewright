@@ -180,6 +180,20 @@ Wer schon eine Werkstatt hat, wählt beim nächsten Besuch einmal kostenlos ein 
 
 Ohne diese Migration läuft das Spiel weiter, nur die Werkstätten angemeldeter Spieler sind gesperrt (Meldung „Die Werkstätten brauchen die Datenbank-Migration 7“). Gäste haben alles sofort. Nach dem ersten Speichern mit der neuen Version kann der alte Server die Werkstätten nicht mehr lesen.
 
+## Migration 8 einspielen: freie Kapitäne
+
+Damit angemeldete Spieler in der Taverne freie Kapitäne anheuern können, braucht die Datenbank eine achte Migration. Spieler, Schiffe, Gold und Werkstätten bleiben erhalten.
+
+1. Neueste Dateien holen (**Fetch origin** bzw. **Pull origin**).
+2. Inhalt von `supabase/migrations/20261226000000_freie_kapitaene.sql` komplett kopieren.
+3. Im Supabase-Dashboard **SQL Editor** → **New query**, einfügen, **Run**.
+4. Unten sollte **Success. No rows returned** stehen.
+5. Den Spielserver neu starten.
+
+Ohne diese Migration läuft das Spiel weiter, nur die Taverne ist für angemeldete Spieler geschlossen (Meldung „Freie Kapitäne brauchen die Datenbank-Migration 8“). Gäste haben alles sofort.
+
+Startet der Server neu, während ein Kapitän unterwegs ist, läuft er mit derselben Ladung noch einmal aus dem Starthafen aus.
+
 ### So spielt sich die offene Welt
 
 - **Fünf Inseln** mit eigenem Charakter: Port Royal (Hauptstadt: Rum, Zigarren, Kleidung, Proviant), Eichenholm (Holz, Planken, Hanf, Rumpfteile), Eisenfels (Erz, Eisen, Kanonen, Werkzeug, Kugeln), Zuckerbucht (Zucker, Tabak, Baumwolle, Getreide) und Fischerhuk (Fisch, Getreide, Segeltuch, Tuch). Von Rand zu Rand segelt man etwa 5 bis 10 Minuten.
@@ -215,6 +229,7 @@ Im **Table Editor** siehst du unter `event_log` jeden Kauf, jede Reparatur und j
 | `world_state` | Inselwirtschaft als JSON: Lager und Bevölkerung aller Inseln (nur der Spielserver liest und schreibt) |
 | `items` | Gegenstände mit Typ und Menge, jeweils genau an einem Ort: Hafenlager oder Schiff |
 | `workshops` | Werkstätten eines Spielers als JSON: Handwerk, Ausbauten, Lager, Kasse und Regeln des Verwalters |
+| `charters` | Laufende Aufträge an freie Kapitäne: Ziel, Ladung, Bezahlung und der Kapitän (Gold und Ware sind schon abgebucht) |
 | `ports`, `ship_types`, `item_types` | Stammdaten: Häfen, Schiffstypen, Warentypen |
 | `event_log` | Protokoll: neuer Spieler, Käufe, Verkäufe, Reparaturen, Ausfahrten, Siege, Niederlagen |
 

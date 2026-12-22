@@ -227,8 +227,8 @@ export const WORKSHOP = {
   lines: {
     tempo: {
       name: 'Tempo', each: { speed: 0.08 },
-      gold: [300, 800, 2000, 5000, 9000],
-      items: [{ planken: 10, werkzeug: 1 }, { planken: 20, werkzeug: 3 }, { werkzeug: 8, eisen: 15 }, { werkzeug: 15, rumpfteile: 4 }, { werkzeug: 25, rumpfteile: 8, kanone: 1 }],
+      gold: [100, 350, 1500, 2500, 7500],
+      items: [{ planken: 5 }, { planken: 10, werkzeug: 1 }, { werkzeug: 8, eisen: 15 }, { werkzeug: 10, rumpfteile: 3 }, { werkzeug: 25, rumpfteile: 8, kanone: 1 }],
       perks: {
         3: { a: { name: 'Nachtschicht', speed: 0.15, wage: -0.2 }, b: { name: 'Auftragsbuch', second: true } },
         5: { a: { name: 'Massenware', speed: 0.3, noMasters: true }, b: { name: 'Meisterstücke', quality: 0.12 } },
@@ -236,8 +236,8 @@ export const WORKSHOP = {
     },
     ausbeute: {
       name: 'Ausbeute', each: { yield: 0.03 },
-      gold: [300, 800, 2000, 5000, 9000],
-      items: [{ planken: 10, werkzeug: 1 }, { werkzeug: 3, tuch: 5 }, { werkzeug: 8, eisen: 15 }, { werkzeug: 15, eisen: 30 }, { werkzeug: 25, eisen: 50, tuch: 20 }],
+      gold: [100, 350, 1500, 2500, 7500],
+      items: [{ planken: 5 }, { werkzeug: 1, tuch: 5 }, { werkzeug: 8, eisen: 15 }, { werkzeug: 10, eisen: 20 }, { werkzeug: 25, eisen: 50, tuch: 20 }],
       perks: {
         3: { a: { name: 'Resteverwertung', yield: 0.03, thrift: 0.03 }, b: { name: 'Bis zum letzten Rest', yield: 0.1, speed: -0.1 } },
         5: { a: { name: 'Volle Kisten', yield: 0.1 }, b: { name: 'Fachbetrieb', craft: 1 } },
@@ -245,8 +245,8 @@ export const WORKSHOP = {
     },
     sparsamkeit: {
       name: 'Sparsamkeit', each: { thrift: 0.03 },
-      gold: [300, 800, 2000, 5000, 9000],
-      items: [{ planken: 10, werkzeug: 1 }, { planken: 20, werkzeug: 3 }, { werkzeug: 8, eisen: 15 }, { werkzeug: 15, eisen: 30 }, { werkzeug: 25, eisen: 50, tauwerk: 20 }],
+      gold: [60, 200, 800, 1300, 4000],
+      items: [{ planken: 3 }, { planken: 5, werkzeug: 1 }, { werkzeug: 4, eisen: 8 }, { werkzeug: 6, eisen: 12 }, { werkzeug: 15, eisen: 30, tauwerk: 15 }],
       perks: {
         3: { a: { name: 'Gute Lagerung', thrift: 0.05 }, b: { name: 'Großeinkauf', buy: 0.02, supply: 1 } },
         5: { a: { name: 'Nichts verkommt', thrift: 0.1 }, b: { name: 'Eingespielte Leute', wage: 0.5 } },
@@ -254,8 +254,8 @@ export const WORKSHOP = {
     },
     qualitaet: {
       name: 'Qualität', each: { quality: 0.03 },
-      gold: [300, 800, 2000, 5000, 9000],
-      items: [{ planken: 10, werkzeug: 1 }, { werkzeug: 3, tuch: 5 }, { werkzeug: 8, tuch: 15 }, { werkzeug: 15, tuch: 30 }, { werkzeug: 25, tuch: 40, kleidung: 5 }],
+      gold: [80, 250, 1200, 2000, 6000],
+      items: [{ planken: 3 }, { werkzeug: 1, tuch: 3 }, { werkzeug: 5, tuch: 10 }, { werkzeug: 8, tuch: 15 }, { werkzeug: 20, tuch: 30, kleidung: 5 }],
       perks: {
         3: { a: { name: 'Meisterzeichen', masterPay: 0.5 }, b: { name: 'Lehrlinge', learn: 0.5 } },
         5: { a: { name: 'Hoflieferant', quality: 0.1 }, b: { name: 'Guter Ruf', sell: 0.03 } },
@@ -263,8 +263,8 @@ export const WORKSHOP = {
     },
     lager: {
       name: 'Lager', each: { capacity: 100 },
-      gold: [150, 400, 1000, 2500, 5000],
-      items: [{ planken: 15 }, { planken: 30, tauwerk: 5 }, { planken: 60, tauwerk: 10 }, { tauwerk: 20, rumpfteile: 4 }, { tauwerk: 40, rumpfteile: 8 }],
+      gold: [60, 150, 500, 1000, 2500],
+      items: [{ planken: 5 }, { planken: 10, tauwerk: 3 }, { planken: 20, tauwerk: 8 }, { tauwerk: 15, rumpfteile: 2 }, { tauwerk: 30, rumpfteile: 5 }],
       perks: {
         3: { a: { name: 'Großlager', capacity: 200 }, b: { name: 'Vorratskeller', supply: 2 } },
         5: { a: { name: 'Speicherhaus', space: 1 }, b: { name: 'Bauhof', material: 0.4 } },
@@ -272,8 +272,8 @@ export const WORKSHOP = {
     },
     verwalter: {
       name: 'Verwalter', each: { wage: 0.05, buy: 0.008 },
-      gold: [200, 600, 1500, 3500, 7000],
-      items: [{ planken: 10, tuch: 2 }, { tuch: 5, zigarren: 3 }, { tuch: 10, rum: 10 }, { tuch: 20, zigarren: 15 }, { kleidung: 10, zigarren: 25, rum: 25 }],
+      gold: [50, 150, 600, 900, 2500],
+      items: [{ tuch: 2 }, { tuch: 3, zigarren: 2 }, { tuch: 6, rum: 6 }, { tuch: 8, zigarren: 8 }, { kleidung: 4, zigarren: 15, rum: 15 }],
       perks: {
         3: { a: { name: 'Fester Stamm', wage: 0.2 }, b: { name: 'Einkäufer', buy: 0.02 } },
         5: { a: { name: 'Zäher Verkäufer', sell: 0.03 }, b: { name: 'Vorarbeiter', build: 0.3 } },

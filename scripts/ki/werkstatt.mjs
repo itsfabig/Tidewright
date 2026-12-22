@@ -131,7 +131,7 @@ export const upgradeGain = (shop, line, board, local = false) =>
  * Nächster Ausbau (Grundlinie). mode: 'nie', 'alles' (gleichmäßig, bis kein Platz mehr ist)
  * oder 'lohnt' (nur wenn er sich in höchstens maxHours Stunden Dauerbetrieb bezahlt macht).
  */
-export function nextUpgrade(shop, board, { mode = 'nie', maxHours = 100, local = false } = {}) {
+export function nextUpgrade(shop, board, { mode = 'nie', maxHours = 48, local = false } = {}) {
   if (mode === 'nie' || shop.upgrade || WS.levelsUsed(shop) >= WS.WORKSHOP.maxLevels) return null;
   const open = ORDER.filter(l => WS.nextLevel(shop, l)).sort((a, b) => WS.levelOf(shop, a) - WS.levelOf(shop, b));
   if (mode === 'alles') return open[0] ?? null;

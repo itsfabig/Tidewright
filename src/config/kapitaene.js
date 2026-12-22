@@ -1,0 +1,69 @@
+// =====================================================================
+// FREIE KAPITÄNE: Zahlen zum Nachbalancieren und die Preisformel.
+//
+// Reine Daten und Rechenregeln, laufen im Browser (Anzeige in der Taverne)
+// und im Server (der bestimmt, was gezahlt wird). Wie die Kapitäne segeln
+// und sich ausrüsten, steht in server/captains.mjs.
+// =====================================================================
+
+/** sail = Segelkunst, fight = Kampfkraft, beides 1 bis 5 */
+export const CAPTAIN_RULES = {
+  // Wer in der Welt unterwegs ist. Rümpfe wie in src/config/schiffe.js
+  pool: [
+    { hull: 'schaluppe', sail: 1, fight: 1 },
+    { hull: 'brigg', sail: 1, fight: 2 },
+    { hull: 'schaluppe', sail: 2, fight: 2 },
+    { hull: 'brigg', sail: 2, fight: 3 },
+    { hull: 'schaluppe', sail: 3, fight: 2 },
+    { hull: 'brigg', sail: 3, fight: 3 },
+    { hull: 'brigg', sail: 4, fight: 3 },
+    { hull: 'schaluppe', sail: 5, fight: 3 },
+    { hull: 'fregatte', sail: 4, fight: 5 },
+    { hull: 'brigg', sail: 5, fight: 4 },
+  ],
+  maxPerPlayer: 2,             // so viele Fahrten darf ein Spieler gleichzeitig laufen haben
+  // Heuer: Grundbetrag plus Strecke mal Laderaum, je nach Können teurer
+  baseWage: 20,
+  perKmSlot: 0.34,             // Gold pro Kilometer und Platz im Laderaum
+  perKmGun: 3,                 // Gold pro Kilometer und Kanone je Seite
+  skillWage: [0.6, 0.8, 1, 1.2, 1.45],   // Faktor je Stufe der Segelkunst
+  dangerWage: 0.2,             // Aufschlag je Überfall auf der Strecke in letzter Zeit ...
+  dangerMax: 3,                // ... höchstens so viele zählen
+  advance: 0.5,                // Anzahlung. Der Rest liegt beim Wirt, bis das Schiff ankommt.
+  // Ausrüstung aus dem echten Lager des Hafens
+  provisionMinutes: 3,         // 1 Proviant je 50 Mann und angefangene 3 Minuten Fahrt
+  roundPerGun: 12, chainPerGun: 4,       // Kugeln, die ein Kapitän an Bord haben will
+  minCondition: 50,            // unter 50 % Rumpf oder Takelage nimmt niemand einen Auftrag an
+  repairEvery: 30,             // Sekunden, dann kauft er 1 Planke oder 1 Segeltuch und flickt 10 %
+  // Leben im Hafen
+  idle: [600, 1200],           // Sekunden ohne Auftrag, dann zieht er in einen anderen Hafen weiter
+  shelter: 40,                 // Sekunden Pause, wenn er vor Gefahr in einen fremden Hafen flieht
+  respawn: 300,                // Sekunden, bis nach einem Verlust ein neuer Kapitän auftaucht
+  restart: 10,                 // Sekunden, bis eine Fahrt nach einem Neustart des Servers weitergeht
+};
+const R = CAPTAIN_RULES;
+
+export const CAPTAIN_NAMES = [
+  'Hinnerk Brandt', 'Jette Claasen', 'Einauge Morgan', 'Isabel Moreno', 'Klaas Vermeer', 'Rosa Delgado', 'Tom Hartlepool', 'Anne Fairwind',
+  'Diego Santoro', 'Grete Petersen', 'Finn O’Malley', 'Marguerite Leclerc', 'Jan Störtebecker', 'Black Mary', 'Pieter de Graaf', 'Lucia Ferrante',
+  'Ole Knudsen', 'Catalina Reyes', 'Silberbart Jones', 'Wiebke Harms',
+];
+/** Diese Kapitäne tragen auf ihrem Bild einen Bart */
+export const BEARDED = new Set(['Hinnerk Brandt', 'Einauge Morgan', 'Klaas Vermeer', 'Tom Hartlepool', 'Finn O’Malley', 'Jan Störtebecker', 'Ole Knudsen', 'Silberbart Jones']);
+export const CAPTAIN_SHIPS = [
+  'Kleine Freiheit', 'Sturmvogel', 'Rote Laterne', 'Santa Rosa', 'Flinke Marie', 'Alte Liebe', 'Meerjungfrau', 'Glückspfennig', 'Nordstern', 'Salzige Dirn',
+  'Passatwind', 'Goldfisch', 'Wilde Hilde', 'Silbermöwe', 'Treue Seele', 'Pelikan',
+];
+
+/** Stufe 1 bis 5 als Anteil 0..1 */
+export const skillShare = level => (level - 1) / 4;
+
+/** Heuer ohne Ausrüstung. km: Strecke, danger: Überfälle auf der Strecke in letzter Zeit */
+export const wageFor = ({ sail, guns, cap }, km, danger = 0) => Math.round(
+  (R.baseWage + km * (cap * R.perKmSlot + guns * R.perKmGun)) * R.skillWage[sail - 1] * (1 + R.dangerWage * Math.min(R.dangerMax, danger)));
+
+/** Proviant für eine Fahrt: Wer länger braucht, isst mehr */
+export const provisionsFor = (crew, seconds) => Math.ceil(crew / 50 * Math.ceil(seconds / 60 / R.provisionMinutes));
+
+export const DANGER_LABELS = ['ruhig', 'unruhig', 'gefährlich', 'sehr gefährlich'];
+export const dangerLabel = n => DANGER_LABELS[Math.min(DANGER_LABELS.length - 1, n)];

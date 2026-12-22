@@ -156,7 +156,7 @@ export function createObserver({ world, now = () => Date.now() }) {
   function godView(shipInfo = () => ({})) {
     const o = world.overview();
     const info = {};
-    for (const n of world.npcs?.describe() ?? []) {
+    for (const n of [...world.npcs?.describe() ?? [], ...world.captains?.describe() ?? []]) {
       if (!n.ship) continue;
       info[n.ship] = { role: n.role === 'trader' ? 'haendler' : 'pirat', captain: n.name, state: n.state, dest: n.dest, target: n.target, threat: n.threat };
     }

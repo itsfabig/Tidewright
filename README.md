@@ -71,6 +71,12 @@ So spielt es sich:
   - **Alte Ausbauten** aus dem früheren Forschungsbaum rechnet der Server beim Laden in Stufen um: Ein fertiger Zweig wird zu einer fertigen Linie, freigeschaltete Rezepte bleiben, die Wege darfst du neu wählen. Eine neue Datenbank-Migration ist nicht nötig.
   - **Bericht:** Nach dem Anlegen steht im Hafenfenster, was in deiner Abwesenheit hergestellt, gekauft und verkauft wurde.
   - Produziert wird nur, solange der Server läuft, genau wie auf den Inseln. Mit `ZEITRAFFER=20` läuft alles zwanzigmal so schnell. Alle Zahlen stehen in `src/config/wirtschaft.js`.
+- **Taverne und freie Kapitäne:** Der Knopf *Taverne* im Hafenfenster zeigt die freien Kapitäne, die gerade dort liegen. Sie haben ein eigenes Schiff und fahren eine einzelne Fracht für dich.
+  - **Auftrag:** Du wählst Zielhafen und Ladung (aus Laderaum, Hafenlager oder frisch vom Markt) und ob die Ware am Ziel verkauft wird oder in dein Hafenlager kommt. Zwei Fahrten gleichzeitig sind möglich.
+  - **Ausrüstung:** Vor der Abfahrt kauft der Kapitän Proviant und fehlende Kugeln aus dem echten Lager der Insel. Ist der Proviant knapp, nimmt er Getreide oder Fisch. Fehlt alles, läuft er nicht aus.
+  - **Segelkunst und Kampfkraft:** Billige Kapitäne kreuzen schlecht gegen den Wind, machen Umwege, brauchen länger und geben bei einem Überfall schneller auf. Gute sind teurer, schneller und erkennen Gefahr früher.
+  - **Bezahlung:** Der ganze Preis wird sofort fällig. Etwa die Hälfte ist die Anzahlung, den Rest hebt der Wirt bis zur Ankunft auf. Geht das Schiff verloren, bekommst du den Rest zurück, die Ladung ist weg.
+  - **Unterwegs:** Das Schiff segelt sichtbar über die Karte (auf der Minikarte grün) und kann überfallen werden. Alle Zahlen stehen in `src/config/kapitaene.js`.
 - **NPCs:** Händler fahren Waren zwischen den Inseln, fliehen vor Gefahr und streichen notfalls die Flagge. Besiegte Schiffe hinterlassen eine Kiste mit Beute.
 - **Piraten in vier Stufen:** Schaluppe (I, 50 Gold Kopfgeld), Brigg (II, 110), Fregatte (III, 220) und schwere Fregatte (IV, 500). Höhere Stufen haben mehr Kanonen, Mannschaft und Beute. Stufe und Kopfgeld stehen in der Schiffskarte, auf der Minikarte ist der Punkt größer. In der Kartenmitte kreuzen nur Stufe I und II. Stufe III und IV lauern am Kartenrand hinter den Inseln (auf der Minikarte rot) und verfolgen niemanden nach innen. Streicht ein Pirat die Flagge (Kartätschen auf die Mannschaft), bleibt mehr Beute übrig als beim Versenken.
 - **Minikarte** oben rechts, die Statuszeile zeigt den nächsten Hafen.
@@ -224,6 +230,7 @@ src/
     economy.js          Inselwirtschaft: Lager, Produktion, Verbrauch, Bevölkerung, Preise
   config/
     wirtschaft.js       Konfiguration: Waren, Rezepte, Werkstatttypen, Grund- und Fachlinien, Inseln (zum Nachbalancieren)
+    kapitaene.js        Freie Kapitäne: wer unterwegs ist, Heuer, Ausrüstung
     schiffe.js          Schiffe der Spieler: Preise, Laderaum, Versicherung
   craft/
     workshop.js         Werkstatt-Regeln: Dauerproduktion, Verwalter, Ausbau in Stufen, Standortanzeige
@@ -236,6 +243,9 @@ src/
     workshop.js         Werkstatt-Bildschirm: Rezepte, Verwalter, Ausbau, Bericht
     workshopart.js      Gezeichnete Szene je Handwerk (SVG)
     werkstatt.css       Aussehen des Werkstatt-Bildschirms
+    tavern.js           Taverne: freie Kapitäne, Auftrag, laufende Fahrten
+    tavernart.js        Gezeichneter Schankraum und Porträts (SVG)
+    taverne.css         Aussehen der Taverne
     minimap.js          Minikarte mit Inseln, Schiffen, Schutzzonen und Postziel
     guide.js            Erste Schritte: kurze Einführung für neue Kapitäne
     islands3d.js        3D-Inseln: setzt Gelände, Wald, Städte, Tonnen, Möwen und Kisten zusammen
@@ -267,6 +277,9 @@ server/
   index.mjs             Mehrspieler-Server: HTTP + WebSocket, Hafen-Aktionen, Snapshots, Speichern
   world.mjs             Offene Welt: Schiffe kommen und gehen, Anlegen, Schutzzonen, Beute, Interessengebiete
   npc.mjs               NPC-Händler (Routen nach Gewinn, Flucht, Flagge streichen) und Piraten
+  merchant.mjs          Handelsschiffe auf See: Kurs, Flucht, Abwehr (NPC-Händler und freie Kapitäne)
+  captains.mjs          Freie Kapitäne in der Welt: Angebot, Ausrüstung, Fahrt, Reparatur
+  charters.mjs          Frachtaufträge der Spieler an freie Kapitäne, Buchung und Speichern
   orders.mjs            Stadtaufträge mit Bonus und Postfahrten
   workshops.mjs         Lässt alle Werkstätten laufen, prüft und speichert die Aktionen der Spieler
   accounts.mjs          Anmeldung prüfen, Spielerdaten in Supabase lesen und schreiben
