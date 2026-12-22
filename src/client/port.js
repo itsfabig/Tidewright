@@ -56,12 +56,13 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
   root.setAttribute('aria-label', 'Hafen');
 
   const ship = () => data?.profile.ships.find(s => s.id === data.profile.activeShip) ?? data?.profile.ships[0];
-  const count = (type, where) => (data?.profile.items ?? [])
-    .filter(i => i.type === type && (where === 'ship' ? i.ship : i.port)).reduce((a, i) => a + i.quantity, 0);
+  // Das Profil enthält Ware in allen Häfen und auf allen Schiffen. Hier zählt nur dieser Hafen und das aktive Schiff.
+  const itemsAt = where => (data?.profile.items ?? []).filter(i => where === 'ship' ? i.ship && i.ship === ship()?.id : i.port && i.port === data.port?.id);
+  const count = (type, where) => itemsAt(where).filter(i => i.type === type).reduce((a, i) => a + i.quantity, 0);
   const market = item => data?.market.find(m => m.item === item);
   const gold = () => data?.profile.gold ?? 0;
   const ammoAboard = () => AMMO.reduce((a, t) => a + count(t, 'ship'), 0);
-  const cargoAboard = () => (data?.profile.items ?? []).filter(i => i.ship && CARGO.has(i.category)).reduce((a, i) => a + i.quantity, 0);
+  const cargoAboard = () => itemsAt('ship').filter(i => CARGO.has(i.category)).reduce((a, i) => a + i.quantity, 0);
   const gunsOf = s => SHIP_TYPES[s.type]?.guns ?? 8;
   const cargoCap = () => ship()?.cargoCapacity ?? 100;
 
@@ -211,7 +212,9 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     data: () => data, busy: () => busy, render, message: () => ({ text: message, bad }), clearMessage: () => { message = ''; },
     close: () => { atWorkshop = false; message = ''; render(); },
     isCargo: item => CARGO.has(GOODS[item]?.category),
-    cargoRoom: () => cargoCap() - cargoAboard(),
+    cargoRoom: () => Math.max(0, cargoCap() - cargoAboard()), cargoCap,
+    /** Ware hier als { ware: menge }: 'port' (Hafenlager) oder 'ship' (Laderaum) */
+    goodsAt: where => itemsAt(where).reduce((o, i) => ({ ...o, [i.type]: (o[i.type] || 0) + i.quantity }), {}),
     /** Preis eines Stücks hier: 'buy' oder 'sell', null wenn ausverkauft */
     unit: (item, side) => { const p = data.board?.[data.port?.id]?.prices[item]; return side === 'buy' ? p?.buy ?? null : p ? sellTotal(market(item), 10) / 10 : null; },
     /** Countdown und Fortschritt, die tick() jede Sekunde auffrischt */

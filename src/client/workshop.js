@@ -1,9 +1,9 @@
 // =====================================================================
 // WERKSTATT-BILDSCHIRM: eigener Bildschirm für die Werkstätten.
 //
-// Oben die Plätze, darunter das Bild der gewählten Werkstatt und drei
-// Ansichten: Werkstatt (Rezept, Lager), Verwalter (Kasse, Regeln) und
-// Ausbau (Forschungsbaum). port.js öffnet ihn, hält die Daten vom Server
+// Oben die Plätze, darunter das Bild der gewählten Werkstatt und vier
+// Ansichten: Werkstatt (Rezept), Lager (Ware verschieben), Verwalter
+// (Kasse, Regeln) und Ausbau (Forschungsbaum). port.js öffnet ihn, hält die Daten vom Server
 // und schickt die Aktionen. Hier wird nur gezeichnet.
 // =====================================================================
 
@@ -11,7 +11,7 @@ import { GOODS } from '../config/wirtschaft.js';
 import * as WS from '../craft/workshop.js';
 import { sceneOf } from './workshopart.js';
 
-const VIEWS = [['work', 'Werkstatt'], ['manager', 'Verwalter'], ['tree', 'Ausbau']];
+const VIEWS = [['work', 'Werkstatt'], ['stock', 'Lager'], ['manager', 'Verwalter'], ['tree', 'Ausbau']];
 const COLUMNS = ['Werkzeug', 'Handwerk', 'Lager'];
 const LEVEL_CLASS = { billig: 'good', gefragt: 'good', teuer: 'poor', ausverkauft: 'poor', 'reichlich da': 'poor' };
 
@@ -32,11 +32,12 @@ export function effectText(type, node) {
 /**
  * ui: Helfer aus port.js
  *   el, fmt, fmtLeft, btn(label, onclick, { disabled, cls }), act(msg), render(), close(), clearMessage()
- *   data(), gold(), count(item, 'port' | 'ship'), market(item), cargoRoom(), isCargo(item), message()
+ *   data(), gold(), count(item, 'port' | 'ship'), market(item), cargoRoom(), cargoCap(), goodsAt('port' | 'ship'), isCargo(item), message()
  */
 export function createWorkshopScreen(ui) {
   const { el, fmt, fmtLeft, btn, act } = ui;
   let selected = null, view = 'work', node = null, closing = false;
+  let picked = null, moveQty = null;      // Ansicht Lager: gewählte Ware als 'ort:ware' und Menge (null = alles)
 
   // Rahmen und Bild bleiben beim Neuzeichnen stehen, sonst springen Bewegung und Scrollstand
   const top = el('div', { className: 'ws-top' }), hero = el('div', { className: 'ws-hero' }), title = el('div', { className: 'ws-title' });
@@ -49,7 +50,9 @@ export function createWorkshopScreen(ui) {
   const current = () => shops().find(s => s.id === selected) ?? null;
   const isHere = shop => shop.port === ui.data().port?.id;
   const have = item => ui.count(item, 'port') + ui.count(item, 'ship');
-  const select = id => { selected = id; node = null; closing = false; scroll.scrollTop = 0; ui.clearMessage(); ui.render(); };
+  const select = id => { selected = id; node = null; picked = null; moveQty = null; closing = false; scroll.scrollTop = 0; ui.clearMessage(); ui.render(); };
+
+  const show = id => { view = id; closing = false; picked = null; moveQty = null; ui.clearMessage(); ui.render(); };
 
   function status(shop) {
     if (!shop.type) return ['halt', 'Wähle ein Handwerk'];
@@ -105,19 +108,11 @@ export function createWorkshopScreen(ui) {
       el('small', {}, can ? (here ? siteLine(item) : '') : `Gesperrt, braucht den Ausbau „${WS.nodeName(shop.type, WS.unlockedBy(shop.type, item))}“`));
     });
 
-    const goodsRows = from => {
+    const stock = from => {
       const list = Object.entries(shop[from]);
-      if (!list.length) return el('p', { className: 'hint' }, 'Leer.');
-      return list.map(([item, n]) => {
-        const room = Math.max(0, Math.min(n, ui.cargoRoom()));
-        return el('div', { className: 'ws-row' }, el('span', {}, el('b', {}, `${fmt(n)} ${good(item)}`)),
-          el('span', { className: 'ws-acts' },
-            btn('Ins Hafenlager', () => act({ action: 'ws_collect', shop: shop.id, item, from, place: 'store' }), { disabled: !here, cls: 'plain' }),
-            ui.isCargo(item) ? btn(room === n ? 'An Bord' : `${fmt(room)} an Bord`, () => act({ action: 'ws_collect', shop: shop.id, item, from, place: 'hold' }), { disabled: !here || !room }) : null));
-      });
+      return el('p', { className: list.length ? '' : 'hint' }, list.length ? list.map(([item, n]) => `${fmt(n)} ${good(item)}`).join(' · ') : 'Leer.');
     };
-    const bring = here ? WS.inputsOf(shop.type).filter(i => have(i) > 0 && WS.recipesOf(shop.type).some(x => WS.canMake(shop, x) && WS.RECIPES[x].in[i])) : [];
-    const roomIn = fx.capacity - WS.inputUsed(shop);
+    const bring = here ? WS.inputsOf(shop.type).filter(i => have(i) > 0 && usable(shop, i)) : [];
 
     return el('div', { className: 'ws-paper' }, here ? null : awayNote(shop), el('div', { className: 'ws-cols' },
       el('section', {},
@@ -130,12 +125,99 @@ export function createWorkshopScreen(ui) {
             btn('Anhalten', () => act({ action: 'ws_set', shop: shop.id, recipe: null }), { disabled: !here, cls: 'plain' }))) : null),
       el('section', {},
         el('h3', {}, `Fertige Ware (${fmt(WS.storeUsed(shop))} von ${fmt(fx.capacity)})`),
-        goodsRows('store'),
+        stock('store'),
         el('h3', { style: 'margin-top:16px' }, `Rohstoffe (${fmt(WS.inputUsed(shop))} von ${fmt(fx.capacity)})`),
-        goodsRows('input'),
-        bring.map(item => el('div', { className: 'ws-row' }, el('span', {}, `Du hast ${fmt(have(item))} ${good(item)}`, el('small', {}, 'im Hafenlager und an Bord')),
-          btn(roomIn > 0 ? `${fmt(Math.min(have(item), roomIn))} einlagern` : 'kein Platz', () => act({ action: 'ws_put', shop: shop.id, item, qty: have(item) }), { disabled: roomIn <= 0 }))),
-        here && !bring.length ? el('p', { className: 'hint' }, 'Bring Rohstoffe mit dem Schiff her oder lass den Verwalter nachkaufen.') : null)));
+        stock('input'),
+        here ? el('p', { className: 'hint' }, bring.length ? `Du hast hier noch ${bring.map(i => `${fmt(have(i))} ${good(i)}`).join(', ')} zum Einlagern.`
+          : 'Bring Rohstoffe mit dem Schiff her oder lass den Verwalter nachkaufen.') : null,
+        btn(here ? 'Ware verschieben' : 'Lager ansehen', () => show('stock')))));
+  }
+
+  // ------------------------------------------------------------ Ansicht Lager
+
+  /** Braucht ein freigeschaltetes Rezept diesen Rohstoff? */
+  const usable = (shop, item) => WS.recipesOf(shop.type).some(r => WS.canMake(shop, r) && WS.RECIPES[r].in[item]);
+
+  /** Wohin Ware aus `place` kann: [{ label, max, why, send(n) }]. max 0: geht gerade nicht, `why` sagt warum. */
+  function targets(shop, place, item) {
+    const inShop = place === 'store' || place === 'input', roomIn = WS.effects(shop).capacity - WS.inputUsed(shop);
+    const aboard = {
+      label: 'An Bord', max: ui.isCargo(item) ? ui.cargoRoom() : 0,
+      why: ui.isCargo(item) ? 'Der Laderaum hat nicht genug Platz.' : 'Munition und Proviant lädst du unter Ausrüstung.',
+      send: n => inShop ? { action: 'ws_collect', item, qty: n, from: place, place: 'hold' } : { action: 'ws_load', item, qty: n, to: 'hold' },
+    };
+    const harbour = {
+      label: 'Ins Hafenlager', max: Infinity,
+      send: n => inShop ? { action: 'ws_collect', item, qty: n, from: place, place: 'store' } : { action: 'ws_load', item, qty: n, to: 'store' },
+    };
+    if (inShop) return [aboard, harbour];
+    const fits = WS.inputsOf(shop.type).includes(item);
+    return [{
+      label: 'In die Werkstatt', max: fits ? Math.max(0, roomIn) : 0, why: fits ? 'Das Rohstofflager hat nicht genug Platz.' : `Diese Werkstatt verarbeitet kein ${good(item)}.`,
+      send: n => ({ action: 'ws_put', item, qty: n, place: place === 'ship' ? 'hold' : 'store' }),
+    }, place === 'ship' ? harbour : aboard];
+  }
+
+  /** Was unter dem Namen der Ware steht: warum sie nicht in die Werkstatt passt */
+  function goodsNote(shop, place, item) {
+    if (place === 'store' || place === 'input') return null;
+    if (!WS.inputsOf(shop.type).includes(item)) return 'wird hier nicht verarbeitet';
+    if (!usable(shop, item)) return 'erst nach einem weiteren Ausbau nutzbar';
+    return WS.inputUsed(shop) >= WS.effects(shop).capacity ? 'Rohstofflager ist voll' : null;
+  }
+
+  /** Menge wählen und verschieben, aufgeklappt unter der gewählten Ware */
+  function mover(shop, place, item, have) {
+    const list = targets(shop, place, item);
+    const slider = el('input', { type: 'range', min: 1, max: have, step: 1, disabled: ui.busy() || have < 2, ariaLabel: `Menge ${good(item)}` });
+    const number = el('input', { type: 'number', inputMode: 'numeric', min: 1, max: have, step: 1, disabled: ui.busy(), ariaLabel: `Menge ${good(item)} als Zahl` });
+    const buttons = list.map(t => btn('', () => act({ ...t.send(Math.min(amount(), t.max)), shop: shop.id })));
+    const why = el('p', { className: 'hint' });
+    const amount = () => Math.min(have, Math.max(1, Math.round(moveQty ?? have)));
+    /** Beschriftungen an die Menge anpassen, ohne neu zu zeichnen (sonst reißt das Ziehen ab) */
+    const update = (typing = false) => {
+      const n = amount();
+      slider.value = String(n);
+      if (!typing) number.value = String(n);
+      list.forEach((t, i) => { buttons[i].textContent = t.max > 0 ? `${t.label}: ${fmt(Math.min(n, t.max))}` : t.label; buttons[i].disabled = ui.busy() || t.max <= 0; });
+      why.textContent = list.filter(t => t.max < n).map(t => t.why).join(' ');
+      why.hidden = !why.textContent;
+    };
+    const set = (v, typing) => { moveQty = v; update(typing); };
+    slider.addEventListener('input', () => set(Number(slider.value)));
+    number.addEventListener('input', () => { if (number.value !== '') set(Number(number.value), true); });
+    number.addEventListener('change', () => update());
+    update();
+    return el('div', { className: 'ws-move' },
+      el('div', { className: 'ws-amount' }, slider, number,
+        btn('Hälfte', () => set(Math.ceil(have / 2)), { cls: 'plain', disabled: have < 2 }), btn('Alles', () => set(null), { cls: 'plain' })),
+      el('div', { className: 'ws-acts' }, buttons), why);
+  }
+
+  function stockView(shop) {
+    const here = isHere(shop), cap = WS.effects(shop).capacity, ship = here ? ui.goodsAt('ship') : {}, port = here ? ui.goodsAt('port') : {};
+    const aboard = Object.fromEntries(Object.entries(ship).filter(([i]) => ui.isCargo(i)));
+    const box = (place, name, goods, sub) => {
+      // Was die Werkstatt brauchen kann, steht oben
+      const list = Object.entries(goods).filter(([, n]) => n > 0).map(([item, n]) => ({ item, n, note: goodsNote(shop, place, item) })).sort((a, b) => !!a.note - !!b.note);
+      return el('div', { className: 'ws-store' },
+        el('h3', {}, name, sub ? el('small', {}, sub) : null),
+        list.length ? list.map(({ item, n, note }) => {
+          const key = `${place}:${item}`, open = here && picked === key;
+          return el('div', { className: `ws-good${open ? ' on' : ''}` },
+            el('button', { type: 'button', disabled: !here || ui.busy(), ariaExpanded: String(open), onclick: () => { picked = open ? null : key; moveQty = null; ui.clearMessage(); ui.render(); } },
+              el('b', {}, good(item)), el('span', {}, fmt(n)), note ? el('small', {}, note) : null),
+            open ? mover(shop, place, item, n) : null);
+        }) : el('p', { className: 'hint' }, 'Leer.'));
+    };
+    return el('div', { className: 'ws-paper' }, here ? el('p', { className: 'hint' }, 'Tippe eine Ware an, wähle die Menge und wohin sie soll.') : awayNote(shop),
+      el('div', { className: 'ws-cols' },
+        here ? el('section', {},
+          box('ship', 'Laderaum', aboard, `${fmt(ui.cargoCap() - ui.cargoRoom())} von ${fmt(ui.cargoCap())}`),
+          box('port', `Hafenlager in ${shop.portName}`, port)) : null,
+        el('section', {},
+          box('input', 'Werkstatt: Rohstoffe', shop.input, `${fmt(WS.inputUsed(shop))} von ${fmt(cap)}`),
+          box('store', 'Werkstatt: Fertige Ware', shop.store, `${fmt(WS.storeUsed(shop))} von ${fmt(cap)}`))));
   }
 
   /** Zahlenfeld, das beim Bestätigen schickt. Leer heißt null. */
@@ -263,7 +345,7 @@ export function createWorkshopScreen(ui) {
 
   return {
     /** Bildschirm öffnen: am liebsten mit der Werkstatt in diesem Hafen */
-    open() { closing = false; node = null; scroll.scrollTop = 0; if (!current()) selected = (shops().find(isHere) ?? shops()[0])?.id ?? 'new'; },
+    open() { closing = false; node = null; picked = null; moveQty = null; scroll.scrollTop = 0; if (!current()) selected = (shops().find(isHere) ?? shops()[0])?.id ?? 'new'; },
     render() {
       const w = ui.data().workshop;
       if (selected === 'last' && !ui.busy()) selected = shops().at(-1)?.id ?? 'new';
@@ -271,7 +353,7 @@ export function createWorkshopScreen(ui) {
       const shop = current();
       const body = w.unavailable ? el('div', { className: 'ws-paper' }, el('p', { className: 'ws-note' }, w.unavailable))
         : !shop ? buildView() : !shop.type ? buildView(shop)
-          : view === 'work' ? workView(shop) : view === 'manager' ? managerView(shop) : treeView(shop);
+          : view === 'work' ? workView(shop) : view === 'stock' ? stockView(shop) : view === 'manager' ? managerView(shop) : treeView(shop);
       const msg = ui.message();
       const many = shops().length >= WS.MAX_SHOPS;
       top.replaceChildren(
@@ -284,7 +366,7 @@ export function createWorkshopScreen(ui) {
       drawHero(shop);
       page.replaceChildren(
         shop?.type ? el('div', { className: 'ws-views', role: 'tablist' }, VIEWS.map(([id, label]) => el('button', {
-          type: 'button', role: 'tab', ariaSelected: String(view === id), className: view === id ? 'on' : '', onclick: () => { view = id; closing = false; ui.clearMessage(); ui.render(); },
+          type: 'button', role: 'tab', ariaSelected: String(view === id), className: view === id ? 'on' : '', onclick: () => show(id),
         }, label))) : el('div', { style: 'height:12px' }),
         body);
       foot.replaceChildren(msg.text ? el('p', { className: `port-msg${msg.bad ? ' bad' : ''}`, role: 'status' }, msg.text) : '');

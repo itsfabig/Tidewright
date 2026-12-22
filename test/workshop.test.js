@@ -252,6 +252,9 @@ test('Werkstatt-Anfragen werden streng geprüft', () => {
   assert.equal(ok({ action: 'ws_cash', shop: 1, gold: 1.5 }), null);
   assert.equal(ok({ action: 'ws_cash', shop: 1, gold: 0 }), null);
   assert.equal(ok({ action: 'ws_put', shop: 1, item: 'holz', qty: -1 }), null);
+  assert.equal(ok({ action: 'ws_put', shop: 1, item: 'holz', qty: 3, place: 'x' }).place, null);
+  assert.equal(ok({ action: 'ws_load', shop: 1, item: 'holz', qty: 3, to: 'x' }), null);
+  assert.equal(ok({ action: 'ws_load', shop: 1, item: 'holz', qty: 0, to: 'hold' }), null);
   assert.deepEqual(ok({ action: 'ws_collect', shop: 1, item: 'planken', place: 'x', from: 'y' }), { shop: 1, item: 'planken', qty: 0, from: 'store', place: 'store' });
   assert.equal(ok({ action: 'ws_upgrade', shop: 1, node: 'turm' }), null);
   assert.equal(ok({ action: 'ws_close' }), null);
@@ -298,6 +301,36 @@ test('Werkstätten: höchstens drei, steigender Preis, nur vor Ort bedienbar, Ka
   assert.equal(r.profile.gold, gold);
   assert.equal(r.profile.items.find(i => i.type === 'planken' && i.port).quantity, 10);
   assert.equal((await w.view(acc, 'u1')).buildGold, cost[2]);
+});
+
+test('Lager: Menge und Ort wählbar, Umladen zwischen Schiff und Hafenlager', async () => {
+  const { acc, make, act } = await bench(), w = make();
+  const me = () => acc.players.get('u1'), ship = me().ships[0].id;      // jede Buchung ersetzt das Konto, deshalb immer neu holen
+  await act(w, 'ws_build', { kind: 'saegewerk' });
+  const at = (type, where) => me().items.filter(i => i.type === type && (where === 'hold' ? i.ship === ship : i.port === 'port_royal')).reduce((a, i) => a + i.quantity, 0);
+  const total = () => me().items.reduce((a, i) => a + (i.type === 'holz' ? i.quantity : 0), 0);
+  me().items.push({ type: 'holz', name: 'Holz', category: 'rohstoff', quantity: 30, port: null, ship }, { type: 'holz', name: 'Holz', category: 'rohstoff', quantity: 20, port: 'port_royal', ship: null },
+    { type: 'holz', name: 'Holz', category: 'rohstoff', quantity: 99, port: 'eisenfels', ship: null });
+
+  await act(w, 'ws_put', { shop: 1, item: 'holz', qty: 12, place: 'hold' });
+  assert.deepEqual([at('holz', 'hold'), at('holz', 'store')], [18, 20], 'nur aus dem Laderaum');
+  await act(w, 'ws_put', { shop: 1, item: 'holz', qty: 500, place: 'store' });
+  assert.deepEqual([at('holz', 'hold'), at('holz', 'store')], [18, 0], 'höchstens, was dort liegt');
+  await assert.rejects(act(w, 'ws_put', { shop: 1, item: 'holz', qty: 1, place: 'store' }), e => /Du hast hier kein Holz/.test(e.player));
+
+  await act(w, 'ws_load', { shop: 1, item: 'holz', qty: 8, to: 'store' });
+  assert.deepEqual([at('holz', 'hold'), at('holz', 'store')], [10, 8]);
+  await act(w, 'ws_load', { shop: 1, item: 'holz', qty: 3, to: 'hold' });
+  assert.deepEqual([at('holz', 'hold'), at('holz', 'store')], [13, 5]);
+  assert.equal(total() + 32, 149, 'beim Umladen geht nichts verloren und nichts kommt dazu');
+  await assert.rejects(act(w, 'ws_load', { shop: 1, item: 'proviant', qty: 1, to: 'store' }), e => /Davon liegt nichts|Ausrüstung/.test(e.player));
+
+  // Voller Laderaum: nur der Rest passt, danach die Meldung
+  const room = me().ships[0].cargoCapacity - me().items.filter(i => i.ship === ship && ['nahrung', 'rohstoff', 'bauteil', 'handelsware'].includes(i.category)).reduce((a, i) => a + i.quantity, 0);
+  me().items.push({ type: 'hanf', name: 'Hanf', category: 'rohstoff', quantity: room - 2, port: null, ship });
+  await act(w, 'ws_load', { shop: 1, item: 'holz', qty: 5, to: 'hold' });
+  assert.deepEqual([at('holz', 'hold'), at('holz', 'store')], [15, 3]);
+  await assert.rejects(act(w, 'ws_load', { shop: 1, item: 'holz', qty: 3, to: 'hold' }), e => /Laderaum ist voll/.test(e.player));
 });
 
 test('Produktion läuft ohne den Besitzer weiter und übersteht einen Neustart', async () => {
