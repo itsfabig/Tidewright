@@ -6,7 +6,7 @@
 // rechnet damit nur Vorschauen. Zahlen: src/config/wirtschaft.js.
 //
 // Alle Werkstätten eines Spielers liegen in einem Objekt:
-//   { v: 3, nextId, shops: [Werkstatt, ...] }
+//   { v: 4, nextId, shops: [Werkstatt, ...], crew: Angestellte (src/crew/crew.js) }
 // Eine Werkstatt:
 //   id, port
 //   type      Schlüssel aus WORKSHOP_TYPES (null: alte Werkstatt, Handwerk noch nicht gewählt)
@@ -26,6 +26,10 @@
 //   rest      weitere angesparte Bruchteile: { lohn, meister, 'in:holz' }
 //   halt      warum die Produktion steht (Schlüssel aus HALT) oder null
 //   report    was seit der letzten Kenntnisnahme passiert ist
+//   staff     wer hier gerade arbeitet: { by: 'manager', boost } | { by: 'self' } (der Spieler,
+//             ohne Lohn, aber auch ohne Einkauf und Verkauf) | { by: null } (niemand, sie steht).
+//             Setzt der Server vor jedem Takt (crew.js, staffShops), gespeichert wird es nicht.
+//             Fehlt es, gilt ein Verwalter ohne Boni.
 //
 // Der Verwalter handelt mit dem Markt der Insel über ein kleines
 // Schnittstellen-Objekt, damit die Regeln ohne Server testbar bleiben:
@@ -34,6 +38,8 @@
 // =====================================================================
 
 import { GOODS, RECIPES, WORKSHOP, WORKSHOP_TYPES } from '../config/wirtschaft.js';
+import { BONUS_CAPS } from '../config/mannschaft.js';
+import { emptyCrew, restoreCrew, crewForOldShops } from '../crew/crew.js';
 import { unitPrice, buyTotal, sellTotal } from '../port/rules.js';
 
 export { RECIPES, WORKSHOP, WORKSHOP_TYPES };
@@ -49,6 +55,8 @@ export const HALT = {
   rezept: 'Kein Rezept gewählt',
   ziel: 'Ziel erreicht',
   voll: 'Lager für fertige Ware ist voll',
+  verwalter: 'Kein Verwalter, und du bist nicht im Hafen',
+  leer: 'Rohstoffe fehlen. Bring welche ins Lager oder setz einen Verwalter ein',
   rohstoffe: 'Rohstoffe fehlen, und der Verwalter darf sie nicht nachkaufen',
   preis: 'Rohstoffe sind teurer als deine Preisgrenze',
   markt: 'Der Markt hat zu wenig Rohstoffe',
@@ -64,7 +72,7 @@ const pull = (obj, item, n) => { obj[item] -= n; if (obj[item] <= 0) delete obj[
 // ------------------------------------------------------------ Anlegen und Laden
 
 export const newReport = now => ({ since: now, made: {}, bought: {}, sold: {}, wages: 0, masters: { n: 0, gold: 0 } });
-export const emptyWorkshops = () => ({ v: 3, nextId: 1, shops: [] });
+export const emptyWorkshops = () => ({ v: 4, nextId: 1, shops: [], crew: emptyCrew() });
 
 export function createShop(id, port, type, now = 0) {
   return {
@@ -159,6 +167,7 @@ export function restoreWorkshops(data, now = 0) {
       if (Object.hasOwn(RECIPES, j?.item ?? '') && Number.isInteger(j.qty) && j.qty > 0) put(s.store, j.item, j.qty);
     }
     all.shops.push(s);
+    all.crew = crewForOldShops(all.shops, () => 0, now);
     return all;
   }
   for (const d of data.shops) {
@@ -180,6 +189,9 @@ export function restoreWorkshops(data, now = 0) {
     all.shops.push(s);
   }
   all.nextId = Math.max(1, Number(data.nextId) | 0, ...all.shops.map(s => s.id + 1));
+  // Vor Version 4 lief jede Werkstatt von allein
+  all.crew = data.crew ? restoreCrew(data.crew, all.shops, item => ['nahrung', 'rohstoff', 'bauteil', 'handelsware'].includes(GOODS[item].category))
+    : crewForOldShops(all.shops, s => (s.recipe ? 100 : 0) + levelsUsed(s), now);
   return all;
 }
 
@@ -220,6 +232,12 @@ export function effects(shop) {
     for (const k of PERK_LEVELS) if (shop.perks[line + k] && levelOf(shop, line) >= k) add(LINES[line].perks[k][shop.perks[line + k]]);
   }
   fx.capacity *= fx.space;
+  // Der Verwalter hilft nur bis zur gemeinsamen Obergrenze, der Ausbau selbst zählt immer voll
+  for (const [k, n] of Object.entries(shop.staff?.boost ?? {})) {
+    const own = k === 'speed' ? fx.speed - 1 : fx[k];
+    fx[k] += Math.max(0, Math.min(n, BONUS_CAPS[k] - own));
+  }
+  if (shop.staff?.by === 'self') { fx.wage = 1; fx.buy = fx.sell = 0; }        // sich selbst zahlt man keinen Lohn
   return fx;
 }
 
@@ -328,7 +346,8 @@ function startBatch(shop, market, recipe, target) {
   const extra = shop.extra + b.bonus, out = b.out + Math.floor(extra + 1e-9);
   if (storeUsed(shop) + out > fx.capacity) return 'voll';
   const have = batchesInStock(shop, b);
-  if (have < WORKSHOP.bufferBatches * fx.supply / 2) {
+  if (!market) { if (have < 1) return 'leer'; }
+  else if (have < WORKSHOP.bufferBatches * fx.supply / 2) {
     const why = restock(shop, b, market);
     if (why && have < 1) return why;
   }
@@ -365,7 +384,11 @@ function finishBatch(shop) {
  */
 export function advance(shop, seconds, market) {
   let time = seconds;
-  sellOff(shop, market);
+  const by = shop.staff ? shop.staff.by : 'manager';
+  if (!by) { shop.halt = shop.recipe || shop.batch ? 'verwalter' : 'rezept'; return; }
+  if (by === 'self') market = null;                        // Einkauf und Verkauf erledigt nur ein Verwalter
+  if (market) sellOff(shop, market);
+  if (shop.batch) shop.halt = null;
   for (;;) {
     if (!shop.batch) {
       shop.halt = startBatch(shop, market, shop.recipe, shop.target);
@@ -376,7 +399,7 @@ export function advance(shop, seconds, market) {
     if (left > 1e-9) { shop.batch.left = left; return; }
     time -= shop.batch.left / speed;
     finishBatch(shop);
-    sellOff(shop, market);
+    if (market) sellOff(shop, market);
   }
 }
 

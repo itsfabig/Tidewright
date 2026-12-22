@@ -214,7 +214,7 @@ function updateShip(state, s, dt, events) {
   }
 
   // Nachladen: hängt von der Mannschaft ab, Reparaturen bremsen
-  const rl = dt * cf * (busy ? 0.5 : 1);
+  const rl = dt * cf * (busy ? 0.5 : 1) * (s.reloadMul ?? 1);
   s.reload.port = Math.max(0, s.reload.port - rl);
   s.reload.starboard = Math.max(0, s.reload.starboard - rl);
 
@@ -226,8 +226,9 @@ function updateShip(state, s, dt, events) {
   // Reparaturen
   for (const kind of ['hull', 'rig']) {
     const r = s.repair[kind];
-    if (r.cd > 0) r.cd = Math.max(0, r.cd - dt);
-    if (r.t > 0) { r.t -= dt; if (r.t <= 0) { r.t = 0; finishRepair(s, kind, events); } }
+    const rd = dt * (s.repairMul ?? 1);
+    if (r.cd > 0) r.cd = Math.max(0, r.cd - rd);
+    if (r.t > 0) { r.t -= rd; if (r.t <= 0) { r.t = 0; finishRepair(s, kind, events); } }
   }
 
   // Wasser: Lecks gegen Pumpen

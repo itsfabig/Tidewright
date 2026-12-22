@@ -35,6 +35,7 @@
 //   { type: 'docked', port, outcome, wins, gold, mail, mailLost, cargo, profile, lost? }   (mail: Lohn der Postfahrt)
 //        lost: { ship, payout, replaced } nach einer Niederlage: Das Schiff ist weg
 //   { type: 'charter', text, bad, profile?, mine }   Neues von einem angeheuerten Kapitän (charters.mjs)
+//   { type: 'crew', text, bad, profile? }            Neues aus der eigenen Mannschaft (crew.mjs)
 //   { type: 'profile', profile, error? }   (Anmeldung)
 //   { type: 'kicked', reason }             dasselbe Konto hat sich woanders angemeldet
 // =====================================================================
@@ -48,6 +49,7 @@ import { staticHandler } from '../scripts/serve.mjs';
 import { createWorld, loadoutFromDb, conditionForDb, TICK } from './world.mjs';
 import { createObserver, adminAccess, goodsText } from './observer.mjs';
 import { sanitizeWorkshopRequest, createWorkshops } from './workshops.mjs';
+import { sanitizeCrewRequest, createCrew } from './crew.mjs';
 import { sanitizeCharterRequest, createCharters } from './charters.mjs';
 import { createOrders, mailOffers } from './orders.mjs';
 import { SHIP_TYPES, insuranceCost, insurancePays, resaleValue, builtIn, insurable, sellable, randomShipName } from '../src/config/schiffe.js';
@@ -86,6 +88,7 @@ export function sanitizePortRequest(msg) {
   if (a === 'ship_buy') return typeof msg.shipType === 'string' && Object.hasOwn(SHIP_TYPES, msg.shipType) ? { action: a, args: { type: msg.shipType } } : null;
   if (a === 'ship_switch') return typeof msg.ship === 'string' && msg.ship.length <= 64 ? { action: a, args: { ship: msg.ship } } : null;
   if (a === 'ship_insure' || a === 'ship_sell') return { action: a, args: {} };
+  if (typeof a === 'string' && a.startsWith('crew_')) return sanitizeCrewRequest(msg);
   if (typeof a === 'string' && a.startsWith('cap_')) return sanitizeCharterRequest(msg);
   if (typeof a === 'string' && a.startsWith('ws_')) return sanitizeWorkshopRequest(msg);
   return null;
@@ -115,7 +118,13 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
   const world = createWorld({
     economy: saved, onVoyageEnd, onEvents: list => observer.worldEvents(list), ...worldOpts,
     captains: worldOpts.captains === false ? { pool: [] } : { ...worldOpts.captains, onArrive: e => charters.arrived(e), onLost: e => charters.lost(e), onShelter: e => charters.shelter(e) },
+    fleet: { presence, onDock: (u, r) => crew.onDock(u, r), onLost: u => crew.onLost(u), onWin: (u, w) => crew.onWin(u, w) },
   });
+  /** Wo ist dieser Kapitän? { playerId, port (null auf See), voyage } oder null, wenn er nicht verbunden ist */
+  function presence(captain) {
+    for (const [playerId, c] of conns) if (c.captain === captain && !c.admin) return { playerId, port: c.port, voyage: world.voyageOf(playerId) };
+    return null;
+  }
   const observer = createObserver({ world });
   const orders = createOrders({
     eco: () => world.economy, now: () => world.state.time,
@@ -125,7 +134,19 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     eco: () => world.economy, timeScale: worldOpts.economySpeed ?? 1, log,
     ...(manual ? { now: () => Math.round(world.state.time * 1000) } : {}),
     blocked: (port, item) => !!orders.find(port, item),
+    portOf: captain => presence(captain)?.port ?? null,
     note: (text, port) => observer.note('werkstatt', text, { port }),
+  });
+  /** Neuigkeit sofort an den Browser des Spielers, falls er verbunden ist */
+  function tell(owner, msg) {
+    for (const conn of conns.values()) if (conn.captain === owner) send(conn.ws, msg);
+  }
+  const crew = createCrew({
+    workshops, log, presence, fleet: () => world.fleet, eco: () => world.economy, wind: () => world.state.wind,
+    ...(manual ? { now: () => Math.round(world.state.time * 1000) } : {}),
+    blocked: (port, item) => !!orders.find(port, item),
+    onNews: (owner, { text, bad, profile }) => tell(owner, { type: 'crew', text, bad, profile: profile ?? undefined }),
+    note: (text, port) => observer.note('mannschaft', text, { port }),
   });
   if (accounts?.workshopsAll) await workshops.loadAll(accounts);
   const charters = createCharters({
@@ -133,9 +154,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     ...(manual ? { now: () => world.state.time } : {}),
     note: (text, port) => observer.note('auftrag', text, { port }),
     onNews(owner, { text, bad, profile }) {
-      for (const conn of conns.values()) {
-        if (conn.captain === owner) send(conn.ws, { type: 'charter', text, bad, profile: profile ?? undefined, mine: charters.running(owner) });
-      }
+      tell(owner, { type: 'charter', text, bad, profile: profile ?? undefined, mine: charters.running(owner) });
     },
   });
   if (accounts?.chartersAll) await charters.loadAll(accounts);
@@ -187,7 +206,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       if (msg.type === 'hello') hello(id, msg);
       else if (msg.type === 'input') world.input(id, msg.cmd);
       else if (msg.type === 'autopilot') {
-        const { error } = world.autopilot(id, msg.points ?? null);
+        const { error } = world.autopilot(id, msg.points ?? null, crew.mate(conn.captain));
         if (error) send(ws, { type: 'autopilot', error });
       }
       else if (msg.type === 'auth') authenticate(id, msg.token);
@@ -431,7 +450,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       else if (req.action.startsWith('ship_')) res = await shipAction(conn, req);
       else if (req.action === 'mail' || req.action === 'mail_drop') res = mailAction(conn, req);
       else if (req.action.startsWith('cap_')) res = await charters.action(conn.store, captain, req, { port: conn.port, name: who(conn) });
-      else if (req.action.startsWith('ws_')) {
+      else if (req.action.startsWith('ws_') || req.action.startsWith('crew_')) {
         res = await workshops.action(conn.store, captain, req, { port: conn.port, name: who(conn) });
         if (req.action === 'ws_seen') conn.report = false;
         if (/^ws_(build|type|set|upgrade|close)$/.test(req.action)) {
@@ -515,7 +534,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       conn.port = null;
       conn.report = false;
       workshops.startReport(captain);
-      reply({ profile: lo.profile, mail: orders.mailOf(captain), charters: charters.running(captain) });
+      reply({ profile: lo.profile, mail: orders.mailOf(captain), charters: charters.running(captain), mate: crew.mate(captain) });
     } catch (err) {
       if (!err.player) log(`Auslaufen fehlgeschlagen: ${err.message}`);
       reply({ error: err.player || 'Die Datenbank antwortet gerade nicht.' });
@@ -547,6 +566,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     const post = orders.mailOf(captain);
     const mail = post && outcome === 'angelegt' && post.to === port && voyage.origin !== port ? post.reward : 0;
     const mailLost = !!post && lost;
+    if (outcome === 'angelegt' && voyage.origin !== port) crew.trip(captain);
     if (mail || mailLost) orders.dropMail(captain);
     if (mail) observer.note('auftrag', `${voyage.name} bringt die Post nach ${where}, ${mail} Gold`, { port });
     observer.note(lost ? 'kampf' : 'hafen', lost
@@ -610,12 +630,12 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
   if (manual) {
     let ticks = 0;
     return {
-      world, guests, observer, orders, workshops, charters, connect,
+      world, guests, observer, orders, workshops, charters, crew, connect,
       /** Welt um so viele Sekunden weiterrechnen, so schnell der Rechner kann */
       advance(seconds) {
         for (let n = Math.round(seconds / TICK); n > 0; n--) {
           if (world.tick()) orders.update();
-          if (++ticks % Math.round(1 / TICK) === 0) { workshops.tick(); charters.tick(); }
+          if (++ticks % Math.round(1 / TICK) === 0) { workshops.tick(); crew.tick(); charters.tick(); }
         }
       },
     };
@@ -637,14 +657,14 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
   const saveWorld = () => accounts?.saveWorld?.(world.economy).catch(err => log(`Wirtschaft nicht gespeichert: ${err.message}`));
   const saveAll = () => Promise.all([saveWorld(), workshops.save()]);
   const saver = accounts ? setInterval(saveAll, SAVE_EVERY * 1000) : null;
-  const crafting = setInterval(() => { workshops.tick(); charters.tick(); }, 1000);
+  const crafting = setInterval(() => { workshops.tick(); crew.tick(); charters.tick(); }, 1000);
 
   return new Promise((ok, fail) => {
     http.once('error', fail);
     http.listen(port, host, () => {
       const actual = http.address().port;
       ok({
-        port: actual, world, guests, saveWorld, saveAll, observer, orders, workshops, charters,
+        port: actual, world, guests, saveWorld, saveAll, observer, orders, workshops, charters, crew,
         close: () => new Promise(done => {
           clearInterval(loop);
           clearInterval(crafting);
