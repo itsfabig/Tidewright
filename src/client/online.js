@@ -16,6 +16,7 @@
 import * as Sim from '../sim/index.js';
 import { MAP, nearestPort, safeZoneAt, islandById } from '../world/map.js';
 import { GOODS } from '../world/economy.js';
+import { CONVOY } from '../config/pve.js';
 import { weatherAt, WEATHER_TYPES, CALM_RULES, JURY_RIG } from '../world/weather.js';
 import { createInput } from './input.js';
 import { createSound } from './sound.js';
@@ -65,6 +66,7 @@ let net = null, account = null, kickedReason = '';
 let dockedAt = 'port_royal';        // Hafen, in dem wir liegen (null = auf See)
 let lastPort = null;                // Hafen, aus dem wir ausgelaufen sind
 let mail = null;                    // angenommene Postfahrt { from, to, reward }
+let daily = null;                   // Tagesaufträge { list }
 let gold = null;                    // Gold laut letztem Profil
 const cache = new Map();            // Schiffe aus dem letzten Snapshot (für ferne Schiffe)
 
@@ -133,6 +135,7 @@ net = connect(new URLSearchParams(location.search).get('server') || defaultUrl()
     } else if (msg.type === 'port') {
       if (msg.profile) setCaptain(msg.profile);
       if (msg.mail) setMail(msg.mail.current);
+      if (msg.workshop) daily = msg.workshop.daily ?? null;
       if (msg.tavern) setHired(msg.tavern.mine);
       if (msg.port) dockedAt = msg.port.id;          // Schiff gewechselt: anderer Hafen
       Guide.onPort(msg);
@@ -144,6 +147,7 @@ net = connect(new URLSearchParams(location.search).get('server') || defaultUrl()
     else if (msg.type === 'autopilot') banner('Kurs nicht möglich', msg.error, true);
     else if (msg.type === 'charter') charterNews(msg);
     else if (msg.type === 'crew') crewMessage(msg);
+    else if (msg.type === 'daily') dailyNews(msg);
     else if (msg.type === 'kicked') kickedReason = msg.reason;
   },
 });
@@ -179,6 +183,24 @@ function crewMessage(msg) {
   else banner('Nachricht aus der Mannschaft', msg.text, msg.bad);
 }
 
+/** Fortschritt bei einem Tagesauftrag. Auf See erst nach der Meldung vom Sieg, sonst überdeckt er sie. */
+function dailyNews(msg) {
+  daily = msg.daily ?? daily;
+  if (port.isOpen) port.refresh();
+  else if (msg.done || msg.bad) setTimeout(() => { if (me) banner(msg.bad ? 'Geleit gescheitert' : 'Tagesauftrag', msg.text, msg.bad); }, 2600);
+}
+
+/** Kurzfassung der offenen Tagesaufträge für die Statuszeile, solange etwas angefangen ist */
+function dailyText() {
+  const convoy = state.ships.find(s => s.mine && / \(Geleit\)$/.test(s.name));
+  const parts = (daily?.list ?? []).filter(j => !j.done && j.type !== 'geleit' && j.n > 0).map(j => `${j.type === 'bergung' ? 'Treibgut' : 'Piraten'} ${j.n}/${j.goal}`);
+  if (convoy) {
+    const p = Sim.getShip(state, 'player'), d = Math.round(Math.hypot(convoy.x - p.x, convoy.y - p.y));
+    parts.unshift(`Geleit: ${d} m entfernt${d > CONVOY.guard ? ', bleib näher dran!' : ''}`);
+  }
+  return parts.length ? ` · ${parts.join(' · ')}` : '';
+}
+
 function applySnapshot(msg) {
   const rename = toWorldView(msg, cache, Sim.createShip);
   state = msg.state; me = msg.you; hold = msg.hold; auto = msg.auto ?? null;
@@ -201,9 +223,9 @@ function worldBanners(events) {
     if (e.type === 'autopilot' && e.reason === 'ausweichen') { Sound.cue('alarm'); banner('Der Steuermann weicht aus', `Feind voraus, er hält auf ${islandById(e.port)?.name} zu`, true); }
     else if (e.type === 'autopilot') autopilotOff(e.reason);
     else if (e.type === 'loot' && e.ship === 'player') banner('Beute!', goodsText(e.items));
-    else if (e.type === 'victory' && e.ship === 'player') banner('Sieg!', `${e.victim} ist besiegt${e.bounty ? `, ${e.bounty} Gold Kopfgeld` : ''}`);
+    else if (e.type === 'victory' && e.ship === 'player') banner('Sieg!', `${e.victim} ist besiegt${e.bounty ? `, ${e.bounty} Gold Kopfgeld. Segle über die Kisten!` : ''}`);
     else if (e.type === 'jettison' && state.enemyId === e.ship) banner('Ladung über Bord!', 'Der Händler wirft Ware ab, sie treibt als Kiste im Wasser');
-    else if (e.type === 'struck' && e.ship !== 'player' && state.enemyId === e.ship) banner('Flagge gestrichen!', 'Segel über die Kiste, um die Beute einzusammeln');
+    else if (e.type === 'struck' && e.ship !== 'player' && state.enemyId === e.ship) banner('Flagge gestrichen!', 'Segle über die Kisten, um das Treibgut zu bergen');
   }
 }
 
@@ -298,6 +320,7 @@ function updateSea(player) {
       : `Nächster Hafen: ${island.name}, ${(dist / 1000).toFixed(1).replace('.', ',')} km`;
     const goal = mail && islandById(mail.to);
     if (goal) text += ` · Post: ${goal.name} ${(Math.hypot(goal.port.x - player.x, goal.port.y - player.y) / 1000).toFixed(1).replace('.', ',')} km`;
+    text += dailyText();
     if (hold) text += ` · Laderaum ${load}/${hold.cap}`;
     seaEl.classList.toggle('safe', !!player.protected);
   }
@@ -323,6 +346,7 @@ function castOff(msg) {
   if (msg.profile) setCaptain(msg.profile);
   setMail(msg.mail);
   setHired(msg.charters);
+  if (msg.daily) daily = msg.daily;
   Chart.setMate(msg.mate);
   Guide.onSailed();
   lastPort = dockedAt; dockedAt = null;

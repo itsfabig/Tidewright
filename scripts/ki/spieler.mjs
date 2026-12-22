@@ -27,6 +27,8 @@ import { manageCrew, veterans } from './mannschaft.mjs';
  * Spielstile. on/off: Minuten online und offline im Wechsel. dwell: Sekunden im Hafen.
  * shops: höchstens so viele Werkstätten. local: Werkstatt läuft allein über den Verwalter.
  * crew: diese Angestellten will er haben, in dieser Reihenfolge (mannschaft.mjs).
+ * pve: jagt nur Piraten, greift nie andere Spieler oder Händler an und bringt gute Beute gleich heim.
+ * daily: erledigt die Tagesaufträge (Jagd, Bergung, Geleit).
  * upgrades: 'nie', 'lohnt' oder 'alles' (siehe werkstatt.mjs). maxCargo: Lust auf Handel.
  */
 export const STYLES = {
@@ -34,7 +36,9 @@ export const STYLES = {
   geleit:     { label: 'Händler mit Geleit', on: 120, off: 120, dwell: [30, 90], shops: 0, crew: ['krieger', 'krieger'], upgrades: 'nie', maxCargo: 999 },
   handwerker: { label: 'Handwerker', on: 120, off: 120, dwell: [40, 120], shops: 2, crew: ['verwalter', 'verwalter'], upgrades: 'lohnt', maxCargo: 999 },
   ausbauer:   { label: 'Handwerker (baut alles aus)', on: 120, off: 120, dwell: [40, 120], shops: 1, crew: ['verwalter', 'haendler'], upgrades: 'alles', maxCargo: 999 },
-  pirat:      { label: 'Pirat', on: 90, off: 150, dwell: [30, 90], shops: 0, crew: ['krieger', 'krieger'], upgrades: 'nie', maxCargo: 0, hunts: true },
+  pirat:      { label: 'Pirat', on: 90, off: 150, dwell: [30, 90], shops: 0, crew: ['krieger', 'krieger'], upgrades: 'nie', maxCargo: 0, hunts: true, daily: true },
+  abend:      { label: 'Abends am PC (Tagesaufträge)', on: 60, off: 1380, dwell: [30, 90], shops: 0, crew: [], upgrades: 'nie', maxCargo: 0, hunts: true, pve: true, daily: true },
+  jaeger:     { label: 'Piratenjäger', on: 120, off: 120, dwell: [30, 90], shops: 0, crew: ['krieger', 'krieger'], upgrades: 'nie', maxCargo: 0, hunts: true, pve: true, daily: true },
   cozy:       { label: 'Cozy', on: 40, off: 200, dwell: [90, 240], shops: 1, crew: ['verwalter'], upgrades: 'lohnt', maxCargo: 40, local: true },
   // Nur über --gilde: Die Aufgabe jedes Mitglieds steht in gilde.mjs
   gilde:      { label: 'Gilde', on: 180, off: 120, dwell: [30, 90], shops: 0, crew: ['haendler', 'haendler'], upgrades: 'nie', maxCargo: 999, group: true },
@@ -86,7 +90,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
   const stats = {
     captain, name, style, online: 0, trips: 0, tripSeconds: 0, sorties: 0, wins: 0, losses: 0, stuck: 0, stuckSeconds: 0, jams: 0, rations: 0,
     flow: {}, traded: {}, shops: {}, errors: {}, firstShop: null, role: guild?.role ?? null, lostTo: {}, lostGoods: 0, blocked: 0, seated: 0, crewLost: 0, crew: [],
-    early: {}, rebuilt: [],       // verdient nach EARLY Minuten online, Minuten online vom Totalverlust bis zum nächsten Schiff
+    daily: 0, early: {}, rebuilt: [],       // verdient nach EARLY Minuten online, Minuten online vom Totalverlust bis zum nächsten Schiff
   };
   const online = () => stats.online + (mode === 'offline' ? 0 : now() - since);
   let broke = null;                // Online-Zeit beim Verlust des letzten Schiffs
@@ -196,12 +200,12 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
     b.n += n; b.cost -= d;
     return n;
   }
-  async function sell(item, n, place = 'hold') {
+  async function sell(item, n, place = 'hold', kind = 'verkauf') {
     if (n < 1) return;
-    const d = await act({ action: 'trade', item, qty: -n, place }, 'verkauf');
+    const d = await act({ action: 'trade', item, qty: -n, place }, kind);
     if (d == null) return;
     const bonus = Number(/Davon (\d+) Gold Bonus/.exec(view.message ?? '')?.[1] ?? 0);
-    book('verkauf', -bonus); book('stadtauftrag', bonus);
+    book(kind, -bonus); book('stadtauftrag', bonus);
     stats.traded[item] = (stats.traded[item] || 0) + n;
     // Zuerst gilt die eigene Produktion als verkauft
     let rest = n;
@@ -435,6 +439,11 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
     const here = view.port.id;
     fresh.clear();
     for (const s of shopsHere()) await tend(s);
+    for (const j of view.workshop.daily?.list ?? []) if (S.daily && j.done && !j.paid) {
+      if (await act({ action: 'daily_claim', id: j.id }, 'tagesauftrag') == null) continue;
+      stats.daily++;
+      for (const [item, n] of Object.entries(j.goods)) await sell(item, n, 'store', 'tagesware');
+    }
     const keep = reserved();
     for (const [item, n] of Object.entries(hold())) if (!keep.has(item)) await sellSmart(item, n);
     await fitOut();
@@ -457,6 +466,8 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
     armed = ['rundkugel', 'kettenkugel', 'kartaetsche'].reduce((a, t) => a + count(t, 'hold'), 0) >= 50;
     // Ein Räuber der Gilde ohne Geld für Reparatur und Munition verdient es sich erst wieder mit Handel
     if (guild && (view.profile.gold < 250 || ship().hull < 70 || ship().rig < 70)) armed = false;
+    const convoy = S.daily && armed && view.workshop.daily?.list.find(j => j.type === 'geleit' && !j.done && j.from === here);
+    if (convoy && !convoy.on) await act({ action: 'daily_convoy', id: convoy.id, on: true });
     route = S.hunts && armed ? { dest: null, cargo: [] } : chooseRoute(wantPort, guild?.post !== here && view.profile.gold >= SEAT_GOLD ? guild?.post : null);
     if (route.dest) {
       // Baumaterial, das es am Ziel des Ausbaus nicht gibt, unterwegs einsammeln
@@ -560,13 +571,27 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
     return { rudder: helm(s, mem.course), sailSet: arriveAt && dist(s, target) < arriveAt ? 0.5 : 1 };
   }
 
+  /** Geleitschutz: neben dem Händler bleiben, wer ihn jagt, wird angegriffen */
+  function guard(st, s, others, attacker, unit) {
+    const c = Sim.getShip(st, unit.shipId);
+    if (!c?.alive) return null;
+    const foe = attacker ?? others.find(o => o.kind === 'pirate' && !o.protected && (o.hunting === c.id || dist(o, c) < 500));
+    if (foe) return dist(foe, s) < 450 ? Sim.think(st, s.id, foe.id, CONTROL, { skill: 0.7 }) : sailTo(MAP, s, foe, st.wind, mem);
+    const goal = islandById(unit.dest).port;
+    if (dist(c, goal) < 700 && dist(c, s) < 900) return sail(s, goal, st);
+    return dist(c, s) > 250 ? sailTo(MAP, s, c, st.wind, mem) : { rudder: helm(s, courseTo(MAP, s, goal, st.wind, mem)), sailSet: dist(s, goal) < dist(c, goal) ? 0.5 : 1 };
+  }
+
   function hunt(st, s, others, attacker, near) {
+    const convoy = world.convoys.of(id), cmd = convoy && guard(st, s, others, attacker, convoy);
+    if (cmd) return cmd;
     const h = world.holdOf(id);
     const weak = s.structure < s.structureMax * 0.55 || total(s.ammoStock) < 30;
-    if (weak || total(h?.items) > h.cap * 0.6 || st.time - seaSince > 900) return sail(s, nearestPort(MAP, s.x, s.y).island.port, st);
+    const rich = S.pve && Object.entries(h?.items ?? {}).reduce((a, [i, n]) => a + n * GOODS[i].base, 0) > 500;
+    if (weak || rich || total(h?.items) > h.cap * 0.6 || st.time - seaSince > 900) return sail(s, nearestPort(MAP, s.x, s.y).island.port, st);
     const power = HULLS.indexOf(s.hull) + 1;
     const prey = attacker ?? others.filter(o => !o.protected && o.team !== s.team && !safeZoneAt(MAP, o.x, o.y)
-      && (o.kind === 'pirate' ? (o.tier ?? 1) <= power - (s.structure < s.structureMax * 0.8 ? 1 : 0) : o.gunsFitted <= s.gunsFitted) && dist(o, s) < 1500).sort(near)[0];
+      && (o.kind === 'pirate' ? (o.tier ?? 1) <= power - (s.structure < s.structureMax * (S.pve ? 0.95 : 0.8) ? 1 : 0) : !S.pve && o.gunsFitted <= s.gunsFitted) && dist(o, s) < 1500).sort(near)[0];
     const crate = st.crates.filter(c => dist(c, s) < 900 && !safeZoneAt(MAP, c.x, c.y)).sort(near)[0];
     if (crate && (!prey || dist(crate, s) < dist(prey, s))) return sailTo(MAP, s, crate, st.wind, mem, { arrive: 150 });
     if (prey) return dist(prey, s) < 450 ? Sim.think(st, s.id, prey.id, CONTROL, { skill: 0.7 }) : sailTo(MAP, s, prey, st.wind, mem);

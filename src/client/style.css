@@ -317,3 +317,6 @@ body.touch #salvo{top:50%}
 .port-row small.port-order{color:var(--ok)}
 /* Zwischen Minikarte und Schiffskarte mittig, damit die längere Zeile mit Postziel nichts verdeckt */
 @media(min-width:1001px){body:not(.touch) #seaStatus{left:calc(50% + 28px)}}
+
+/* Tagesaufträge */
+.port-row.daily.paid{opacity:.55}
