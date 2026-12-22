@@ -57,8 +57,8 @@ class LocalSocket extends EventEmitter {
   terminate() { this.close(); }
 }
 
-/** captain: Konto-ID, token: Zugang dazu (createMemoryAccounts). random: Zufall mit Startwert. upgrades: Ausbau-Verhalten statt dem des Stils. guild: { group, role, post, blocks, ring } aus gilde.mjs, dazu gold und give(captain, gold) für eine reiche Gilde. foe(shipId): gegen wen er verloren hat ('gilde', 'spieler', 'npc') */
-export function createPlayer({ server, captain, token, name, style, random, alwaysOn = false, upgrades = null, guild = null, foe = () => 'npc' }) {
+/** captain: Konto-ID, token: Zugang dazu (createMemoryAccounts). random: Zufall mit Startwert. upgrades: Ausbau-Verhalten statt dem des Stils. prebuilt: Werkstätten sind ab dem Bau ausgebaut (BUILDS in werkstatt.mjs). guild: { group, role, post, blocks, ring } aus gilde.mjs, dazu gold und give(captain, gold) für eine reiche Gilde. foe(shipId): gegen wen er verloren hat ('gilde', 'spieler', 'npc') */
+export function createPlayer({ server, captain, token, name, style, random, alwaysOn = false, upgrades = null, prebuilt = null, guild = null, foe = () => 'npc' }) {
   const S = { ...STYLES[style], ...(upgrades && STYLES[style].shops ? { upgrades } : {}), ...(guild?.role === 'raeuber' ? { hunts: true } : {}) }, { world } = server;
   const now = () => world.state.time;
   const between = ([a, b]) => a + random() * (b - a);
@@ -74,7 +74,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
   const basis = {};              // Einkaufswert der eigenen Ware { ware: { n, cost } }
   const made = {};               // abgeholte eigene Ware { ware: [{ shop, n }] }, für die Abrechnung je Werkstatt
   const lastReport = new Map();
-  const plannedNode = {};        // Werkstatt-ID -> Ausbau, auf den er hinarbeitet
+  const plannedLine = {};        // Werkstatt-ID -> Grundlinie, auf deren nächste Stufe er hinarbeitet
   const stats = {
     captain, name, style, online: 0, trips: 0, tripSeconds: 0, sorties: 0, wins: 0, losses: 0, stuck: 0, stuckSeconds: 0, jams: 0, shortCrew: 0,
     flow: {}, traded: {}, shops: {}, errors: {}, firstShop: null, role: guild?.role ?? null, lostTo: {}, lostGoods: 0, blocked: 0, seated: 0,
@@ -146,7 +146,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
 
   const ledger = shop => stats.shops[shop.id] ??= {
     port: shop.port, type: shop.type, since: now(), build: 0, upgradeGold: 0, upgradeGoods: 0, inputs: 0, sales: 0,
-    managerBuy: 0, managerSell: 0, wages: 0, made: {}, nodes: [],
+    managerBuy: 0, managerSell: 0, wages: 0, made: {}, levels: 0,
   };
   function takeBasis(item, n) {
     const b = basis[item];
@@ -188,11 +188,11 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
   function harvest() {
     for (const s of server.workshops.entries.get(captain)?.all.shops ?? []) {
       const l = ledger(s), r = s.report, sum = o => Object.values(o).reduce((a, t) => a + t.gold, 0);
-      const cur = { since: r.since, buy: sum(r.bought), sell: sum(r.sold), wages: r.wages, made: { ...r.made } };
+      const cur = { since: r.since, buy: sum(r.bought), sell: sum(r.sold) + r.masters.gold, wages: r.wages, made: { ...r.made } };
       const last = lastReport.get(s.id)?.since === r.since ? lastReport.get(s.id) : { buy: 0, sell: 0, wages: 0, made: {} };
       l.managerBuy += cur.buy - last.buy; l.managerSell += cur.sell - last.sell; l.wages += cur.wages - last.wages;
       for (const [i, n] of Object.entries(cur.made)) l.made[i] = (l.made[i] || 0) + n - (last.made[i] ?? 0);
-      l.nodes = [...s.nodes];
+      l.levels = WS.levelsUsed(s);
       lastReport.set(s.id, cur);
     }
   }
@@ -202,29 +202,29 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
   const shopsHere = () => view.workshop.shops.filter(s => s.port === view.port.id);
   const shopNow = shop => view.workshop.shops.find(s => s.id === shop.id);
 
-  /** Ausbauten, auf die der Spieler gerade hinarbeitet: [{ shop, node, missing }] */
+  /** Ausbauten, auf die der Spieler gerade hinarbeitet: [{ shop, line, next, missing }] */
   function projects() {
     return view.workshop.shops.map(shop => {
-      if (shop.upgrade || shop.nodes.includes(plannedNode[shop.id])) delete plannedNode[shop.id];
+      if (shop.upgrade || !WS.nextLevel(shop, plannedLine[shop.id] ?? 'tempo')) delete plannedLine[shop.id];
       // Ein Vorhaben bleibt, bis es gebaut ist, sonst kauft und verkauft er ständig Baumaterial
-      if (!plannedNode[shop.id]) {
-        const next = Plan.nextUpgrade(shop, view.board, { mode: S.upgrades });
-        if (!next || view.profile.gold < Plan.upgradeCost(next, view.board, shop.port) * 1.15 + RESERVE * 3) return null;
-        plannedNode[shop.id] = next;
+      if (!plannedLine[shop.id]) {
+        const line = Plan.nextUpgrade(shop, view.board, { mode: S.upgrades, local: S.local });
+        if (!line || view.profile.gold < Plan.upgradeCost(shop, line, view.board) * 1.15 + RESERVE * 3) return null;
+        plannedLine[shop.id] = line;
       }
-      const node = plannedNode[shop.id];
+      const line = plannedLine[shop.id], next = WS.nextLevel(shop, line);
       const missing = {};
-      for (const [i, n] of Object.entries(WS.TREE[node].items)) {
+      for (const [i, n] of Object.entries(next.items)) {
         const have = view.profile.items.filter(x => x.type === i && (x.ship === ship().id || x.port === shop.port)).reduce((a, x) => a + x.quantity, 0);
         if (have < n) missing[i] = n - have;
       }
-      return { shop, node, missing };
+      return { shop, line, next, missing };
     }).filter(Boolean);
   }
   /** Ware an Bord, die nicht verkauft wird: Rohstoffe für eine andere Werkstatt und Baumaterial */
   function reserved() {
     const keep = new Set();
-    for (const p of projects()) for (const i in WS.TREE[p.node].items) keep.add(i);
+    for (const p of projects()) for (const i in p.next.items) keep.add(i);
     if (route?.dest !== view.port.id && route?.supplies) for (const i of route.supplies) keep.add(i);
     return keep;
   }
@@ -240,6 +240,11 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
     if (d == null) return null;
     const shop = view.workshop.shops.at(-1);
     ledger(shop).build = -d;
+    if (prebuilt) {                                         // nur zum Messen: gleich fertig ausgebaut
+      const real = server.workshops.entries.get(captain).all.shops.at(-1), { levels, perks, xp } = Plan.prebuilt(real, prebuilt, view.board, S.local);
+      Object.assign(real, { levels, perks, xp });
+      await act({ action: 'view' }, 'kasse');
+    }
     stats.firstShop ??= now();
     return null;
   }
@@ -247,6 +252,10 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
   async function tend(shop) {
     const l = ledger(shop), board = view.board;
     const gold = () => view.profile.gold;
+    for (const { line, level } of WS.openPerks(shop)) {
+      await act({ action: 'ws_perk', shop: shop.id, line, level, pick: Plan.bestPerk(shopNow(shop), line, level, board, S.local) }, 'kasse');
+    }
+    shop = shopNow(shop);
     // 1) Rezept und Preisgrenzen des Verwalters
     const cur = shop.recipe && Plan.evaluate(shop, shop.recipe, board, S.local);
     let e = Plan.bestRecipe(shop, board, S.local);
@@ -287,13 +296,14 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
     if (!p) return;
     for (const [item, n] of Object.entries(p.missing)) {
       const cost = Plan.quoteBuy(view.board, shop.port, item, n);
-      if (cost != null && cost / n < GOODS[item].base * 2.5 && cost < gold() - WS.TREE[p.node].gold - RESERVE) await buy(item, n, 'store', 'ausbaumaterial');
+      if (cost != null && cost / n < GOODS[item].base * 2.5 && cost < gold() - p.next.gold - RESERVE) await buy(item, n, 'store', 'ausbaumaterial');
     }
-    if (Object.entries(WS.TREE[p.node].items).some(([i, n]) => count(i, 'hold') + count(i, 'store') < n)) return;
-    const d = await act({ action: 'ws_upgrade', shop: shop.id, node: p.node }, 'ausbau');
+    if (Object.entries(p.next.items).some(([i, n]) => count(i, 'hold') + count(i, 'store') < n)) return;
+    const d = await act({ action: 'ws_upgrade', shop: shop.id, line: p.line }, 'ausbau');
     if (d == null) return;
+    delete plannedLine[shop.id];
     l.upgradeGold -= d;
-    for (const [i, n] of Object.entries(WS.TREE[p.node].items)) l.upgradeGoods += takeBasis(i, n);
+    for (const [i, n] of Object.entries(p.next.items)) l.upgradeGoods += takeBasis(i, n);
   }
 
   // ------------------------------------------------------------ Hafen
@@ -411,7 +421,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
       // Baumaterial, das es am Ziel des Ausbaus nicht gibt, unterwegs einsammeln
       for (const p of projects()) if (p.shop.port !== here) for (const [item, n] of Object.entries(p.missing)) {
         const cost = Plan.quoteBuy(view.board, here, item, n);
-        if (cost != null && cost / n < GOODS[item].base * 2 && cost < view.profile.gold - WS.TREE[p.node].gold - RESERVE && room() >= n) await buy(item, n, 'hold', 'ausbaumaterial');
+        if (cost != null && cost / n < GOODS[item].base * 2 && cost < view.profile.gold - p.next.gold - RESERVE && room() >= n) await buy(item, n, 'hold', 'ausbaumaterial');
       }
       for (const c of route.cargo) await buy(c.item, c.qty);
       if (view.mail.current) await act({ action: 'mail_drop' });

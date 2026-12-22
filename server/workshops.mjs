@@ -11,7 +11,9 @@
 //   ws_cash    { shop, gold }              Kasse: einzahlen (+) oder entnehmen (-)
 //   ws_put     { shop, item, qty, place }  Rohstoffe einlagern: place 'hold' (Laderaum) | 'store' (Hafenlager), ohne place aus beiden
 //   ws_collect { shop, item, qty, from, place }   Ware abholen: from 'store' | 'input', place 'store' (Hafenlager) | 'hold'
-//   ws_upgrade { shop, node }              Ausbau im Forschungsbaum starten
+//   ws_second  { shop, recipe, target }    zweiter Auftrag, wenn der erste steht (Weg „Auftragsbuch“), recipe null = aus
+//   ws_upgrade { shop, line }              nächste Stufe einer Grundlinie bauen
+//   ws_perk    { shop, line, level, pick } Weg auf Stufe 3 oder 5 wählen: pick 'a' | 'b', endgültig
 //   ws_load    { shop, item, qty, to }     Ware zwischen Laderaum und Hafenlager umladen: to 'hold' | 'store'
 //   ws_close   { shop }                    Werkstatt aufgeben (Ware ins Hafenlager, Kasse zurück)
 //   ws_seen                                Bericht gelesen
@@ -44,7 +46,7 @@ export function sanitizeWorkshopRequest(msg) {
   if (!shop) return null;
   const ok = args => ({ action: a, args: { shop, ...args } });
   if (a === 'ws_type') return has(WS.WORKSHOP_TYPES, msg.kind) ? ok({ kind: msg.kind }) : null;
-  if (a === 'ws_set') {
+  if (a === 'ws_set' || a === 'ws_second') {
     const target = msg.target == null ? null : int(msg.target, 1, WS.LIMITS.target);
     if (msg.target != null && !target) return null;
     if (msg.recipe != null && !has(WS.RECIPES, msg.recipe)) return null;
@@ -74,7 +76,8 @@ export function sanitizeWorkshopRequest(msg) {
     if (qty == null || !has(GOODS, msg.item)) return null;
     return ok({ item: msg.item, qty, from: msg.from === 'input' ? 'input' : 'store', place: msg.place === 'hold' ? 'hold' : 'store' });
   }
-  if (a === 'ws_upgrade') return has(WS.TREE, msg.node) ? ok({ node: msg.node }) : null;
+  if (a === 'ws_upgrade') return has(WS.LINES, msg.line) ? ok({ line: msg.line }) : null;
+  if (a === 'ws_perk') return has(WS.LINES, msg.line) && WS.PERK_LEVELS.includes(msg.level) && (msg.pick === 'a' || msg.pick === 'b') ? ok({ line: msg.line, level: msg.level, pick: msg.pick }) : null;
   if (a === 'ws_close') return ok({});
   return null;
 }
@@ -134,7 +137,7 @@ function plan(all, { action, args }, { profile, port, now, timeScale }) {
 
   if (action === 'ws_type') {
     if (shop.type) throw playerError('Das Handwerk dieser Werkstatt steht schon fest.');
-    shop.type = args.kind;
+    WS.chooseType(shop, args.kind);
     return { message: `Deine Werkstatt ist jetzt: ${nameOf(shop)}.` };
   }
   if (action === 'ws_close') {
@@ -150,6 +153,12 @@ function plan(all, { action, args }, { profile, port, now, timeScale }) {
     shop.recipe = args.recipe; shop.target = args.target;
     if (!args.recipe) return { message: 'Produktion angehalten.' };
     return { message: `Stellt jetzt laufend ${GOODS[args.recipe].name} her${args.target ? `, bis ${args.target} im Lager liegen` : ''}.` };
+  }
+  if (action === 'ws_second') {
+    if (args.recipe && !WS.effects(shop).second) throw playerError('Für einen zweiten Auftrag braucht die Werkstatt das Auftragsbuch (Tempo Stufe 3).');
+    if (args.recipe && !WS.canMake(shop, args.recipe)) throw playerError(`${GOODS[args.recipe].name} kann diese Werkstatt nicht herstellen.`);
+    shop.second = args.recipe ? { recipe: args.recipe, target: args.target } : null;
+    return { message: args.recipe ? `Wenn der erste Auftrag steht, stellt sie ${GOODS[args.recipe].name} her.` : 'Zweiter Auftrag gestrichen.' };
   }
   if (action === 'ws_rule') {
     if (args.price == null) delete shop[args.side][args.item];
@@ -192,9 +201,14 @@ function plan(all, { action, args }, { profile, port, now, timeScale }) {
     return { take: { [from]: { [item]: n } }, give: { [to]: { [item]: n } }, message: `${n} ${GOODS[item].name} ${to === 'hold' ? 'in den Laderaum' : 'ins Hafenlager'} gebracht.` };
   }
   if (action === 'ws_upgrade') {
-    const p = check(WS.planUpgrade(shop, args.node, now, have, profile.gold, timeScale));
+    const p = check(WS.planUpgrade(shop, args.line, now, have, profile.gold, timeScale));
     shop.upgrade = p.upgrade;
-    return { gold: p.gold, take: WS.splitTake(p.items, count), message: `Ausbau begonnen: ${WS.nodeName(shop.type, args.node)}.` };
+    return { gold: p.gold, take: WS.splitTake(p.items, count), message: `Ausbau begonnen: ${WS.levelName(p.upgrade.line, p.upgrade.to)}.` };
+  }
+  if (action === 'ws_perk') {
+    const { key, perk } = check(WS.planPerk(shop, args.line, args.level, args.pick));
+    shop.perks[key] = args.pick;
+    return { message: `Gewählt: ${perk.name}.` };
   }
   throw playerError('Unbekannte Aktion.');
 }
@@ -256,7 +270,7 @@ export function createWorkshops({ eco, blocked = () => false, note = () => {}, l
     e.at = t;
     for (const shop of e.all.shops) {
       const up = WS.settleUpgrade(shop, t);
-      if (up) { e.dirty = true; note(`${e.name ?? 'Gast'}: ${nameOf(shop)} in ${portName(shop.port)} ausgebaut${shop.type ? `: ${WS.nodeName(shop.type, up.node)}` : ''}`, shop.port); }
+      if (up) { e.dirty = true; note(`${e.name ?? 'Gast'}: ${nameOf(shop)} in ${portName(shop.port)} ausgebaut: ${WS.levelName(up.line, up.to)}`, shop.port); }
       if (!shop.type) continue;
       const halt = shop.halt;
       const cash = shop.cash, goods = JSON.stringify(shop.store);
@@ -369,7 +383,7 @@ export function createWorkshops({ eco, blocked = () => false, note = () => {}, l
     /** Für den Beobachter: alle Werkstätten mit Besitzer und Zustand */
     overview: () => [...entries.values()].flatMap(e => e.all.shops.map(s => ({
       port: s.port, owner: e.name ?? 'Gast', type: nameOf(s), recipe: s.recipe, halt: s.halt && WS.HALT[s.halt], cash: s.cash,
-      store: s.store, nodes: s.nodes.length,
+      store: s.store, levels: Object.values(s.levels).reduce((a, n) => a + n, 0),
     }))),
   };
 }

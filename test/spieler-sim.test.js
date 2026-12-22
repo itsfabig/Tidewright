@@ -4,12 +4,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { simulate, castStyles, parseArgs } from '../scripts/spieler-sim.mjs';
-import { nextUpgrade, bestSite, bestRecipe, limits } from '../scripts/ki/werkstatt.mjs';
+import { nextUpgrade, prebuilt, bestSite, bestRecipe, limits } from '../scripts/ki/werkstatt.mjs';
 import { createGuild, blockadeMoves, marketMoves, GOALS } from '../scripts/ki/gilde.mjs';
 import { summarize, compareGroups, printReport } from '../scripts/ki/auswertung.mjs';
 import { startServer } from '../server/index.mjs';
-import { createShop } from '../src/craft/workshop.js';
-import { ISLANDS, WORKSHOP } from '../src/config/wirtschaft.js';
+import { createShop, levelsUsed, openPerks } from '../src/craft/workshop.js';
+import { ISLANDS } from '../src/config/wirtschaft.js';
 import * as Eco from '../src/world/economy.js';
 
 const board = () => Object.fromEntries(Object.entries(Eco.priceBoard(Eco.createEconomy())).map(([p, prices]) => [p, { prices }]));
@@ -40,8 +40,14 @@ test('Werkstatt-Planung: Standort, Preisgrenzen und Ausbau', () => {
   for (const [i, p] of Object.entries(lim.buy)) assert.ok(p > e.costs[i], 'Einkaufsgrenze über den Kosten');
   assert.equal(limits({ ...e, value: 0.01 }), null, 'Ein Verlustgeschäft bekommt keine Preisgrenzen');
   assert.equal(nextUpgrade(shop, b, { mode: 'nie' }), null);
-  assert.equal(nextUpgrade(shop, b, { mode: 'alles' }), 't1');
-  assert.equal(nextUpgrade({ ...shop, nodes: Object.keys(WORKSHOP.tree) }, b, { mode: 'alles' }), null);
+  assert.equal(nextUpgrade(shop, b, { mode: 'alles' }), 'tempo');
+  for (const name of ['breit', 'tief']) {
+    const full = prebuilt(shop, name, b);
+    assert.equal(levelsUsed(full), 18);
+    assert.deepEqual(openPerks(full), [], 'alle Wege gewählt');
+    assert.equal(nextUpgrade(full, b, { mode: 'alles' }), null);
+    assert.ok(bestRecipe(full, b).perHour > e.perHour);
+  }
 });
 
 test('Server ohne eigene Uhr: Zeit läuft nur über advance(), auch für Werkstätten', async () => {

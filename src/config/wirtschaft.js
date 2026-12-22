@@ -87,60 +87,53 @@ export const RECIPES = {
 /**
  * Werkstatttypen: Jede Werkstatt kann nur die Rezepte ihres Typs. Jeder Typ
  * darf in jedem Hafen stehen, ob es sich lohnt, entscheiden die Preise dort.
- * start: Rezepte ab dem Bau. tree: Namen der Ausbauten im Forschungsbaum
- * (Werkzeug t1-t4, Handwerk h1-h3, Lager l1-l4), Kosten siehe WORKSHOP.tree.
- * unlock: Ausbau, der weitere Rezepte freischaltet, statt die Ausbeute zu heben.
+ * start: Rezepte ab dem Bau. crafts: Fachlinien, sie steigen durch Herstellen
+ * (Stufen und Wirkung siehe WORKSHOP.craft). needs: Rezept -> [Fachlinie, Stufe],
+ * ab der es freigeschaltet ist.
  */
 export const WORKSHOP_TYPES = {
   saegewerk: {
     name: 'Sägewerk', about: 'Holz wird zu Planken, Holzkohle und Rumpfteilen',
     start: ['planken', 'holzkohle'],
-    unlock: { h1: ['rumpfteile'] },
-    tree: {
-      t1: 'Bügelsägen', t2: 'Wasserrad', t3: 'Gattersäge', t4: 'Doppelgatter',
-      h1: 'Mallboden', h2: 'Feine Sägeblätter', h3: 'Schablonen vom Schiffbaumeister',
-      l1: 'Holzplatz', l2: 'Trockenschuppen', l3: 'Lagerhalle', l4: 'Eigener Holzkai',
+    crafts: {
+      zuschnitt: { name: 'Zuschnitt', items: ['planken'] },
+      koehlerei: { name: 'Köhlerei', items: ['holzkohle'] },
+      schiffsteile: { name: 'Schiffsteile', items: ['rumpfteile'] },
     },
+    needs: { rumpfteile: ['zuschnitt', 2] },
   },
   schmiede: {
     name: 'Schmiede', about: 'Erz und Holzkohle werden zu Eisen, daraus Kanonen, Werkzeug und Munition',
     start: ['eisen'],
-    unlock: { h1: ['werkzeug', 'rundkugel', 'kettenkugel', 'kartaetsche'], h2: ['kanone'] },
-    tree: {
-      t1: 'Zweiter Amboss', t2: 'Großer Blasebalg', t3: 'Fallhammer', t4: 'Hammerwerk am Wasser',
-      h1: 'Gussformen', h2: 'Geschützgießerei', h3: 'Hochofen',
-      l1: 'Erzbunker', l2: 'Kohlenschuppen', l3: 'Zeughaus', l4: 'Eigener Erzkai',
+    crafts: {
+      verhuettung: { name: 'Verhüttung', items: ['eisen'] },
+      werkzeugbau: { name: 'Werkzeug', items: ['werkzeug'] },
+      munition: { name: 'Munition', items: ['rundkugel', 'kettenkugel', 'kartaetsche'] },
+      geschuetze: { name: 'Kanonen', items: ['kanone'] },
     },
+    needs: { werkzeug: ['verhuettung', 1], rundkugel: ['verhuettung', 1], kettenkugel: ['verhuettung', 1], kartaetsche: ['verhuettung', 1], kanone: ['verhuettung', 2] },
   },
   weberei: {
     name: 'Weberei', about: 'Baumwolle wird zu Tuch und Kleidung, Hanf zu Segeltuch und Tauwerk',
     start: ['tuch', 'segeltuch', 'tauwerk'],
-    unlock: { h1: ['kleidung'] },
-    tree: {
-      t1: 'Spinnräder', t2: 'Trittwebstuhl', t3: 'Schnellschütze', t4: 'Großer Websaal',
-      h1: 'Schneiderstube', h2: 'Feine Webkämme', h3: 'Musterbücher',
-      l1: 'Ballenlager', l2: 'Tuchkammer', l3: 'Speicherhaus', l4: 'Eigener Tuchkai',
+    crafts: {
+      tuchmacherei: { name: 'Tuchmacherei', items: ['tuch'] },
+      schiffsbedarf: { name: 'Segel und Taue', items: ['segeltuch', 'tauwerk'] },
+      schneiderei: { name: 'Schneiderei', items: ['kleidung'] },
     },
+    needs: { kleidung: ['tuchmacherei', 2] },
   },
   brennerei: {
     name: 'Brennerei', about: 'Zucker wird zu Rum',
     start: ['rum'],
-    unlock: {},
-    tree: {
-      t1: 'Gärbottiche', t2: 'Zweite Brennblase', t3: 'Zuckermühle', t4: 'Große Brennhalle',
-      h1: 'Kupferkessel', h2: 'Kühlschlange', h3: 'Eichenfässer',
-      l1: 'Fasskeller', l2: 'Gewölbe', l3: 'Rumspeicher', l4: 'Eigener Rumkai',
-    },
+    crafts: { brennkunst: { name: 'Brennkunst', items: ['rum'] } },
+    needs: {},
   },
   tabakstube: {
     name: 'Tabakstube', about: 'Tabak wird zu Zigarren',
     start: ['zigarren'],
-    unlock: {},
-    tree: {
-      t1: 'Schneidbretter', t2: 'Zigarrenpressen', t3: 'Rollsaal', t4: 'Manufaktur',
-      h1: 'Trockenboden', h2: 'Deckblattauslese', h3: 'Zedernkisten',
-      l1: 'Blattkammer', l2: 'Humidor', l3: 'Speicherhaus', l4: 'Eigener Tabakkai',
-    },
+    crafts: { zigarrendrehen: { name: 'Zigarrendrehen', items: ['zigarren'] } },
+    needs: {},
   },
 };
 
@@ -201,32 +194,91 @@ export const ECONOMY_RULES = {
 /**
  * Eigene Werkstätten: begrenzte Plätze pro Kapitän, jede weitere kostet mehr.
  *
- * tree: der Ausbau- und Forschungsbaum, für alle Typen gleich gebaut, die Namen
- * stehen beim Typ. col/row: Platz im Baum. needs: Ausbauten, die fertig sein müssen.
- * Jeder Ausbau kostet Gold und Material aus Hafenlager oder Laderaum und
- * braucht `minutes` Bauzeit. Pro Werkstatt läuft immer nur einer.
- *   speed     hebt das Tempo (0.25 = 25 Prozentpunkte)
- *   capacity  mehr Plätze, je für Rohstoffe und für fertige Ware
- *   yield     zusätzliche Ware aus denselben Rohstoffen (0.05 = 5 %),
- *             entfällt, wenn der Ausbau beim Typ Rezepte freischaltet (unlock)
+ * lines: Grundlinien mit je fünf Stufen, für alle Typen gleich. Jede Stufe kostet
+ * Gold und Material aus Hafenlager oder Laderaum und braucht levelMinutes Bauzeit.
+ * Pro Werkstatt läuft immer nur ein Ausbau, und sie hat nur Platz für maxLevels
+ * Stufen von 30: Man muss sich entscheiden.
+ *   each: Wirkung jeder Stufe. perks: Auf Stufe 3 und 5 wählt der Spieler einmalig
+ *   einen von zwei Wegen.
+ * Wirkungen (0.08 = 8 Prozentpunkte):
+ *   speed       Tempo                        yield       Ware zusätzlich aus denselben Rohstoffen
+ *   thrift      weniger Rohstoffe            quality     Chance auf ein Meisterstück je Durchgang
+ *   capacity    Plätze, je für Rohstoffe und für fertige Ware (space: Faktor darauf)
+ *   wage        weniger Lohn                 buy / sell  Verwalter kauft billiger, verkauft teurer
+ *   masterPay   Sammler zahlen mehr          learn       Fachlinien steigen schneller
+ *   supply      Verwalter hält so viel mal mehr Rohstoffe vorrätig
+ *   build       Ausbauten gehen schneller    material    Ausbauten brauchen weniger Material
+ *   craft       Fachlinien wirken so viel stärker
+ *   second      Platz für einen zweiten Auftrag, wenn der erste steht
+ *   noMasters   keine Meisterstücke mehr
+ * buy und sell dürfen zusammen den Abstand zwischen Kauf- und Verkaufspreis im
+ * Hafen (10 % + 10 %) nie überbrücken, sonst entsteht Gold aus dem Nichts (Test).
  */
 export const WORKSHOP = {
   buildGold: [250, 750, 2000],    // Preis der ersten, zweiten, dritten Werkstatt. Die Länge ist die Zahl der Plätze.
   autoSpeed: 0.5,                 // Dauerproduktion läuft bewusst langsam: halbes Tempo der Rezepte
   bufferBatches: 10,              // so viele Durchgänge Rohstoffe hält der Verwalter vorrätig
   capacity: 100,                  // Plätze ohne Ausbau
-  tree: {
-    t1: { col: 0, row: 0, needs: [],           speed: 0.25,    gold: 300,  items: { planken: 20, werkzeug: 2 },                minutes: 10 },
-    t2: { col: 0, row: 1, needs: ['t1'],       speed: 0.35,    gold: 800,  items: { planken: 40, werkzeug: 6, eisen: 10 },     minutes: 60 },
-    t3: { col: 0, row: 2, needs: ['t2'],       speed: 0.4,     gold: 2000, items: { rumpfteile: 4, werkzeug: 12 },             minutes: 240 },
-    t4: { col: 0, row: 3, needs: ['t3', 'h2'], speed: 0.5,     gold: 5000, items: { rumpfteile: 10, werkzeug: 25, kanone: 1 }, minutes: 720 },
-    h1: { col: 1, row: 0, needs: [],           yield: 0.05,    gold: 400,  items: { planken: 20, holzkohle: 20 },              minutes: 20 },
-    h2: { col: 1, row: 1, needs: ['h1', 't1'], yield: 0.05,    gold: 1500, items: { eisen: 20, werkzeug: 8, tuch: 10 },        minutes: 120 },
-    h3: { col: 1, row: 2, needs: ['h2', 'l2'], yield: 0.05,    gold: 3500, items: { eisen: 40, werkzeug: 15, tuch: 20 },       minutes: 480 },
-    l1: { col: 2, row: 0, needs: [],           capacity: 150,  gold: 200,  items: { planken: 30 },                             minutes: 10 },
-    l2: { col: 2, row: 1, needs: ['l1'],       capacity: 250,  gold: 600,  items: { planken: 60, tauwerk: 10 },                minutes: 60 },
-    l3: { col: 2, row: 2, needs: ['l2'],       capacity: 500,  gold: 1500, items: { rumpfteile: 4, tauwerk: 20 },              minutes: 240 },
-    l4: { col: 2, row: 3, needs: ['l3'],       capacity: 1000, gold: 4000, items: { rumpfteile: 10, eisen: 30 },               minutes: 720 },
+  masterValue: 1,                 // Meisterstück: Ein Sammler zahlt den Grundpreis des Durchgangs noch einmal in die Kasse
+  maxLevels: 18,                  // so viele Stufen der Grundlinien passen in eine Werkstatt
+  levelMinutes: [30, 120, 480, 1440, 4320],   // 30 Minuten, 2 Stunden, 8 Stunden, 1 Tag, 3 Tage
+  /** Fachlinien: hours = Stunden Herstellung bei Tempo 100 % bis zur Stufe, each = Wirkung je Stufe auf die eigenen Waren */
+  craft: { hours: [1, 6, 24, 72, 168], each: { speed: 0.04, yield: 0.01 } },
+  lines: {
+    tempo: {
+      name: 'Tempo', each: { speed: 0.08 },
+      gold: [300, 800, 2000, 5000, 9000],
+      items: [{ planken: 10, werkzeug: 1 }, { planken: 20, werkzeug: 3 }, { werkzeug: 8, eisen: 15 }, { werkzeug: 15, rumpfteile: 4 }, { werkzeug: 25, rumpfteile: 8, kanone: 1 }],
+      perks: {
+        3: { a: { name: 'Nachtschicht', speed: 0.15, wage: -0.2 }, b: { name: 'Auftragsbuch', second: true } },
+        5: { a: { name: 'Massenware', speed: 0.3, noMasters: true }, b: { name: 'Meisterstücke', quality: 0.12 } },
+      },
+    },
+    ausbeute: {
+      name: 'Ausbeute', each: { yield: 0.03 },
+      gold: [300, 800, 2000, 5000, 9000],
+      items: [{ planken: 10, werkzeug: 1 }, { werkzeug: 3, tuch: 5 }, { werkzeug: 8, eisen: 15 }, { werkzeug: 15, eisen: 30 }, { werkzeug: 25, eisen: 50, tuch: 20 }],
+      perks: {
+        3: { a: { name: 'Resteverwertung', yield: 0.03, thrift: 0.03 }, b: { name: 'Bis zum letzten Rest', yield: 0.1, speed: -0.1 } },
+        5: { a: { name: 'Volle Kisten', yield: 0.1 }, b: { name: 'Fachbetrieb', craft: 1 } },
+      },
+    },
+    sparsamkeit: {
+      name: 'Sparsamkeit', each: { thrift: 0.03 },
+      gold: [300, 800, 2000, 5000, 9000],
+      items: [{ planken: 10, werkzeug: 1 }, { planken: 20, werkzeug: 3 }, { werkzeug: 8, eisen: 15 }, { werkzeug: 15, eisen: 30 }, { werkzeug: 25, eisen: 50, tauwerk: 20 }],
+      perks: {
+        3: { a: { name: 'Gute Lagerung', thrift: 0.05 }, b: { name: 'Großeinkauf', buy: 0.02, supply: 1 } },
+        5: { a: { name: 'Nichts verkommt', thrift: 0.1 }, b: { name: 'Eingespielte Leute', wage: 0.5 } },
+      },
+    },
+    qualitaet: {
+      name: 'Qualität', each: { quality: 0.03 },
+      gold: [300, 800, 2000, 5000, 9000],
+      items: [{ planken: 10, werkzeug: 1 }, { werkzeug: 3, tuch: 5 }, { werkzeug: 8, tuch: 15 }, { werkzeug: 15, tuch: 30 }, { werkzeug: 25, tuch: 40, kleidung: 5 }],
+      perks: {
+        3: { a: { name: 'Meisterzeichen', masterPay: 0.5 }, b: { name: 'Lehrlinge', learn: 0.5 } },
+        5: { a: { name: 'Hoflieferant', quality: 0.1 }, b: { name: 'Guter Ruf', sell: 0.03 } },
+      },
+    },
+    lager: {
+      name: 'Lager', each: { capacity: 100 },
+      gold: [150, 400, 1000, 2500, 5000],
+      items: [{ planken: 15 }, { planken: 30, tauwerk: 5 }, { planken: 60, tauwerk: 10 }, { tauwerk: 20, rumpfteile: 4 }, { tauwerk: 40, rumpfteile: 8 }],
+      perks: {
+        3: { a: { name: 'Großlager', capacity: 200 }, b: { name: 'Vorratskeller', supply: 2 } },
+        5: { a: { name: 'Speicherhaus', space: 1 }, b: { name: 'Bauhof', material: 0.4 } },
+      },
+    },
+    verwalter: {
+      name: 'Verwalter', each: { wage: 0.05, buy: 0.008 },
+      gold: [200, 600, 1500, 3500, 7000],
+      items: [{ planken: 10, tuch: 2 }, { tuch: 5, zigarren: 3 }, { tuch: 10, rum: 10 }, { tuch: 20, zigarren: 15 }, { kleidung: 10, zigarren: 25, rum: 25 }],
+      perks: {
+        3: { a: { name: 'Fester Stamm', wage: 0.2 }, b: { name: 'Einkäufer', buy: 0.02 } },
+        5: { a: { name: 'Zäher Verkäufer', sell: 0.03 }, b: { name: 'Vorarbeiter', build: 0.3 } },
+      },
+    },
   },
 };
 
