@@ -59,8 +59,8 @@ const CAM_GAME = {
   closeTilt: 22 * DEG,          // so flach schaut die Kamera bei maximalem Zoom
   fov: 38,
 };
-// Beobachter: von ganz nah am Schiff bis die ganze Karte (6,4 km) ins Bild passt
-const CAM_OBSERVER = { ...CAM_GAME, dist: 2600, minDist: 90, maxDist: 11000 };
+// Beobachter: von ganz nah am Schiff bis die ganze Karte (8,2 km) ins Bild passt
+const CAM_OBSERVER = { ...CAM_GAME, dist: 2600, minDist: 90, maxDist: 14000 };
 
 /** Flaggen-Texturen: Spieler, Gegner, Händler, Piraten, gestrichen (weiß) */
 function flagTex(kind) {

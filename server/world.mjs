@@ -35,7 +35,7 @@ export const SNAPSHOT_EVERY = 6;
 
 export const WORLD_RULES = {
   near: 1600,              // bis hier: Schiffe vollständig, 10 Snapshots pro Sekunde
-  far: 4500,               // bis hier: nur Position und Kurs, darüber nichts
+  far: 5800,               // bis hier: nur Position und Kurs, darüber nichts
   combatMemory: 20,        // so lange nach einem eigenen Schuss gilt keine Schutzzone
   logoutGrace: 30,         // wer im Kampf geht, bleibt so lange als Schiff in der Welt
   defeatReport: 6,         // Sekunden nach der Niederlage geht der Kapitän in den Hafen

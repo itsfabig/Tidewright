@@ -384,7 +384,7 @@ Der Mehrspieler-Server importiert `src/sim/` direkt in Node.js.
 ## Mehrspieler: so funktioniert es
 
 - **Der Server entscheidet.** `server/world.mjs` rechnet die Simulation mit 60 Takten pro Sekunde. Browser schicken nur Kommandos (`{ type: 'input', cmd }`), der Server prüft sie streng (`sanitizeCommand`) und wendet sie an. Treffer, Schaden, Beute und Preise kann ein Browser nicht fälschen.
-- **Interessengebiete.** Jeder Browser bekommt nur seine Umgebung: Schiffe bis 1600 Einheiten vollständig, bis 4500 nur als Position (für die Minikarte), alles weiter weg gar nicht. Ist niemand in der Nähe, kommen Snapshots 5-mal statt 10-mal pro Sekunde.
+- **Interessengebiete.** Jeder Browser bekommt nur seine Umgebung: Schiffe bis 1600 Einheiten vollständig, bis 5800 nur als Position (für die Minikarte), alles weiter weg gar nicht. Ist niemand in der Nähe, kommen Snapshots 5-mal statt 10-mal pro Sekunde.
 - **Flüssige Darstellung.** Zwischen zwei Snapshots rechnet der Browser die Bewegung mit derselben Simulation selbst weiter (ohne Schüsse). Der nächste Snapshot ersetzt das Ergebnis.
 - **Eigene Sicht.** Renderer, HUD und Sound zeigen immer das Schiff `player` als eigenes. `toWorldView()` in `net.js` benennt die Schiffe im Snapshot entsprechend um.
 - **Wirtschaft.** Lager und Bevölkerung der Inseln liegen im Speicher des Servers (`src/world/economy.js`), werden jede Minute fortgeschrieben und in der Datenbank (`world_state`) gesichert. Kauf und Verkauf rechnet der Server zum Preis aus dem Lager, die Datenbank bucht Gold und Ware in einer Transaktion.

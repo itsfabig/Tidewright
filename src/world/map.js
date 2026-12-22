@@ -5,9 +5,11 @@
 // Karte) und Bots gleichermaßen benutzt.
 //
 // Koordinaten wie in der Simulation: x nach Osten, y nach Süden.
-// Die Karte ist 6400 x 6400 Einheiten groß. Eine Fregatte schafft bei
+// Die Karte ist 8200 x 8200 Einheiten groß. Eine Fregatte schafft bei
 // gutem Wind etwa 14 Einheiten pro Sekunde, von Rand zu Rand dauert es
-// also gut 7 Minuten, von Insel zu Insel 3 bis 5.
+// also knapp 10 Minuten. Die Häfen liegen 2900 bis 5000 Einheiten auseinander.
+// Wie viel Gold ein Kapitän pro Stunde verdient, hängt stark an diesen
+// Abständen: nach Änderungen mit npm run spieler nachmessen.
 // =====================================================================
 
 export const MAP_ID = 'karibik';
@@ -24,32 +26,32 @@ export const SAFE_RADIUS = 650;
 const ISLAND_DEFS = [
   {
     id: 'port_royal', name: 'Port Royal', character: 'Hauptstadt: Rum, Zigarren, Kleidung, Proviant',
-    x: 3200, y: 1150, blobs: [[0, 0, 420], [-330, -140, 260], [300, -170, 240], [80, -330, 200]],
+    x: 4100, y: 1150, blobs: [[0, 0, 420], [-330, -140, 260], [300, -170, 240], [80, -330, 200]],
     color: '#6f9a4a',
   },
   {
     id: 'eichenholm', name: 'Eichenholm', character: 'Holzinsel: Holz, Planken, Hanf, Rumpfteile',
-    x: 5150, y: 2600, blobs: [[0, 0, 380], [240, -260, 250], [260, 230, 230], [-60, 330, 180]],
+    x: 6910, y: 3240, blobs: [[0, 0, 380], [240, -260, 250], [260, 230, 230], [-60, 330, 180]],
     color: '#3f7a3a',
   },
   {
     id: 'eisenfels', name: 'Eisenfels', character: 'Schmiede: Erz, Eisen, Kanonen, Werkzeug, Kugeln',
-    x: 4450, y: 5000, blobs: [[0, 0, 360], [260, 200, 240], [-120, 300, 220], [320, -80, 170]],
+    x: 5860, y: 6640, blobs: [[0, 0, 360], [260, 200, 240], [-120, 300, 220], [320, -80, 170]],
     color: '#7d7a62',
   },
   {
     id: 'zuckerbucht', name: 'Zuckerbucht', character: 'Plantagen: Zucker, Tabak, Baumwolle, Getreide',
-    x: 1950, y: 5000, blobs: [[0, 0, 390], [-280, 220, 260], [130, 300, 210], [-330, -90, 180]],
+    x: 2340, y: 6640, blobs: [[0, 0, 390], [-280, 220, 260], [130, 300, 210], [-330, -90, 180]],
     color: '#8aa650',
   },
   {
     id: 'fischerhuk', name: 'Fischerhuk', character: 'Fischerdörfer: Fisch, Getreide, Segeltuch, Tuch',
-    x: 1250, y: 2600, blobs: [[0, 0, 360], [-250, -240, 230], [-270, 220, 240], [40, -320, 170]],
+    x: 1290, y: 3240, blobs: [[0, 0, 360], [-250, -240, 230], [-270, 220, 240], [40, -320, 170]],
     color: '#5f9152',
   },
 ];
 
-const CENTER = { x: 3200, y: 3200 };
+const CENTER = { x: 4100, y: 4100 };
 
 function buildIsland(def) {
   const blobs = def.blobs.map(([dx, dy, r]) => ({ x: def.x + dx, y: def.y + dy, r }));
@@ -74,13 +76,13 @@ function buildIsland(def) {
 
 export const MAP = {
   id: MAP_ID,
-  w: 6400, h: 6400, margin: 100,
+  w: 8200, h: 8200, margin: 100,
   center: CENTER,
   islands: ISLAND_DEFS.map(buildIsland),
   /** Offene See in der Mitte: hier kreuzen nur kleine Piraten */
-  pirateWaters: { x: CENTER.x, y: CENTER.y, r: 1300 },
+  pirateWaters: { x: CENTER.x, y: CENTER.y, r: 2050 },
   /** Gefährliche Gewässer am Kartenrand, hinter den Inseln: ab diesem Abstand zur Kartenmitte */
-  outerWaters: { x: CENTER.x, y: CENTER.y, r: 2300 },
+  outerWaters: { x: CENTER.x, y: CENTER.y, r: 3200 },
 };
 
 /** Alle Karten nach ID (falls später weitere dazukommen) */

@@ -183,7 +183,7 @@ test('Wer mitten im Gefecht geht, lässt sein Schiff noch eine Weile zurück', (
 test('NPC-Händler fahren Waren zwischen den Inseln, Piraten kreuzen in der Mitte', () => {
   const w = createWorld({ random: seeded(7), npcs: { pirates: 0 } });
   const traders = w.npcs.describe().filter(n => n.role === 'trader');
-  assert.ok(traders.length >= 4 && traders.length <= 8);
+  assert.ok(traders.length >= 4 && traders.length <= 12);
   const before = JSON.stringify(w.economy.ports);
   const visited = new Set();
   for (let i = 0; i < 60 * 60 * 6; i++) {

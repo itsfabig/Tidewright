@@ -151,7 +151,7 @@ function showWholeMap() {
   follow = null;
   focus.x = MAP.w / 2; focus.y = MAP.h / 2;
   camera?.reset?.();
-  camera?.setDist?.(9800);
+  camera?.setDist?.(MAP.w * 1.53);
 }
 
 function flyTo(x, y, dist = null) {
