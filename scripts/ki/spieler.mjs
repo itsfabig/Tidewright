@@ -43,6 +43,9 @@ const AVG_SPEED = 9;             // grobe Reisegeschwindigkeit für die Routenpl
 const CAUTION = 0.92;            // so viel vom Erlös der Preistafel erwartet er: andere liefern auch
 const RESERVE = 80;              // so viel Gold bleibt für Proviant und Reparatur
 const SEAT_GOLD = 2500;          // ab so viel Gold besetzt ein Gildenmitglied seinen Markt, vorher handelt es
+/** Goldflüsse, die Investitionen sind und nicht zum laufenden Verdienst zählen */
+export const INVEST = new Set(['werkstatt', 'ausbau', 'ausbaumaterial', 'schiffe', 'kasse', 'versicherung', 'startgeld']);
+export const EARLY = [30, 60, 120];   // Minuten online, nach denen der Einstieg gemessen wird
 const HULLS = ['schaluppe', 'brigg', 'fregatte', 'schwer'];
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -79,7 +82,18 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
   const stats = {
     captain, name, style, online: 0, trips: 0, tripSeconds: 0, sorties: 0, wins: 0, losses: 0, stuck: 0, stuckSeconds: 0, jams: 0, rations: 0,
     flow: {}, traded: {}, shops: {}, errors: {}, firstShop: null, role: guild?.role ?? null, lostTo: {}, lostGoods: 0, blocked: 0, seated: 0,
+    early: {}, rebuilt: [],       // verdient nach EARLY Minuten online, Minuten online vom Totalverlust bis zum nächsten Schiff
   };
+  const online = () => stats.online + (mode === 'offline' ? 0 : now() - since);
+  let broke = null;                // Online-Zeit beim Verlust des letzten Schiffs
+  /** Einstieg messen: verdientes Gold samt Ware (zum Einkaufswert), ohne Investitionen */
+  function clockEarly() {
+    for (const m of EARLY) {
+      if (stats.early[m] != null || online() < m * 60) continue;
+      stats.early[m] = Math.round(Object.entries(stats.flow).filter(([k]) => !INVEST.has(k)).reduce((a, [, n]) => a + n, 0)
+        + Object.values(basis).reduce((a, b) => a + b.cost, 0));
+    }
+  }
   const book = (kind, gold) => { if (gold) stats.flow[kind] = (stats.flow[kind] || 0) + gold; };
 
   // ------------------------------------------------------------ Verbindung
@@ -108,6 +122,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
       book('kopfgeld', msg.gold); book('post', msg.mail);
       stats.wins += msg.wins; stats.trips++; stats.tripSeconds += now() - seaSince;
       if (msg.outcome === 'niederlage') {
+        if (msg.lost?.replaced) broke ??= online();
         stats.losses++; book('versicherung', msg.lost?.payout ?? 0);
         stats.lostGoods += Object.values(basis).reduce((a, b) => a + b.cost, 0);
         for (const i in basis) delete basis[i];
@@ -383,7 +398,10 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
     const next = guild?.role === 'raeuber' ? ['schwer', 'fregatte', 'brigg'] : S.hunts ? ['fregatte', 'brigg'] : ['brigg'];
     const type = next.find(t => builtIn(t, view.port.id) && view.profile.gold > SHIP_TYPES[t].price * 1.15 + 500);
     const better = type && (S.hunts ? HULLS.indexOf(type) > HULLS.indexOf(ship().type) : SHIP_TYPES[type].cargoCapacity > ship().cargoCapacity);
-    if (better && view.profile.ships.length < 5 && !total(hold()) && S.maxCargo !== 40) await act({ action: 'ship_buy', shipType: type }, 'schiffe');
+    if (better && view.profile.ships.length < 5 && !total(hold()) && S.maxCargo !== 40) {
+      const paid = await act({ action: 'ship_buy', shipType: type }, 'schiffe');
+      if (paid != null && broke != null) { stats.rebuilt.push(Math.round((online() - broke) / 60)); broke = null; }
+    }
     if (insurable(ship()) && view.profile.gold > insuranceCost(ship().type) * 2.5) await act({ action: 'ship_insure' }, 'versicherung');
   }
 
@@ -393,6 +411,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
       await fitOut();
       return castOff();
     }
+    clockEarly();
     const here = view.port.id;
     fresh.clear();
     for (const s of shopsHere()) await tend(s);

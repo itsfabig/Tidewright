@@ -50,7 +50,7 @@ import { createObserver, adminAccess, goodsText } from './observer.mjs';
 import { sanitizeWorkshopRequest, createWorkshops } from './workshops.mjs';
 import { sanitizeCharterRequest, createCharters } from './charters.mjs';
 import { createOrders, mailOffers } from './orders.mjs';
-import { SHIP_TYPES, insuranceCost, insurancePays, resaleValue, builtIn, insurable, sellable, randomShipName } from '../src/config/schiffe.js';
+import { SHIP_TYPES, insuranceCost, insurancePays, resaleValue, builtIn, insurable, freeCover, sellable, randomShipName } from '../src/config/schiffe.js';
 import { loadEnv } from './env.mjs';
 import { createAccounts, createMemoryAccounts, supabaseConfigFromEnv } from './accounts.mjs';
 import { MAP, islandById } from '../src/world/map.js';
@@ -381,7 +381,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       const ship = activeShip((await conn.store.portState(conn.captain)).profile);
       if (!ship || !Object.hasOwn(SHIP_TYPES, ship.type)) deny('Du hast kein Schiff.');
       if (action === 'ship_insure') {
-        if (!insurable(ship)) deny(ship.insured ? 'Dieses Schiff ist schon versichert.' : 'Eine geschenkte Schaluppe versichert niemand.');
+        if (!insurable(ship)) deny(ship.insured || freeCover(ship) ? 'Dieses Schiff ist schon versichert.' : 'Eine geschenkte Schaluppe versichert niemand.');
         res = await act('insure', { ship: ship.id, gold: insuranceCost(ship.type) });
       } else {
         if (!sellable(ship)) deny('Ein geschenktes Schiff kannst du nicht verkaufen.');
@@ -504,6 +504,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
         store, captain, shipDbId: lo.ship, name: conn.name ?? `Gast ${id}`,
         loadout: loadoutFromDb(lo), cargo, cargoCap: ship?.cargoCapacity ?? 100, shipName: ship?.name ?? 'Möwe',
         hull: Object.hasOwn(SHIP_TYPES, ship?.type) ? ship.type : 'fregatte', speed: SHIP_TYPES[ship?.type]?.speed ?? 1,
+        freeCover: !!ship && !ship.insured && freeCover(ship),
       };
       // Inzwischen getrennt oder Konto gewechselt: Fahrt sofort ohne Folgen beenden
       if (conns.get(id) !== conn || conn.captain !== captain || !world.launch(id, conn.port, voyage)) {
@@ -526,11 +527,13 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
 
   /** Schiff verloren: Rückgabe { profile, lost } (ohne Migration 6 wird es wie früher abgeschleppt) */
   async function loseShip(voyage, end) {
+    // Die Datenbank zahlt nur bei gekaufter Versicherung. Den Schutz des ersten Schiffs bucht der Server als Gold dazu.
+    const cover = voyage.freeCover ? insurancePays(voyage.hull) : 0;
     try {
       const r = await voyage.store.loseShip(voyage.captain, voyage.shipDbId, {
-        wins: end.wins, gold: end.gold, insurance: insurancePays(voyage.hull), details: end.details,
+        wins: end.wins, gold: end.gold + cover, insurance: insurancePays(voyage.hull), details: end.details,
       });
-      return { profile: r?.profile ?? null, lost: r && { ship: `${SHIP_TYPES[voyage.hull].name} ${voyage.shipName}`, payout: r.payout, replaced: r.replaced } };
+      return { profile: r?.profile ?? null, lost: r && { ship: `${SHIP_TYPES[voyage.hull].name} ${voyage.shipName}`, payout: r.payout + cover, replaced: r.replaced } };
     } catch (err) {
       if (!err.missing) throw err;
       log('Migration 6 fehlt (docs/supabase.md): Das Schiff wird abgeschleppt statt versenkt.');

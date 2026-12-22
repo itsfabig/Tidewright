@@ -7,6 +7,9 @@
 // alles kennt, blendet die Einführung aus.
 // =====================================================================
 
+import { buyTotal, sellTotal } from '../port/rules.js';
+import { GOODS } from '../config/wirtschaft.js';
+
 const KEY = 'tidewright-einfuehrung';
 
 export const STEPS = [
@@ -26,6 +29,38 @@ export function advance(step, doneId) {
   return i < 0 ? step : Math.max(step, i + 1);
 }
 
+const CARGO = new Set(['nahrung', 'rohstoff', 'bauteil', 'handelsware']);
+const RESERVE = 50;              // so viel Gold bleibt für Proviant und Hafen
+const MIN_PROFIT = 20;           // darunter lohnt der Hinweis nicht
+
+/**
+ * Lohnendste Fuhre mit einer Ware ab diesem Hafen, nach den Preisen von jetzt und samt Bonus
+ * aus Stadtaufträgen. Rückgabe: { item, qty, to, cost, income } oder null
+ */
+export function bestFreight({ profile, port, board, orders = [] }) {
+  const ship = profile.ships.find(s => s.id === profile.activeShip), here = board[port.id]?.prices;
+  if (!ship || !here) return null;
+  const aboard = profile.items.filter(i => i.ship === ship.id && CARGO.has(i.category)).reduce((a, i) => a + i.quantity, 0);
+  const room = ship.cargoCapacity - aboard, gold = profile.gold - RESERVE;
+  const row = (prices, item) => ({ base: GOODS[item].base, stock: prices[item].stock, target: prices[item].target });
+  let best = null;
+  for (const item in here) {
+    if (!CARGO.has(GOODS[item]?.category) || orders.some(o => o.port === port.id && o.item === item)) continue;
+    const max = Math.min(room, here[item].stock);
+    for (let qty = 1; qty <= max; qty++) {
+      const cost = buyTotal(row(here, item), qty);
+      if (cost > gold) break;
+      for (const [to, b] of Object.entries(board)) {
+        if (to === port.id) continue;
+        const o = orders.find(x => x.port === to && x.item === item);
+        const income = sellTotal(row(b.prices, item), qty) + (o ? Math.min(qty, o.left) * o.bonus : 0);
+        if (income - cost >= MIN_PROFIT && (!best || income - cost > best.income - best.cost)) best = { item, qty, to, cost, income };
+      }
+    }
+  }
+  return best;
+}
+
 export function createGuide(stage) {
   let step = 0;
   try { step = Math.max(0, Math.min(STEPS.length, Number(localStorage.getItem(KEY)) || 0)); } catch { /* privater Modus */ }
@@ -33,7 +68,7 @@ export function createGuide(stage) {
   box.id = 'guide';
   box.hidden = true;
   stage.append(box);
-  let shown = '';
+  let shown = '', harbour = null;     // harbour: letzte Meldung des Hafens, für den Hinweis auf eine Fuhre
 
   const save = () => { try { localStorage.setItem(KEY, String(step)); } catch { /* dann eben nicht */ } };
   function done(id) {
@@ -52,6 +87,8 @@ export function createGuide(stage) {
       const text = document.createElement('p'), b = document.createElement('b');
       b.textContent = label();
       text.append(b, ' ', s.port);
+      const f = harbour && bestFreight(harbour);
+      if (f) text.append(` Lohnt sich gerade: ${f.qty} ${GOODS[f.item].name} nach ${harbour.board[f.to].name}, hier ${f.cost} Gold, dort etwa ${f.income}.`);
       const skip = document.createElement('button');
       skip.type = 'button'; skip.textContent = 'Ausblenden';
       skip.onclick = () => { step = STEPS.length; save(); tip.remove(); };
@@ -59,6 +96,7 @@ export function createGuide(stage) {
       return tip;
     },
     onPort(msg) {
+      if (msg.profile && msg.board) harbour = msg;
       if (msg.mail?.current || msg.profile?.items.some(i => i.ship && ['nahrung', 'rohstoff', 'bauteil', 'handelsware'].includes(i.category))) done('job');
     },
     onSailed() { if (step >= 1) done('sail'); },
