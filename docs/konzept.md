@@ -206,6 +206,8 @@ flowchart TB
 
 **Später sinnvoll:** Handwerker und Verwalter mit Stufen und Perks, Segelmacherei, Werft, Pulvermühle, Räucherei oder Bäckerei, Köhlerei, Kartografenstube.
 
+**Stand Autopilot:** Auf der Seekarte setzt man einen Kurs, ein einfacher Steuermann segelt ihn ab und umfährt Inseln. Er ist mit Absicht 15 bis 20 % langsamer als ein guter Spieler, kämpft nicht und schlägt nur Alarm. Damit niemand nebenbei stundenlang Handelsrouten abfährt, gilt jeder Kurs für eine Fahrt, ohne Schleifen und ohne automatischen Handel. Noch offen: Nebel auf der großen Karte (`fog` in `src/world/map.js` ist vorbereitet) und ein angestellter Steuermann, der besser segelt und früher warnt.
+
 **Stand freie Kapitäne:** In der Taverne heuert man Kapitäne mit eigenem Schiff für eine einzelne Frachtfahrt an. Sie rüsten sich aus dem echten Hafenlager aus und segeln je nach Können besser oder schlechter. Noch offen: Geleitschutz als Auftrag, fest angestellte Kapitäne für eigene Schiffe und Spieler, die ihre Dienste in derselben Liste anbieten.
 
 **Ideen für Phase 5 (Gilden), bewusst noch nicht gebaut:** Werkstätten, die Rohstoffe einer Insel weiterverarbeiten (z. B. Rumbrennerei, Seilerei), Kontore mit eigenem Lager in fremden Häfen, gemeinsames Gildenlager, Konvois mit Geleitschutz, Kapitäne als angeheuerte NPCs.

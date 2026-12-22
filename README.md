@@ -71,6 +71,11 @@ So spielt es sich:
   - **Alte Ausbauten** aus dem früheren Forschungsbaum rechnet der Server beim Laden in Stufen um: Ein fertiger Zweig wird zu einer fertigen Linie, freigeschaltete Rezepte bleiben, die Wege darfst du neu wählen. Eine neue Datenbank-Migration ist nicht nötig.
   - **Bericht:** Nach dem Anlegen steht im Hafenfenster, was in deiner Abwesenheit hergestellt, gekauft und verkauft wurde.
   - Produziert wird nur, solange der Server läuft, genau wie auf den Inseln. Mit `ZEITRAFFER=20` läuft alles zwanzigmal so schnell. Alle Zahlen stehen in `src/config/wirtschaft.js`.
+- **Autopilot:** Auf See öffnet `N` (oder ein Tipp auf die Minikarte) die große Seekarte. Tippe auf einen Hafen oder auf Punkte im Meer und drück *Kurs setzen*, dann segelt dein Steuermann dorthin und umfährt Inseln.
+  - Er braucht etwa 15 bis 20 % länger als ein guter Spieler. Selbst segeln lohnt sich also weiter.
+  - Er weicht Feinden nicht aus und schießt nicht. Kommt ein Pirat oder ein fremder Spieler in Sicht, läutet die Glocke. Lenken, Segel setzen oder Feuern übernimmt sofort.
+  - Er fährt nur eine Fahrt, solange du online bist, ohne Schleifen und ohne Handel. Im Nebel steuert er nicht (den gibt es erst mit der großen Karte).
+  - Zahlen zum Nachstellen stehen in `src/world/course.js`.
 - **Taverne und freie Kapitäne:** Der Knopf *Taverne* im Hafenfenster zeigt die freien Kapitäne, die gerade dort liegen. Sie haben ein eigenes Schiff und fahren eine einzelne Fracht für dich.
   - **Auftrag:** Du wählst Zielhafen und Ladung (aus Laderaum, Hafenlager oder frisch vom Markt) und ob die Ware am Ziel verkauft wird oder in dein Hafenlager kommt. Zwei Fahrten gleichzeitig sind möglich.
   - **Ausrüstung:** Vor der Abfahrt kauft der Kapitän Proviant und fehlende Kugeln aus dem echten Lager der Insel. Ist der Proviant knapp, nimmt er Getreide oder Fisch. Fehlt alles, läuft er nicht aus.
@@ -227,6 +232,8 @@ src/
     rules.js            Hafen-Regeln (Preisformel, Reparatur, Seetüchtigkeit), gleiche Zahlen wie in der Datenbank
   world/                Offene Welt, ohne DOM (Server, Browser und Bots nutzen sie)
     map.js              Karte: fünf Inseln, Häfen, Ausfahrten, Schutzzonen, Land
+    nav.js              Navigation: Kurs um Land und gegen den Wind (Kreuzen), Seeweg um Inseln, Flucht
+    course.js           Autopilot: Regeln, Prüfung der Punkte, Fahrtzeit
     economy.js          Inselwirtschaft: Lager, Produktion, Verbrauch, Bevölkerung, Preise
   config/
     wirtschaft.js       Konfiguration: Waren, Rezepte, Werkstatttypen, Grund- und Fachlinien, Inseln (zum Nachbalancieren)
@@ -234,7 +241,6 @@ src/
     schiffe.js          Schiffe der Spieler: Preise, Laderaum, Versicherung
   craft/
     workshop.js         Werkstatt-Regeln: Dauerproduktion, Verwalter, Ausbau in Stufen, Standortanzeige
-    nav.js              Navigation: Kurs um Land und gegen den Wind (Kreuzen), Flucht
   client/               Alles, was nur im Browser läuft
     main.js             Spielschleife Einzelspieler: Eingabe, Simulation, Darstellung
     online.js           Spielschleife Mehrspieler: Eingabe an Server, Snapshots anzeigen
@@ -247,6 +253,8 @@ src/
     tavernart.js        Gezeichneter Schankraum und Porträts (SVG)
     taverne.css         Aussehen der Taverne
     minimap.js          Minikarte mit Inseln, Schiffen, Schutzzonen und Postziel
+    chart.js            Große Seekarte: Kurs für den Autopiloten, Leiste mit Alarm
+    autopilot.css       Aussehen der Seekarte und der Leiste
     guide.js            Erste Schritte: kurze Einführung für neue Kapitäne
     islands3d.js        3D-Inseln: setzt Gelände, Wald, Städte, Tonnen, Möwen und Kisten zusammen
     gfx/                Optik der 3D-Ansicht, alles im Code erzeugt (keine Bild- oder Modelldateien)
@@ -278,6 +286,7 @@ server/
   world.mjs             Offene Welt: Schiffe kommen und gehen, Anlegen, Schutzzonen, Beute, Interessengebiete
   npc.mjs               NPC-Händler (Routen nach Gewinn, Flucht, Flagge streichen) und Piraten
   merchant.mjs          Handelsschiffe auf See: Kurs, Flucht, Abwehr (NPC-Händler und freie Kapitäne)
+  autopilot.mjs         Steuermann auf dem Schiff eines Spielers: Kurs halten, Feinde melden
   captains.mjs          Freie Kapitäne in der Welt: Angebot, Ausrüstung, Fahrt, Reparatur
   charters.mjs          Frachtaufträge der Spieler an freie Kapitäne, Buchung und Speichern
   orders.mjs            Stadtaufträge mit Bonus und Postfahrten

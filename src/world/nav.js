@@ -7,6 +7,8 @@
 // Das Gedächtnis (Kreuzschlag) liegt in `mem`, das der Aufrufer hält.
 // =====================================================================
 
+import { CONFIG } from '../sim/config.js';
+import { polar } from '../sim/ship.js';
 import { isLand } from './map.js';
 
 const DEG = Math.PI / 180;
@@ -85,6 +87,84 @@ export function sailorCourse(map, ship, target, wind, skill, time, mem = {}) {
   const look = Math.min(dist, 700);
   const aim = { x: ship.x + Math.sin(brg) * look, y: ship.y - Math.cos(brg) * look };
   return courseTo(map, ship, aim, wind, mem, { offWind: tackAngle(skill) });
+}
+
+/**
+ * Wie viel von der Höchstfahrt bleibt in Richtung `bearing` übrig (0..1)?
+ * Gegen den Wind zählt der Zickzackkurs. Der Wind dreht unterwegs, darum das
+ * Mittel mehrerer Richtungen.
+ */
+export function headway(bearing, wind, skill) {
+  const { base, maxShift } = CONFIG.wind, tack = tackAngle(skill);
+  const winds = [wind.from, base - maxShift, base - maxShift / 2, base, base + maxShift / 2, base + maxShift];
+  return winds.reduce((sum, from) => {
+    const off = Math.abs(wrap(bearing - from));
+    return sum + (off < tack ? polar(tack) * Math.cos(tack) / Math.cos(off) : polar(off));
+  }, 0) / winds.length;
+}
+
+/** Fahrt über Grund (Einheiten/s) in Richtung `bearing`, geschätzt für ein volles Schiff */
+export const cruiseSpeed = (bearing, wind, skill, speedMul = 1) =>
+  CONFIG.ship.maxSpeed * 0.93 * speedMul * 0.85 * headway(bearing, wind, skill) * (0.9 + 0.1 * skill);
+
+// ---------------------------------------------------------------------
+// SEEWEG: courseTo weicht nur dem Land aus, das es vor sich sieht. Liegt eine
+// ganze Insel zwischen Schiff und Ziel, noch dazu gegen den Wind, dreht es
+// davor Kreise. seaRoute legt deshalb Zwischenpunkte um die Inseln herum.
+// ---------------------------------------------------------------------
+
+const ROUTE_PAD = 90, ROUTE_NODES = 12;
+const nodesOf = new WeakMap();
+
+/** Freies Wasser auf der Strecke a-b? Dicht an den Enden darf Land näher liegen (Häfen). */
+function legClear(map, a, b) {
+  const d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.ceil(d / 40);
+  for (let i = 1; i < n; i++) {
+    const t = i / n, end = Math.min(t, 1 - t) * d;
+    if (isLand(map, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, end < 200 ? 20 : ROUTE_PAD)) return false;
+  }
+  return true;
+}
+
+/** Punkte rund um jede Insel, zwischen denen freie Fahrt ist (einmal je Karte berechnet) */
+function routeNodes(map) {
+  if (nodesOf.has(map)) return nodesOf.get(map);
+  const nodes = [], edge = map.margin + 120;
+  for (const isl of map.islands) {
+    const r = Math.max(...isl.blobs.map(b => Math.hypot(b.x - isl.x, b.y - isl.y) + b.r)) + 160;
+    for (let i = 0; i < ROUTE_NODES; i++) {
+      const a = i / ROUTE_NODES * 2 * Math.PI, x = isl.x + Math.sin(a) * r, y = isl.y - Math.cos(a) * r;
+      if (x > edge && y > edge && x < map.w - edge && y < map.h - edge && !isLand(map, x, y, ROUTE_PAD)) nodes.push({ x, y, links: [] });
+    }
+  }
+  for (const a of nodes) for (const b of nodes) if (a !== b && legClear(map, a, b)) a.links.push(b);
+  nodesOf.set(map, nodes);
+  return nodes;
+}
+
+/** Kürzester Weg übers Wasser von `from` nach `to`: Liste von Punkten, der letzte ist `to` */
+export function seaRoute(map, from, to) {
+  if (legClear(map, from, to)) return [to];
+  const nodes = routeNodes(map), cost = new Map(), back = new Map(), open = new Set();
+  const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  for (const n of nodes) if (legClear(map, from, n)) { cost.set(n, far(from, n)); open.add(n); }
+  const toEnd = new Map(nodes.filter(n => legClear(map, n, to)).map(n => [n, far(n, to)]));
+  let best = null, bestCost = Infinity;
+  while (open.size) {
+    let n = null;
+    for (const o of open) if (!n || cost.get(o) < cost.get(n)) n = o;
+    open.delete(n);
+    const c = cost.get(n);
+    if (c >= bestCost) break;
+    if (toEnd.has(n) && c + toEnd.get(n) < bestCost) { best = n; bestCost = c + toEnd.get(n); }
+    for (const m of n.links) {
+      const d = c + far(n, m);
+      if (d < (cost.get(m) ?? Infinity)) { cost.set(m, d); back.set(m, n); open.add(m); }
+    }
+  }
+  const path = [to];
+  for (let n = best; n; n = back.get(n)) path.unshift({ x: n.x, y: n.y });
+  return path;
 }
 
 /** Ruder für einen Wunschkurs (PD-Regler wie in src/sim/ai.js) */

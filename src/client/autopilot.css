@@ -1,0 +1,55 @@
+/* Seekarte mit Kurswahl (chart.js) und die Leiste des Autopiloten */
+#mapCard{pointer-events:auto;cursor:pointer}
+#mapCard:hover canvas,#mapCard:focus-visible canvas{filter:brightness(1.15)}
+#mapCard .map-open{color:var(--brass);font-weight:700;font-size:11px}
+body.touch #mapCard .map-open{display:block;font-size:17px;text-align:center;margin-top:6px}
+#stage.docked #mapCard{pointer-events:none}
+#stage.docked .map-open{display:none}
+
+#chart{position:absolute;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:12px;background:radial-gradient(rgba(16,9,3,.25),rgba(16,9,3,.6))}
+#chart[hidden],#autoBar[hidden]{display:none}
+.chart-box{width:auto;max-width:100%;max-height:100%;overflow:auto}
+.chart-body{display:flex;gap:16px;margin-top:10px;align-items:stretch}
+.chart-body canvas{flex:none;width:min(560px,calc(100vh - 170px),calc(100vw - 330px));aspect-ratio:1;height:auto;border-radius:4px;box-shadow:0 0 0 2px var(--brass),0 0 0 4px #1b0e05;cursor:crosshair;touch-action:manipulation}
+.chart-side{width:220px;display:flex;flex-direction:column;gap:12px}
+.chart-ports{display:grid;gap:6px}
+.chart-side button{min-height:40px;padding:0 10px;font-size:14px}
+.chart-side button:disabled{opacity:.5;cursor:default}
+.chart-ports button:not(.on){background:linear-gradient(#5b3a20,#3f2614);color:var(--ink);border-color:#1b0e05;text-shadow:none;box-shadow:inset 0 1px 0 rgba(255,220,165,.2)}
+.chart-ports button.mail::after{content:" · Post";color:var(--ok);font-weight:700}
+.chart-ports button.on.mail::after{color:inherit}
+.chart-info{margin:0;font-size:14px;line-height:1.4;min-height:6.5em}
+.chart-info.bad{color:var(--red);font-weight:700}
+.chart-acts{display:grid;gap:6px;margin-top:auto}
+
+#autoBar{position:absolute;left:50%;top:48px;transform:translateX(-50%);z-index:12;display:flex;align-items:center;gap:12px;width:max-content;max-width:min(520px,calc(100% - 640px));padding:5px 6px 5px 14px;border-radius:5px;border:1px solid var(--brass);background:rgba(43,24,10,.92);color:var(--ink);font-size:14px;line-height:1.3;pointer-events:none}
+#autoBar button{pointer-events:auto;flex:none;min-height:34px;padding:0 12px;font-size:13px}
+#autoBar.alarm{background:rgba(122,28,16,.95);border-color:var(--red);color:#fff;font-weight:700;animation:autoAlarm .7s ease-in-out 6 alternate}
+@keyframes autoAlarm{to{box-shadow:0 0 0 5px rgba(255,90,78,.45)}}
+@media(prefers-reduced-motion:reduce){#autoBar.alarm{animation:none}}
+@media(max-width:1000px){body:not(.touch) #autoBar{top:auto;bottom:250px;max-width:calc(100% - 24px)}}
+
+/* Handy: Karte groß, Bedienung daneben (quer) oder darunter (hoch) */
+@media(max-height:500px){
+  #chart{padding:0}
+  .chart-box{padding:8px 14px;width:100%;height:100%;border-radius:0}
+  .chart-body{margin-top:6px;gap:14px;justify-content:center}
+  .chart-body canvas{width:calc(100vh - 74px)}
+  .chart-side{width:min(340px,42vw);gap:6px}
+  .chart-ports{grid-template-columns:1fr 1fr}
+  .chart-acts{grid-template-columns:1fr 1fr}.chart-go{grid-column:1/-1}
+  .chart-side button{min-height:36px;font-size:13px}
+  .chart-info{min-height:0;font-size:12.5px;line-height:1.3}
+}
+@media(max-width:700px) and (orientation:portrait){
+  #chart{padding:6px}
+  .chart-box{padding:10px 12px}
+  .chart-body{flex-direction:column;align-items:center;gap:10px}
+  .chart-body canvas{width:min(calc(100vw - 50px),calc(100vh - 380px))}
+  .chart-side{width:100%;gap:8px}
+  .chart-ports{grid-template-columns:repeat(2,1fr)}
+  .chart-info{min-height:4.2em}
+  .chart-acts{grid-template-columns:1fr 1fr}.chart-go{grid-column:1/-1}
+}
+@media(orientation:landscape){body.touch #autoBar{left:calc(50% + 16px);top:auto;bottom:calc(94px + env(safe-area-inset-bottom));max-width:calc(100% - 520px);font-size:12px;padding:4px 4px 4px 10px;gap:8px}}
+@media(orientation:portrait){body.touch #autoBar{top:auto;bottom:calc(315px + env(safe-area-inset-bottom));max-width:calc(100% - 20px);font-size:13px}}
