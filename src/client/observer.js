@@ -385,8 +385,8 @@ function shopTable() {
   if (!list.length) return '<h4>Werkstätten der Spieler</h4><div class="muted">Hier steht keine.</div>';
   const name = id => goods.find(g => g.id === id)?.name ?? id;
   return `<h4>Werkstätten der Spieler (${list.length})</h4>
-    <table class="otable"><thead><tr><th>Werkstatt</th><th>Stellt her</th><th class="num" title="Fertige Ausbauten">Ausbau</th><th class="num">Kasse</th></tr></thead><tbody>${list.map(s =>
-    `<tr><td>${esc(s.type)}<small> ${esc(s.owner)}</small></td><td>${s.recipe ? esc(name(s.recipe)) : '–'}${s.halt ? `<br><small class="low">${esc(s.halt)}</small>` : ''}</td><td class="num">${fmt(s.nodes)}</td><td class="num">${fmt(s.cash)}</td></tr>`).join('')}</tbody></table>`;
+    <table class="otable"><thead><tr><th>Werkstatt</th><th>Stellt her</th><th class="num" title="Fertige Stufen">Ausbau</th><th class="num">Kasse</th></tr></thead><tbody>${list.map(s =>
+    `<tr><td>${esc(s.type)}<small> ${esc(s.owner)}</small></td><td>${s.recipe ? esc(name(s.recipe)) : '–'}${s.halt ? `<br><small class="low">${esc(s.halt)}</small>` : ''}</td><td class="num">${fmt(s.levels)}</td><td class="num">${fmt(s.cash)}</td></tr>`).join('')}</tbody></table>`;
 }
 
 /** Verlauf einer Ware in diesem Hafen (Lager, Preis) und Vergleich mit den anderen Häfen */

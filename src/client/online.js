@@ -28,6 +28,7 @@ import { connect, defaultUrl, toWorldView, createClock, predict } from './net.js
 import { createAccount } from './account.js';
 import { createPort } from './port.js';
 import { createMinimap } from './minimap.js';
+import { createChart } from './chart.js';
 import { createGuide } from './guide.js';
 import { createOptions } from './options.js';
 
@@ -46,12 +47,17 @@ renderer.setMap?.(MAP);
 new ResizeObserver(() => renderer.resize()).observe(canvas);
 renderer.resize();
 const Touch = createTouch({ input: Input, renderer, stage, canvas, canPause: false });
-const minimap = createMinimap($('mapCard'), MAP);
+const minimap = createMinimap($('mapCard'), MAP, { onOpen: () => Chart.open() });
+const Chart = createChart(stage, MAP, {
+  onCourse: points => net?.send({ type: 'autopilot', points }),
+  onStop: () => net?.send({ type: 'autopilot', points: null }),
+  onAlarm: text => { Sound.cue('alarm'); banner('Feind in Sicht!', text, true); },
+});
 const Guide = createGuide(stage);
 
 const ov = { box: $('overlay'), title: $('ovTitle'), text: $('ovText'), btn: $('ovBtn') };
 const statusEl = $('netStatus'), seaEl = $('seaStatus');
-let state = null, me = null, hold = null, netStatus = 'connecting';
+let state = null, me = null, hold = null, auto = null, netStatus = 'connecting';
 const clock = createClock();
 let last = performance.now(), sinceSend = 0, lastRudder = 0;
 let net = null, account = null, kickedReason = '';
@@ -120,6 +126,7 @@ net = connect(new URLSearchParams(location.search).get('server') || defaultUrl()
       if (msg.error) port.sailFailed(msg.error);
       else castOff(msg);
     } else if (msg.type === 'docked') docked(msg);
+    else if (msg.type === 'autopilot') banner('Kurs nicht möglich', msg.error, true);
     else if (msg.type === 'charter') charterNews(msg);
     else if (msg.type === 'kicked') kickedReason = msg.reason;
   },
@@ -135,6 +142,7 @@ function setCaptain(profile) {
 function setMail(m) {
   mail = m ?? null;
   minimap.setTarget(mail?.to);
+  Chart.setMail(mail?.to);
 }
 
 /** Schiffe der angeheuerten Kapitäne auf der Karte hervorheben */
@@ -150,7 +158,8 @@ function charterNews(msg) {
 
 function applySnapshot(msg) {
   const rename = toWorldView(msg, cache, Sim.createShip);
-  state = msg.state; me = msg.you; hold = msg.hold;
+  state = msg.state; me = msg.you; hold = msg.hold; auto = msg.auto ?? null;
+  minimap.setRoute(auto?.path);
   clock.sync(state.time, performance.now() / 1000);
   const events = rename(msg.events);
   const empty = events.find(e => e.type === 'noAmmo' && e.ship === 'player');
@@ -166,7 +175,8 @@ function applySnapshot(msg) {
 function worldBanners(events) {
   for (const e of events) {
     if (e.ship === 'player') mastBanners(e);
-    if (e.type === 'loot' && e.ship === 'player') banner('Beute!', goodsText(e.items));
+    if (e.type === 'autopilot') autopilotOff(e.reason);
+    else if (e.type === 'loot' && e.ship === 'player') banner('Beute!', goodsText(e.items));
     else if (e.type === 'victory' && e.ship === 'player') banner('Sieg!', `${e.victim} ist besiegt${e.bounty ? `, ${e.bounty} Gold Kopfgeld` : ''}`);
     else if (e.type === 'jettison' && state.enemyId === e.ship) banner('Ladung über Bord!', 'Der Händler wirft Ware ab, sie treibt als Kiste im Wasser');
     else if (e.type === 'struck' && e.ship !== 'player' && state.enemyId === e.ship) banner('Flagge gestrichen!', 'Segel über die Kiste, um die Beute einzusammeln');
@@ -191,7 +201,11 @@ function watchWeather(player) {
   const worse = key === 'calm' ? wxKey !== 'calm' : key > (wxKey === 'calm' ? 0 : wxKey);
   // An der Grenze zweier Stufen nicht dauernd dasselbe melden
   if (key !== wxKey && (key !== 0 || now - wxShownAt > 8000)) {
-    if (worse && WEATHER_HINTS[key]) { banner(...WEATHER_HINTS[key](), key >= 2); wxShownAt = now; }
+    if (worse && WEATHER_HINTS[key]) {
+      const [title, hint] = WEATHER_HINTS[key]();
+      banner(title, auto && key !== 1 ? 'Der Steuermann passt die Segel an' : hint, key >= 2);
+      wxShownAt = now;
+    }
     wxKey = key;
   }
   for (const c of state.weather?.cells ?? []) {
@@ -212,6 +226,13 @@ function mastBanners(e) {
     const ok = (hold?.items.planken ?? 0) >= JURY_RIG.planks;
     banner(ok ? 'Notmast möglich' : 'Kein Notmast', ok ? `${isTouch() ? 'Takelage reparieren' : 'G'} baut einen aus ${JURY_RIG.planks} Planken` : `Mit ${JURY_RIG.planks} Planken an Bord ginge es. Rette dich in einen Hafen.`, !ok);
   }, 2200);
+}
+
+/** Der Autopilot hat abgegeben. Wer selbst übernimmt, weiß es schon und sieht nur eine kurze Bestätigung. */
+function autopilotOff(reason) {
+  if (reason === 'ziel') { Sound.cue('ability'); banner('Ziel erreicht', 'Die Segel sind geborgen. Du hast das Ruder.'); }
+  else if (reason === 'nebel') { Sound.cue('alarm'); banner('Nebel!', 'Hier fehlt die Orientierung. Du musst selbst steuern.', true); }
+  else banner('Du hast das Ruder', '');
 }
 
 /** Munition alle: groß einblenden, damit klar ist, warum die Kanonen schweigen */
@@ -324,7 +345,8 @@ const toggleMute = () => {
 const Options = createOptions(stage, { renderer, isMuted: () => muted, toggleMute, note: 'Die Welt läuft weiter, solange dieses Fenster offen ist.' });
 muteBtn.addEventListener('click', toggleMute);
 Input.on('mute', toggleMute);
-Input.on('menu', Options.toggle);
+Input.on('menu', () => (Chart.isOpen ? Chart.close() : Options.toggle()));
+Input.on('chart', Chart.toggle);
 // Pause und Neustart gibt es online nicht: die Welt läuft für alle weiter
 
 /** Eigenes Kommando an den Server schicken (Einmal-Aktionen sofort) */
@@ -343,7 +365,7 @@ function frame(now) {
     if (me && player && ov.box.hidden && !port.isOpen) {
       const cmd = Input.command(player, renderer.screenToWorld);
       sendInput(cmd, dt);
-      player.rudderInput = cmd.rudder;
+      if (!auto || cmd.rudder) player.rudderInput = cmd.rudder;       // sonst lenkt der Autopilot
       if (cmd.sailSet != null) player.sailTarget = cmd.sailSet;
     } else Input.flush();
 
@@ -354,7 +376,8 @@ function frame(now) {
     Touch.update(state);
     minimap.update(state);
     watchWeather(player);
-    Guide.update(state, !!me && ov.box.hidden);
+    Chart.update(state, me ? auto : null);
+    Guide.update(state, !!me && !auto && ov.box.hidden);
     updateSea(player);
   }
   updateStatus();

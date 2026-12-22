@@ -184,6 +184,17 @@ test('KI: Händler und freie Kapitäne verlieren im Dauersturm keinen Mast', () 
   assert.equal(falls, 0); assert.equal(struck, 0);
 });
 
+test('Autopilot: refft im Sturm und rudert in der Flaute, ohne den Kurs abzugeben', () => {
+  for (const [type, sail] of [['sturm', 0.5], ['orkan', 0], ['flaute', 0]]) {
+    const t = atSea(type);
+    assert.deepEqual(t.w.autopilot(1, [{ port: 'eisenfels' }]), {});
+    t.run(60);
+    assert.equal(t.s.sailTarget, sail, type);
+    assert.ok(t.w.snapshotFor(1).auto, type);
+    assert.ok(t.s.masts.every(m => m.up));
+  }
+});
+
 test('Welt: Wetter lässt sich abschalten oder sofort erzwingen', () => {
   assert.equal(createWorld({ npcs: false, weather: false }).state.weather, undefined);
   const w = createWorld({ npcs: false, weather: 'sturm', random: seeded() });

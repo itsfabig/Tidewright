@@ -64,9 +64,18 @@ So spielt es sich:
   - **Dauerproduktion:** Du wählst ein Rezept, und die Werkstatt stellt es in Schleife her, auch wenn du auf See oder abgemeldet bist. Sie hält an, wenn Rohstoffe fehlen, das Lager voll, die Kasse leer oder dein Stopp-Ziel erreicht ist.
   - **Lager:** In der Ansicht *Lager* tippst du eine Ware an, wählst die Menge und verschiebst sie zwischen Laderaum, Hafenlager und Werkstatt. Das geht nur in dem Hafen, in dem die Werkstatt steht.
   - **Verwalter:** Er kauft Rohstoffe bis zu deinem Höchstpreis und verkauft Ware ab deinem Mindestpreis. Löhne und Einkäufe zahlt er nur aus der Kasse der Werkstatt. Reine Automatik wirft mit Absicht kaum Gewinn ab, der kommt durch gute Standorte und eigene Fahrten.
-  - **Ausbau:** Jede Werkstatt hat einen Forschungsbaum mit elf Ausbauten für Tempo, Rezepte, Ausbeute und Lager, mit Bauzeiten von 10 Minuten bis 12 Stunden.
+  - **Grundlinien:** Tempo, Ausbeute, Sparsamkeit, Qualität, Lager und Verwalter haben je fünf Stufen. Sie kosten Gold und Material und dauern 30 Minuten, 2 Stunden, 8 Stunden, 1 Tag und 3 Tage. Eine Werkstatt hat nur Platz für 18 der 30 Stufen, du musst dich also entscheiden.
+  - **Wege:** Auf Stufe 3 und 5 wählst du je Linie einen von zwei Wegen, zum Beispiel *Massenware* (viel schneller, keine Meisterstücke) oder *Meisterstücke*. Die Wahl ist endgültig.
+  - **Meisterstücke:** Mit etwas Qualität gelingt ab und zu ein Meisterstück. Ein Sammler zahlt dafür den Grundpreis des Durchgangs noch einmal in die Kasse, die Ware behältst du.
+  - **Fachlinien:** Je länger du etwas herstellst, desto besser wirst du genau darin (fünf Stufen). Sie schalten auch Rezepte frei, etwa Kanonen ab Verhüttung Stufe 2.
+  - **Alte Ausbauten** aus dem früheren Forschungsbaum rechnet der Server beim Laden in Stufen um: Ein fertiger Zweig wird zu einer fertigen Linie, freigeschaltete Rezepte bleiben, die Wege darfst du neu wählen. Eine neue Datenbank-Migration ist nicht nötig.
   - **Bericht:** Nach dem Anlegen steht im Hafenfenster, was in deiner Abwesenheit hergestellt, gekauft und verkauft wurde.
   - Produziert wird nur, solange der Server läuft, genau wie auf den Inseln. Mit `ZEITRAFFER=20` läuft alles zwanzigmal so schnell. Alle Zahlen stehen in `src/config/wirtschaft.js`.
+- **Autopilot:** Auf See öffnet `N` (oder ein Tipp auf die Minikarte) die große Seekarte. Tippe auf einen Hafen oder auf Punkte im Meer und drück *Kurs setzen*, dann segelt dein Steuermann dorthin und umfährt Inseln.
+  - Er braucht etwa 15 bis 20 % länger als ein guter Spieler. Selbst segeln lohnt sich also weiter.
+  - Er weicht Feinden nicht aus und schießt nicht. Kommt ein Pirat oder ein fremder Spieler in Sicht, läutet die Glocke. Lenken, Segel setzen oder Feuern übernimmt sofort.
+  - Er fährt nur eine Fahrt, solange du online bist, ohne Schleifen und ohne Handel. Im Nebel steuert er nicht (den gibt es erst mit der großen Karte).
+  - Zahlen zum Nachstellen stehen in `src/world/course.js`.
 - **Taverne und freie Kapitäne:** Der Knopf *Taverne* im Hafenfenster zeigt die freien Kapitäne, die gerade dort liegen. Sie haben ein eigenes Schiff und fahren eine einzelne Fracht für dich.
   - **Auftrag:** Du wählst Zielhafen und Ladung (aus Laderaum, Hafenlager oder frisch vom Markt) und ob die Ware am Ziel verkauft wird oder in dein Hafenlager kommt. Zwei Fahrten gleichzeitig sind möglich.
   - **Ausrüstung:** Vor der Abfahrt kauft der Kapitän Proviant und fehlende Kugeln aus dem echten Lager der Insel. Ist der Proviant knapp, nimmt er Getreide oder Fisch. Fehlt alles, läuft er nicht aus.
@@ -121,6 +130,7 @@ npm run spieler                                24 Stunden Weltzeit, 20 Spieler
 npm run spieler -- 48 --spieler 40             mehr Spieler, länger
 npm run spieler -- 12 --mix haendler=4,handwerker=6,pirat=2
 npm run spieler -- 48 --ausbau nie             Werkstätten ohne Ausbau (oder lohnt, alles)
+npm run spieler -- 24 --fertig tief            Werkstätten ab dem Bau ausgebaut (breit: 6 Linien auf 3, tief: 3 auf 5)
 npm run spieler -- 24 --gilde 6 --gildenziel blockade     dazu 6 Spieler, die sich absprechen
 npm run spieler -- 24 --spieler 0              Vergleich: nur NPCs
 npm run spieler -- 1 --tempo 20                genau 20-mal so schnell wie echt
@@ -229,28 +239,31 @@ src/
     rules.js            Hafen-Regeln (Preisformel, Reparatur, Seetüchtigkeit), gleiche Zahlen wie in der Datenbank
   world/                Offene Welt, ohne DOM (Server, Browser und Bots nutzen sie)
     map.js              Karte: fünf Inseln, Häfen, Ausfahrten, Schutzzonen, Land
+    nav.js              Navigation: Kurs um Land und gegen den Wind (Kreuzen), Seeweg um Inseln, Flucht
+    course.js           Autopilot: Regeln, Prüfung der Punkte, Fahrtzeit
     weather.js          Wetter: Gebiete, Wirkung an einem Ort, Schäden, Vorhersage, Segelführung der KI
     economy.js          Inselwirtschaft: Lager, Produktion, Verbrauch, Bevölkerung, Preise
   config/
-    wirtschaft.js       Konfiguration: Waren, Rezepte, Werkstatttypen, Forschungsbaum, Inseln (zum Nachbalancieren)
+    wirtschaft.js       Konfiguration: Waren, Rezepte, Werkstatttypen, Grund- und Fachlinien, Inseln (zum Nachbalancieren)
     kapitaene.js        Freie Kapitäne: wer unterwegs ist, Heuer, Ausrüstung
     wetter.js           Wetter: Sturmstufen, Flaute, Häufigkeit, Schäden, Notmast
     schiffe.js          Schiffe der Spieler: Preise, Laderaum, Versicherung
   craft/
-    workshop.js         Werkstatt-Regeln: Dauerproduktion, Verwalter, Forschungsbaum, Standortanzeige
-    nav.js              Navigation: Kurs um Land und gegen den Wind (Kreuzen), Flucht
+    workshop.js         Werkstatt-Regeln: Dauerproduktion, Verwalter, Ausbau in Stufen, Standortanzeige
   client/               Alles, was nur im Browser läuft
     main.js             Spielschleife Einzelspieler: Eingabe, Simulation, Darstellung
     online.js           Spielschleife Mehrspieler: Eingabe an Server, Snapshots anzeigen
     account.js          Anmelden/Registrieren über Supabase, Profil und Inventar im Startfenster
     port.js             Hafen-Fenster: Markt, Aufträge, Preistafel, Werft, Ausrüstung, Auslaufen
-    workshop.js         Werkstatt-Bildschirm: Rezepte, Verwalter, Forschungsbaum, Bericht
+    workshop.js         Werkstatt-Bildschirm: Rezepte, Verwalter, Ausbau, Bericht
     workshopart.js      Gezeichnete Szene je Handwerk (SVG)
     werkstatt.css       Aussehen des Werkstatt-Bildschirms
     tavern.js           Taverne: freie Kapitäne, Auftrag, laufende Fahrten
     tavernart.js        Gezeichneter Schankraum und Porträts (SVG)
     taverne.css         Aussehen der Taverne
     minimap.js          Minikarte mit Inseln, Schiffen, Schutzzonen und Postziel
+    chart.js            Große Seekarte: Kurs für den Autopiloten, Leiste mit Alarm
+    autopilot.css       Aussehen der Seekarte und der Leiste
     guide.js            Erste Schritte: kurze Einführung für neue Kapitäne
     islands3d.js        3D-Inseln: setzt Gelände, Wald, Städte, Tonnen, Möwen und Kisten zusammen
     gfx/                Optik der 3D-Ansicht, alles im Code erzeugt (keine Bild- oder Modelldateien)
@@ -282,6 +295,7 @@ server/
   world.mjs             Offene Welt: Schiffe kommen und gehen, Anlegen, Schutzzonen, Beute, Interessengebiete
   npc.mjs               NPC-Händler (Routen nach Gewinn, Flucht, Flagge streichen) und Piraten
   merchant.mjs          Handelsschiffe auf See: Kurs, Flucht, Abwehr (NPC-Händler und freie Kapitäne)
+  autopilot.mjs         Steuermann auf dem Schiff eines Spielers: Kurs halten, Feinde melden
   captains.mjs          Freie Kapitäne in der Welt: Angebot, Ausrüstung, Fahrt, Reparatur
   charters.mjs          Frachtaufträge der Spieler an freie Kapitäne, Buchung und Speichern
   orders.mjs            Stadtaufträge mit Bonus und Postfahrten
