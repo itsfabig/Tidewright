@@ -4,6 +4,8 @@
 // =====================================================================
 
 import * as Sim from '../sim/index.js';
+import { MAPS } from '../world/map.js';
+import { weatherAt, isRowing, STORM_LEVELS, CALM_RULES } from '../world/weather.js';
 
 const C = Sim.CONFIG;
 
@@ -83,6 +85,16 @@ export function createHUD() {
   };
   for (const { k, name } of el.abilities) name.textContent = C.abilities[k].label;
 
+  const wxTxt = document.createElement('div');
+  wxTxt.id = 'wxTxt';
+  el.windTxt.after(wxTxt);
+  /** Wetter am eigenen Ort, bei schönem Wetter leer */
+  function weatherText(state, p) {
+    const wx = weatherAt(state, p.x, p.y, MAPS[state.map]);
+    wxTxt.classList.toggle('bad', wx.level >= 2);
+    set(wxTxt, 'textContent', wx.level ? `${STORM_LEVELS[wx.level].name} (${wx.level})` : wx.calm > CALM_RULES.rowFrom ? (isRowing(wx, p) ? 'Flaute, ihr rudert' : 'Flaute') : '');
+  }
+
   function bar(id, value, max, label, shown) {
     $(id).style.width = Math.max(0, Math.min(100, 100 * value / max)) + '%';
     set($(id + 'T'), 'innerHTML', `${label}<b>${shown}</b>`);
@@ -101,6 +113,8 @@ export function createHUD() {
     const st = [];
     if (s.tier) st.push(`Stufe ${TIER[s.tier]} von IV, ${s.bounty} Gold Kopfgeld`);
     if (!s.alive) st.push(`<b>${s.cause}</b>`);
+    if (s.strain > 0) st.push('<b>Mast reißt!</b>');
+    if (s.masts.some(m => m.up && m.jury)) st.push('Notmast');
     if (s.fire > 0) st.push('<b>Feuer!</b>');
     if (s.leaks) st.push(`${s.leaks} Leck${s.leaks > 1 ? 's' : ''}`);
     const lost = (s.gunsFitted ?? C.ship.guns) * 2 - s.guns.port.filter(Boolean).length - s.guns.starboard.filter(Boolean).length;
@@ -115,6 +129,7 @@ export function createHUD() {
     el.needle.setAttribute('transform', `rotate(${deg(p.heading).toFixed(1)})`);
     set(el.windTxt, 'textContent', `Wind aus ${cards[Math.round(deg(w.from) / 45) % 8]} (${Math.round(deg(w.from))}°)`);
 
+    weatherText(state, p);
     const kn = p.speed * C.knots;
     set(el.speed, 'textContent', `${fmt(kn)} kn${kn < -0.05 ? ' achteraus' : ''}`);
     const pos = Sim.pointOfSail(p, w);

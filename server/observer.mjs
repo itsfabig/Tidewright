@@ -20,6 +20,7 @@
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { MAP, islandById } from '../src/world/map.js';
+import { forecast } from '../src/world/weather.js';
 import * as Eco from '../src/world/economy.js';
 
 export const OBSERVER_RULES = {
@@ -60,7 +61,7 @@ export function createObserver({ world, now = () => Date.now() }) {
   let logSerial = 0, sentLog = 0, lastSample = -Infinity;
   let fx = [];             // Ereignisse für die Effekte (Schüsse, Treffer, Rauch) bis zum nächsten godView
 
-  /** Eintrag in die Ereignis-Liste. kind: handel | kampf | hafen */
+  /** Eintrag in die Ereignis-Liste. kind: handel | kampf | hafen | wetter */
   function note(kind, text, extra = {}) {
     log.push({ id: ++logSerial, t: now(), kind, text, ...extra });
     if (log.length > R.logLength) log.splice(0, log.length - R.logLength);
@@ -89,7 +90,11 @@ export function createObserver({ world, now = () => Date.now() }) {
       else if (e.type === 'sunk') note('kampf', `${shipName(e.ship)} sinkt`, { ship: e.ship, ...at });
       else if (e.type === 'victory') note('kampf', `${shipName(e.ship)} besiegt ${e.victim}${e.bounty ? ` (${e.bounty} Gold Kopfgeld)` : ''}`, { ship: e.ship, ...at });
       else if (e.type === 'loot') note('kampf', `${shipName(e.ship)} sammelt Beute: ${goodsText(e.items)}`, { ship: e.ship, ...at });
-      else if (e.type === 'jettison') note('kampf', `${shipName(e.ship)} wirft Ladung über Bord`, { ship: e.ship, ...at });
+      else if (e.type === 'mastFall' && e.storm) note('wetter', `${shipName(e.ship)} verliert im Sturm den ${e.name}`, { ship: e.ship, ...at });
+      else if (e.type === 'weather') {
+        const f = forecast(world.state, MAP).find(c => c.id === e.id);
+        if (f) note('wetter', `${f.label} zieht auf, ${f.ports.length ? `Kurs auf ${f.ports.map(p => portName(p.id)).join(' und ')}` : `in der Nähe von ${portName(f.near)}`}`);
+      } else if (e.type === 'jettison') note('kampf', `${shipName(e.ship)} wirft Ladung über Bord`, { ship: e.ship, ...at });
     }
   }
 

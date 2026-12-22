@@ -22,6 +22,7 @@
 import WebSocket from 'ws';
 import * as Sim from '../src/sim/index.js';
 import { MAP, islandById, nearestPort, safeZoneAt, isLand } from '../src/world/map.js';
+import { prudentSail } from '../src/world/weather.js';
 import { GOODS, isCargo } from '../src/world/economy.js';
 import { sailTo, helm, fleeCourse } from '../src/world/nav.js';
 
@@ -188,6 +189,7 @@ function startBot(n, role) {
         cmd = sailTo(MAP, s, dest.port, st.wind, mem);
       }
     }
+    cmd.sailSet = prudentSail(st, s, MAP, cmd.sailSet);                // im Sturm reffen, in der Flaute rudern
     // Die Simulation kennt aimRange, der Server nimmt einen Zielpunkt
     if (cmd.aimRange) {
       cmd.aim = { x: s.x + Math.sin(s.heading) * cmd.aimRange, y: s.y - Math.cos(s.heading) * cmd.aimRange };

@@ -11,7 +11,7 @@
 import { islandById } from '../world/map.js';
 import { COURSE_RULES, checkCourse, planRoute, courseSeconds } from '../world/course.js';
 import { sailTrim } from '../world/nav.js';
-import { drawSea, drawShips, drawRoute, drawTarget } from './minimap.js';
+import { drawSea, drawWeather, drawShips, drawRoute, drawTarget } from './minimap.js';
 
 const PICK = 24;                        // so nah (in Pixeln) muss man einen Hafen oder Punkt treffen
 const DIRS = ['Norden', 'Nordosten', 'Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten'];
@@ -127,6 +127,7 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(base, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (state) drawWeather(ctx, k, state);
     for (const isl of map.islands) {
       ctx.fillStyle = isl.id === lastPort() ? '#7ce0a3' : '#f0c75e'; ctx.strokeStyle = '#3a2008'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(isl.port.x * k, isl.port.y * k, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
