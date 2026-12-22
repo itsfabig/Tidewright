@@ -42,10 +42,12 @@ function unitValue(board, port, item, local) {
 /** Ein Rezept in dieser Werkstatt: Erlös, Kosten und Gewinn pro Stunde. local: nur Markt vor Ort */
 export function evaluate(shop, item, board, local = false) {
   const b = WS.batchOf(shop, item);
-  const value = unitValue(board, shop.port, item, local);
-  const costs = Object.fromEntries(Object.keys(b.in).map(i => [i, unitCost(board, shop.port, i, local)]));
-  const cost = Object.entries(b.in).reduce((a, [i, n]) => a + costs[i] * n, 0);
-  const profit = value * (b.out + b.bonus) - cost - b.wage;
+  // Billiger einkaufen und teurer verkaufen kann nur der Verwalter vor Ort
+  const fx = WS.effects(shop), up = local ? 1 + fx.sell : 1, down = local ? 1 - fx.buy : 1;
+  const value = unitValue(board, shop.port, item, local) * up;
+  const costs = Object.fromEntries(Object.keys(b.in).map(i => [i, unitCost(board, shop.port, i, local) * down]));
+  const cost = Object.entries(b.use).reduce((a, [i, n]) => a + costs[i] * n, 0);
+  const profit = WS.batchProfit(b, value, i => costs[i]);
   return { item, value, costs, cost, batch: b, perHour: Number.isFinite(profit) ? profit * 3600 / b.seconds : -Infinity };
 }
 
@@ -71,41 +73,73 @@ export function bestSite(board, { local = false, ports = Object.keys(board), tas
 /** Preisgrenzen: Mitte zwischen Kosten und Erlös, damit kein Durchgang Verlust macht */
 export function limits(e) {
   const out = e.batch.out + e.batch.bonus;
-  const k = Math.sqrt((e.value * out - e.batch.wage) / e.cost);
+  const pay = e.batch.quality * e.batch.master - e.batch.wage;       // Meisterstücke bezahlt ein Sammler
+  const k = Math.sqrt((e.value * out + pay) / e.cost);
   if (!(k > 1)) return null;
   return {
     // So viel ist ein Rohstoff dem Spieler höchstens wert, wenn er die Ware selbst verkauft
     worth: Object.fromEntries(Object.entries(e.costs).map(([i, c]) => [i, c * k * k])),
     buy: Object.fromEntries(Object.entries(e.costs).map(([i, c]) => [i, WS.cleanPrice(c * k)])),
-    sell: WS.cleanPrice((e.cost * k + e.batch.wage) / out),
+    sell: WS.cleanPrice(Math.max(0.1, (e.cost * k - pay) / out)),
   };
 }
 
-const ORDER = ['t1', 'h1', 't2', 'h2', 't3', 'l1', 'l2', 'h3', 't4', 'l3', 'l4'];
+const ORDER = ['tempo', 'qualitaet', 'ausbeute', 'sparsamkeit', 'verwalter', 'lager'];
 
-/** Preis eines Ausbaus mit Material zum heutigen Preis (nicht lieferbares zum dreifachen Grundpreis) */
-export function upgradeCost(node, board, port) {
-  const def = WS.TREE[node];
-  return def.gold + Object.entries(def.items).reduce((a, [i, n]) => {
-    const c = unitCost(board, port, i, false);
+/** Bester Weg auf Stufe 3 oder 5 für das, was die Werkstatt gerade am besten kann */
+export function bestPerk(shop, line, level, board, local = false) {
+  const worth = pick => bestRecipe({ ...shop, perks: { ...shop.perks, [line + level]: pick } }, board, local).perHour;
+  return worth('b') > worth('a') ? 'b' : 'a';
+}
+
+/** Werkstatt mit einer Stufe mehr, samt dem Weg, den der Spieler dort wählen würde */
+function withNext(shop, line, board, local) {
+  const next = WS.withLevel(shop, line), level = WS.levelOf(next, line);
+  if (WS.PERK_LEVELS.includes(level)) next.perks[line + level] = bestPerk(next, line, level, board, local);
+  return next;
+}
+
+/**
+ * Fertig ausgebaute Werkstatt, um spätere Spielphasen ohne wochenlangen Vorlauf zu messen.
+ * breit: alle sechs Linien auf Stufe 3 · tief: drei Linien auf Stufe 5, eine auf 3
+ */
+export const BUILDS = {
+  breit: { levels: { tempo: 3, ausbeute: 3, sparsamkeit: 3, qualitaet: 3, lager: 3, verwalter: 3 }, craft: 3 },
+  tief: { levels: { tempo: 5, ausbeute: 5, qualitaet: 5, lager: 3 }, craft: 4 },
+};
+export function prebuilt(shop, name, board, local = false) {
+  const { levels, craft } = BUILDS[name];
+  let s = { ...shop, xp: Object.fromEntries(Object.keys(WORKSHOP_TYPES[shop.type].crafts).map(c => [c, WS.craftWork(craft)])) };
+  for (const [line, n] of Object.entries(levels)) for (let k = 0; k < n; k++) s = withNext(s, line, board, local);
+  return s;
+}
+
+/** Preis der nächsten Stufe mit Material zum heutigen Preis (nicht lieferbares zum dreifachen Grundpreis) */
+export function upgradeCost(shop, line, board) {
+  const next = WS.nextLevel(shop, line);
+  return next.gold + Object.entries(next.items).reduce((a, [i, n]) => {
+    const c = unitCost(board, shop.port, i, false);
     return a + n * (Number.isFinite(c) ? c : GOODS[i].base * 3);
   }, 0);
 }
 
+/** Gewinn pro Stunde, den die nächste Stufe einer Linie bringt */
+export const upgradeGain = (shop, line, board, local = false) =>
+  Math.max(0, bestRecipe(withNext(shop, line, board, local), board, local).perHour) - Math.max(0, bestRecipe(shop, board, local).perHour);
+
 /**
- * Nächster Ausbau. mode: 'nie', 'alles' (der Reihe nach) oder 'lohnt' (nur wenn er
- * sich in höchstens maxHours Stunden Dauerbetrieb bezahlt macht).
+ * Nächster Ausbau (Grundlinie). mode: 'nie', 'alles' (gleichmäßig, bis kein Platz mehr ist)
+ * oder 'lohnt' (nur wenn er sich in höchstens maxHours Stunden Dauerbetrieb bezahlt macht).
  */
-export function nextUpgrade(shop, board, { mode = 'nie', maxHours = 40 } = {}) {
-  if (mode === 'nie' || shop.upgrade) return null;
-  const open = ORDER.filter(n => !shop.nodes.includes(n) && !WS.missingNeeds(shop, n).length);
+export function nextUpgrade(shop, board, { mode = 'nie', maxHours = 48, local = false } = {}) {
+  if (mode === 'nie' || shop.upgrade || WS.levelsUsed(shop) >= WS.WORKSHOP.maxLevels) return null;
+  const open = ORDER.filter(l => WS.nextLevel(shop, l)).sort((a, b) => WS.levelOf(shop, a) - WS.levelOf(shop, b));
   if (mode === 'alles') return open[0] ?? null;
-  const now = Math.max(0, bestRecipe(shop, board).perHour);
   let best = null;
-  for (const n of open) {
-    const gain = bestRecipe({ ...shop, nodes: [...shop.nodes, n] }, board).perHour - now;
-    const hours = gain > 0 ? upgradeCost(n, board, shop.port) / gain : Infinity;
-    if (hours <= maxHours && (!best || hours < best.hours)) best = { n, hours };
+  for (const line of open) {
+    const gain = upgradeGain(shop, line, board, local);
+    const hours = gain > 0 ? upgradeCost(shop, line, board) / gain : Infinity;
+    if (hours <= maxHours && (!best || hours < best.hours)) best = { line, hours };
   }
-  return best?.n ?? null;
+  return best?.line ?? null;
 }

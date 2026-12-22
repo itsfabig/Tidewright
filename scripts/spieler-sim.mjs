@@ -12,6 +12,7 @@
 //   npm run spieler -- 24 --dauer-online           alle spielen durch, ohne Pausen
 //   npm run spieler -- 24 --startwert 7 --json lauf.json
 //   npm run spieler -- 48 --ausbau nie             alle Werkstätten ohne Ausbau (oder: lohnt, alles)
+//   npm run spieler -- 24 --fertig tief            jede Werkstatt ist ab dem Bau ausgebaut (breit: 6 Linien auf 3, tief: 3 auf 5)
 //   npm run spieler -- 24 --gilde 6 --gildenziel markt    dazu 6 Spieler, die sich absprechen (scripts/ki/gilde.mjs)
 //   npm run spieler -- 24 --gilde 6 --gildengold 20000    die Gilde ist schon reich, je Mitglied so viel mehr Gold
 //   npm run spieler -- 24 --spieler 0              Vergleich: nur NPCs
@@ -26,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { startServer } from '../server/index.mjs';
 import { createMemoryAccounts } from '../server/accounts.mjs';
 import { createPlayer, CONTROL, STYLES, DEFAULT_MIX } from './ki/spieler.mjs';
+import { BUILDS } from './ki/werkstatt.mjs';
 import { createGuild, GOALS } from './ki/gilde.mjs';
 import { createMeter, printReport } from './ki/auswertung.mjs';
 
@@ -54,7 +56,7 @@ export function castStyles(count, mix = DEFAULT_MIX) {
 }
 
 /** Einen Lauf rechnen. Rückgabe: Messwerte (siehe ki/auswertung.mjs) */
-export async function simulate({ hours = 24, players = 20, mix = DEFAULT_MIX, seed = 1, alwaysOn = false, upgrades = null, tempo = 0, onHour = null, guild = 0, goal = 'alles', guildGold = 0 } = {}) {
+export async function simulate({ hours = 24, players = 20, mix = DEFAULT_MIX, seed = 1, alwaysOn = false, upgrades = null, prebuilt = null, tempo = 0, onHour = null, guild = 0, goal = 'alles', guildGold = 0 } = {}) {
   // Die Gilde steht hinten, damit die anderen mit und ohne sie dieselben Spieler sind
   const styles = [...castStyles(players, mix), ...Array(guild).fill('gilde')], tokens = {};
   const group = guild ? createGuild({ goal, random: rng(seed + 2000) }) : null;
@@ -63,7 +65,7 @@ export async function simulate({ hours = 24, players = 20, mix = DEFAULT_MIX, se
   const server = await startServer({ manual: true, accounts, log: () => {}, world: { random: rng(seed + 1000) } });
   const foe = ship => (group?.has(ship) ? 'gilde' : /^p\d+-/.test(ship ?? '') ? 'spieler' : 'npc');
   const crew = styles.map((style, i) => createPlayer({
-    server, captain: `spieler-${i + 1}`, token: `ki-${i + 1}`, name: tokens[`ki-${i + 1}`].name, style, random: rng(seed * 7919 + i), alwaysOn, upgrades, foe,
+    server, captain: `spieler-${i + 1}`, token: `ki-${i + 1}`, name: tokens[`ki-${i + 1}`].name, style, random: rng(seed * 7919 + i), alwaysOn, upgrades, prebuilt, foe,
     guild: i >= players ? { group, ...group.job(i - players), gold: guildGold, give: (captain, gold) => { accounts.players.get(captain).gold += gold; } } : null,
   }));
   const meter = createMeter({ server, accounts, crew });
@@ -78,7 +80,7 @@ export async function simulate({ hours = 24, players = 20, mix = DEFAULT_MIX, se
     const ahead = tempo ? n * CONTROL / tempo * 1000 - (performance.now() - t0) : 0;
     if (ahead > 5) await new Promise(ok => setTimeout(ok, ahead));
   }
-  return { config: { hours, players, mix, seed, alwaysOn, upgrades, guild, goal: guild ? goal : null, guildGold }, seconds: (performance.now() - t0) / 1000, ...meter.finish() };
+  return { config: { hours, players, mix, seed, alwaysOn, upgrades, prebuilt, guild, goal: guild ? goal : null, guildGold }, seconds: (performance.now() - t0) / 1000, ...meter.finish() };
 }
 
 /** Kommandozeile lesen. Rückgabe: { ...Optionen, json } oder { error } */
@@ -94,6 +96,9 @@ export function parseArgs(args) {
     else if (a === '--ausbau') {
       o.upgrades = args[++i];
       if (!['nie', 'lohnt', 'alles'].includes(o.upgrades)) return { error: 'Bitte --ausbau nie, lohnt oder alles.' };
+    } else if (a === '--fertig') {
+      o.prebuilt = args[++i];
+      if (!Object.hasOwn(BUILDS, o.prebuilt)) return { error: `Bitte --fertig ${Object.keys(BUILDS).join(' oder ')}.` };
     } else if (a === '--gilde') o.guild = num();
     else if (a === '--gildengold') o.guildGold = num();
     else if (a === '--gildenziel') {

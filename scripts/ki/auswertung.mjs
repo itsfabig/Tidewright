@@ -9,7 +9,7 @@ import * as Eco from '../../src/world/economy.js';
 import { unitPrice } from '../../src/port/rules.js';
 import * as WS from '../../src/craft/workshop.js';
 import { STYLES } from './spieler.mjs';
-import { evaluate } from './werkstatt.mjs';
+import { evaluate, prebuilt } from './werkstatt.mjs';
 
 const mean = a => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
 const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
@@ -61,15 +61,17 @@ export function createMeter({ server, accounts, crew }) {
 
   /**
    * Was brächte jedes Rezept gerade am besten Standort (Gold pro Stunde Dauerbetrieb)?
-   * auto: nur Verwalter und Markt vor Ort. plain/full: mit eigenen Fahrten, ohne und mit allen Ausbauten.
+   * auto: nur Verwalter und Markt vor Ort. plain/full: mit eigenen Fahrten, ohne Ausbau und mit drei fertigen Linien.
    */
   function rateRecipes() {
     const prices = Eco.priceBoard(server.world.economy), board = Object.fromEntries(Object.entries(prices).map(([p, x]) => [p, { prices: x }]));
     const out = {};
     for (const type of Object.keys(WORKSHOP_TYPES)) for (const item of WS.recipesOf(type)) {
-      const best = (nodes, local) => Math.max(...Object.keys(ISLANDS).map(port => evaluate({ ...WS.createShop(0, port, type), nodes }, item, board, local).perHour));
-      const all = Object.keys(WS.TREE);
-      out[item] = [best([], true), best([], false), best(all, false)].map(x => (Number.isFinite(x) ? Math.round(x) : null));
+      const best = (full, local) => Math.max(...Object.keys(ISLANDS).map(port => {
+        const s = WS.createShop(0, port, type);
+        return evaluate(full ? prebuilt(s, 'tief', board) : s, item, board, local).perHour;
+      }));
+      out[item] = [best(false, true), best(false, false), best(true, false)].map(x => (Number.isFinite(x) ? Math.round(x) : null));
     }
     return out;
   }
@@ -195,9 +197,9 @@ export function printReport(r) {
   }
   if (r.shops.length) {
     out('\nWerkstätten (Gewinn pro Stunde Weltzeit, ohne Bau und Ausbau)');
-    out('Handwerk     Hafen        Spielstil                    Gewinn/h  Investiert  Ausbauten  hergestellt');
+    out('Handwerk     Hafen        Spielstil                    Gewinn/h  Investiert     Stufen  hergestellt');
     for (const s of [...r.shops].sort((a, b) => b.perHour - a.perHour)) {
-      out(`${WORKSHOP_TYPES[s.type].name.padEnd(12)} ${s.port.padEnd(12)} ${STYLES[s.style].label.padEnd(28)} ${f(s.perHour, 1).padStart(8)} ${f(s.invest).padStart(11)} ${f(s.nodes.length).padStart(10)}  ${Object.entries(s.made).map(([i, n]) => `${f(n)} ${GOODS[i].name}`).join(', ') || '–'}`);
+      out(`${WORKSHOP_TYPES[s.type].name.padEnd(12)} ${s.port.padEnd(12)} ${STYLES[s.style].label.padEnd(28)} ${f(s.perHour, 1).padStart(8)} ${f(s.invest).padStart(11)} ${f(s.levels).padStart(10)}  ${Object.entries(s.made).map(([i, n]) => `${f(n)} ${GOODS[i].name}`).join(', ') || '–'}`);
     }
     const all = sum(r.halts);
     out(`Zustand: ${Object.entries(r.halts).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${WS.HALT[k] ?? 'läuft'} ${pct(n / all)}`).join(' · ')}`);
