@@ -107,6 +107,12 @@ export function nearestPort(map, x, y) {
   return { island: best, dist: bd };
 }
 
+/**
+ * Liegt der Punkt im Nebel? Auf der heutigen Karte gibt es keinen. Karten mit
+ * Nebel bekommen eine Liste `fog` aus Kreisen { x, y, r }.
+ */
+export const inFog = (map, x, y) => (map.fog ?? []).some(f => (x - f.x) ** 2 + (y - f.y) ** 2 < f.r ** 2);
+
 /** In welcher Schutzzone liegt der Punkt? Insel oder null */
 export function safeZoneAt(map, x, y) {
   const { island, dist } = nearestPort(map, x, y);

@@ -17,7 +17,7 @@
 import * as Sim from '../src/sim/index.js';
 import { islandById, nearestPort, DOCK_RADIUS } from '../src/world/map.js';
 import * as Eco from '../src/world/economy.js';
-import { bearingTo, tackAngle, sailTrim } from '../src/world/nav.js';
+import { bearingTo, cruiseSpeed, sailTrim } from '../src/world/nav.js';
 import { SHIP_TYPES } from '../src/config/schiffe.js';
 import { repairMaterial } from '../src/port/rules.js';
 import { CAPTAIN_RULES, CAPTAIN_NAMES, CAPTAIN_SHIPS, skillShare, wageFor, provisionsFor } from '../src/config/kapitaene.js';
@@ -84,15 +84,10 @@ export function createCaptains(ctx, { pool = R.pool, onArrive = () => {}, onLost
     return near.length;
   };
 
-  /** Fahrtzeit in Sekunden, geschätzt für ein volles Schiff. Der Wind dreht unterwegs, darum das Mittel mehrerer Richtungen. */
+  /** Fahrtzeit in Sekunden, geschätzt für ein volles Schiff */
   function travelTime(c, from, to) {
-    const a = islandById(from).port, b = islandById(to).port, s = skillShare(c.sail), tack = tackAngle(s);
-    const { base, maxShift } = Sim.CONFIG.wind, winds = [ctx.state.wind.from, base - maxShift, base - maxShift / 2, base, base + maxShift / 2, base + maxShift];
-    const way = winds.reduce((sum, wind) => {
-      const off = Math.abs(Sim.wrap(bearingTo(a, b) - wind));
-      return sum + (off < tack ? Sim.polar(tack) * Math.cos(tack) / Math.cos(off) : Sim.polar(off));
-    }, 0) / winds.length;
-    const speed = Sim.CONFIG.ship.maxSpeed * 0.93 * SHIP_TYPES[c.hull].speed * sailTrim(s) * 0.85 * way * (0.9 + 0.1 * s);
+    const a = islandById(from).port, b = islandById(to).port, s = skillShare(c.sail);
+    const speed = cruiseSpeed(bearingTo(a, b), ctx.state.wind, s, SHIP_TYPES[c.hull].speed * sailTrim(s));
     return Math.max(60, (dist(a, b) - 400) / speed + 15);
   }
 

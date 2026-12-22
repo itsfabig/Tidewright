@@ -19,6 +19,7 @@
 //   Hafen  -> Markt, Werft, Ausrüstung   { type: 'port', action, ... }
 //   Hafen  -> auslaufen                  { type: 'sail' }
 //   See    -> Eingaben                   { type: 'input', cmd }
+//   See    -> Autopilot                  { type: 'autopilot', points: [{ x, y } | { port }] } (aus: points null)
 //   See    -> in eine Hafeneinfahrt segeln: der Server meldet { type: 'docked', port, outcome, ... }
 //   Hafen  -> Postfahrt annehmen          { type: 'port', action: 'mail', to } (zurückgeben: 'mail_drop')
 //   Bots   -> { type: 'hello', bot: true, name }   KI-Kapitän stellt sich vor (nur als Gast)
@@ -26,9 +27,10 @@
 //
 // Server -> Browser:
 //   { type: 'welcome', id, map, port, accounts }
-//   { type: 'snapshot', you, focus, hold, state, events }     5-10-mal pro Sekunde, nur die Umgebung
+//   { type: 'snapshot', you, focus, hold, auto, state, events }     5-10-mal pro Sekunde, nur die Umgebung
 //   { type: 'port', profile, port, market, board, orders, mail, message?, error? }
 //   { type: 'sailed', profile, mail } oder { type: 'sailed', error }
+//   { type: 'autopilot', error }           Kurs abgelehnt (sonst steht er im nächsten Snapshot unter auto)
 //   { type: 'docked', port, outcome, wins, gold, mail, mailLost, cargo, profile, lost? }   (mail: Lohn der Postfahrt)
 //        lost: { ship, payout, replaced } nach einer Niederlage: Das Schiff ist weg
 //   { type: 'charter', text, bad, profile?, mine }   Neues von einem angeheuerten Kapitän (charters.mjs)
@@ -181,6 +183,10 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       if (conn.admin) return;                          // Beobachter spielen nicht mit
       if (msg.type === 'hello') hello(id, msg);
       else if (msg.type === 'input') world.input(id, msg.cmd);
+      else if (msg.type === 'autopilot') {
+        const { error } = world.autopilot(id, msg.points ?? null);
+        if (error) send(ws, { type: 'autopilot', error });
+      }
       else if (msg.type === 'auth') authenticate(id, msg.token);
       else if (msg.type === 'logout') logout(id);
       else if (msg.type === 'port') handlePort(id, msg);

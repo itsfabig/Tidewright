@@ -10,6 +10,7 @@
 //    getroffen und nicht zusammengestoßen.
 //  * Kämpfe entstehen dort, wo sich Schiffe treffen. Wer besiegt wird,
 //    verliert seine Ladung, ein Teil schwimmt als Kiste zum Einsammeln.
+//  * Der Autopilot (autopilot.mjs) segelt auf Wunsch eine Fahrt für den Spieler.
 //  * Interessengebiete: snapshotFor() schickt jedem nur, was in seiner
 //    Nähe ist. Nahe Schiffe vollständig, ferne nur als Position.
 //  * Die Wirtschaft (src/world/economy.js) läuft jede Sekunde weiter.
@@ -20,6 +21,7 @@ import { MAP, DOCK_RADIUS, islandById, safeZoneAt } from '../src/world/map.js';
 import * as Eco from '../src/world/economy.js';
 import { createNpcs } from './npc.mjs';
 import { createCaptains } from './captains.mjs';
+import { setCourse, steer } from './autopilot.mjs';
 
 /** Simulationsschritt in Sekunden (wie im Browser) */
 export const TICK = 1 / 60;
@@ -152,7 +154,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
 
   /** Neuer Spieler (noch ohne Schiff, liegt im Hafen) */
   function join(playerId, label = null) {
-    captains.set(playerId, { label, shipId: null, input: emptyInput(), voyage: null, pending: [], focus: null });
+    captains.set(playerId, { label, shipId: null, input: emptyInput(), voyage: null, auto: null, pending: [], focus: null });
   }
 
   function setLabel(playerId, label) {
@@ -195,6 +197,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
   function finishVoyage(playerId, c, s, port, outcome) {
     const cargo = outcome === 'niederlage' ? {} : { ...(holds.get(s.id)?.items ?? {}) };
     const voyage = c.voyage;
+    c.auto = null;
     c.shipId = null; c.voyage = null; c.input = emptyInput();
     if (outcome !== 'niederlage') removeShip(s.id);
     onVoyageEnd?.({ playerId, voyage, ship: s, port, outcome, cargo });
@@ -208,6 +211,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     const c = captains.get(playerId);
     if (!c) return;
     const s = c.shipId && Sim.getShip(state, c.shipId);
+    stopAuto(c, null);
     if (s?.alive) {
       const fighting = state.time - s.lastHitAt < W.combatMemory || state.time - s.lastFiredAt < W.combatMemory;
       if (fighting) {
@@ -223,10 +227,38 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     const c = captains.get(playerId);
     const cmd = sanitizeCommand(raw);
     if (!c?.shipId || !cmd) return;
+    // Wer selbst steuert, Segel setzt oder kämpft, übernimmt vom Autopiloten
+    if (c.auto && (cmd.rudder || cmd.sailSet != null || cmd.fire || cmd.ability)) stopAuto(c, 'hand');
     const inp = c.input;
     inp.rudder = cmd.rudder;
     if (cmd.aim) inp.aim = cmd.aim;
     for (const k of ['sailSet', 'fire', 'ammo', 'repair', 'ability']) if (cmd[k] != null) inp[k] = cmd[k];
+  }
+
+  /**
+   * Autopilot einschalten: points wie bei checkCourse (src/world/course.js),
+   * null schaltet ihn aus. Rückgabe: { error } oder {}.
+   */
+  function autopilot(playerId, points) {
+    const c = captains.get(playerId), s = c?.shipId && Sim.getShip(state, c.shipId);
+    if (!s?.alive) return { error: 'Den Autopiloten gibt es nur auf See.' };
+    if (!points) { stopAuto(c, 'hand'); return {}; }
+    const pilot = setCourse(map, s, points);
+    if (pilot.error) return pilot;
+    stopAuto(c, null);
+    c.auto = pilot;
+    c.input.rudder = 0;
+    s.speedMul = (c.voyage.speed ?? 1) * pilot.trim;      // die Segel stehen nicht ganz so gut
+    return {};
+  }
+
+  /** Autopilot aus. reason: 'hand', 'ziel' oder 'nebel' (wird dem Spieler gemeldet) oder null (still) */
+  function stopAuto(c, reason) {
+    if (!c.auto) return;
+    c.auto = null;
+    const s = Sim.getShip(state, c.shipId);
+    if (s) s.speedMul = c.voyage?.speed ?? 1;
+    if (reason) c.pending.push({ type: 'autopilot', ship: c.shipId, reason });
   }
 
   // ------------------------------------------------------------ Takt
@@ -320,6 +352,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
       if (s.alive) {
         // In eine Hafeneinfahrt gesegelt: einlaufen
         for (const isl of map.islands) {
+          if (c.auto && c.auto.port !== isl.id) continue;        // der Autopilot fährt an fremden Häfen vorbei
           if (dist(s, isl.port) < DOCK_RADIUS) { finishVoyage(playerId, c, s, isl.id, 'angelegt'); break; }
         }
       } else if (s.defeatedAt != null && state.time - s.defeatedAt > W.defeatReport) {
@@ -337,6 +370,13 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
       if (!c.shipId) continue;
       const inp = c.input;
       commands[c.shipId] = { ...inp };
+      const s = c.auto && Sim.getShip(state, c.shipId);
+      if (s && !s.alive) stopAuto(c, null);
+      else if (s) {
+        const { cmd, done } = steer(c.auto, map, state, s, TICK);
+        Object.assign(commands[c.shipId], cmd);
+        if (done) stopAuto(c, done);
+      }
       inp.sailSet = inp.fire = inp.ammo = inp.repair = inp.ability = null;
     }
     const stepEvents = Sim.step(state, commands, TICK);
@@ -396,7 +436,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
 
   /**
    * Snapshot für einen Spieler (Interessengebiet). Leert seine Ereignisse.
-   * { you, focus, hold, state: { time, wind, ..., ships, balls, crates }, events }
+   * { you, focus, hold, auto: { port, path, alarm } | null, state: { time, wind, ..., ships, balls, crates }, events }
    */
   function snapshotFor(playerId) {
     const c = captains.get(playerId);
@@ -414,6 +454,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
       you: c.shipId,
       focus: { x: Math.round(f.x), y: Math.round(f.y) },
       hold: c.shipId ? holds.get(c.shipId) : null,
+      auto: c.auto && { port: c.auto.port, path: c.auto.path, alarm: c.auto.alarm },
       state: {
         version: state.version, time: state.time, rng: state.rng, wind: state.wind,
         map: state.map, openWorld: true, nextBallId: state.nextBallId,
@@ -456,7 +497,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
   }
 
   return {
-    join, leave, input, tick, launch, setLabel, snapshotFor, busy, setFocusPort, overview,
+    join, leave, input, autopilot, tick, launch, setLabel, snapshotFor, busy, setFocusPort, overview,
     holdOf: playerId => { const c = captains.get(playerId); return c?.shipId ? holds.get(c.shipId) : null; },
     shipOf: playerId => captains.get(playerId)?.shipId ?? null,
     atSea: playerId => !!captains.get(playerId)?.shipId,
@@ -464,7 +505,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     dropShip(playerId) {
       const c = captains.get(playerId);
       if (c?.shipId) removeShip(c.shipId);
-      if (c) { c.shipId = null; c.voyage = null; }
+      if (c) { c.auto = null; c.shipId = null; c.voyage = null; }
     },
     npcs: npcCtl,
     captains: captainCtl,
