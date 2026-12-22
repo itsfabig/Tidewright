@@ -96,7 +96,7 @@ h3+.port-help{margin-top:-30px;margin-bottom:6px}
   .mk-row>.mk-stock{grid-area:2/2;font-size:13px;color:var(--muted)}
   .mk-row>.mk-mine{grid-area:2/3;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .mk-row:not(.mk-head)>.mk-stock::before{content:"Insel "}
-  .mk-row:has(>.mk-mine:not(:empty))>.mk-stock::before{content:""}      /* Platz für die eigene Ware */
+  .mk-row:has(>.mk-mine:not(:empty))>.mk-stock:has(em)::before{content:""!important}      /* Platz für die eigene Ware */
   .mk-row>:nth-last-child(2){grid-column:4}.mk-row>:last-child{grid-column:5}
   .mk-head{min-height:26px;padding:0}
   .mk-head>.mk-unit,.mk-head>.mk-stock,.mk-head>.mk-mine{display:none}
