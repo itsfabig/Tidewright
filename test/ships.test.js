@@ -8,7 +8,7 @@ import WebSocket from 'ws';
 import * as Sim from '../src/sim/index.js';
 import { createMemoryAccounts, playerError } from '../server/accounts.mjs';
 import { startServer, sanitizePortRequest } from '../server/index.mjs';
-import { SHIP_TYPES, SHIP_RULES, insuranceCost, insurancePays, resaleValue, insurable } from '../src/config/schiffe.js';
+import { SHIP_TYPES, SHIP_RULES, insuranceCost, insurancePays, resaleValue, insurable, freeCover } from '../src/config/schiffe.js';
 import { islandById } from '../src/world/map.js';
 
 const player = async (gold = 20000) => {
@@ -120,6 +120,23 @@ test('Im Netzwerk: neues Schiff segelt mit eigenem Rumpf, nach dem Untergang ble
     assert.equal(d.profile.gold, gold + d.lost.payout);
     assert.deepEqual(d.profile.ships.map(s => s.type), ['fregatte']);
     assert.equal((await sail()).error, undefined, 'und es geht sofort weiter');
+  });
+});
+
+test('Im Netzwerk: Das erste Schiff ist kostenlos versichert, die Ersatz-Schaluppe nicht', async () => {
+  await withGuest(async ({ ask, sail, next, sink }) => {
+    const first = (await ask({ action: 'view' })).profile;
+    assert.equal(freeCover(first.ships[0]), true);
+    assert.match((await ask({ action: 'ship_insure' })).error, /schon versichert/);
+    await sail(); sink();
+    let d = await next('docked');
+    assert.deepEqual([d.lost.payout, d.lost.replaced], [insurancePays('fregatte'), true]);
+    assert.equal(d.profile.gold, first.gold + insurancePays('fregatte'));
+    assert.equal(freeCover(d.profile.ships[0]), false);
+    await sail(); sink();
+    d = await next('docked');
+    assert.equal(d.lost.payout, 0, 'den Schutz gibt es nur einmal');
+    assert.equal(d.profile.gold, first.gold + insurancePays('fregatte'));
   });
 });
 

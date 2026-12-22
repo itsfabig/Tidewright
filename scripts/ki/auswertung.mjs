@@ -8,15 +8,12 @@ import { GOODS, ISLANDS, WORKSHOP_TYPES } from '../../src/config/wirtschaft.js';
 import * as Eco from '../../src/world/economy.js';
 import { unitPrice } from '../../src/port/rules.js';
 import * as WS from '../../src/craft/workshop.js';
-import { STYLES } from './spieler.mjs';
+import { STYLES, EARLY, INVEST } from './spieler.mjs';
 import { evaluate, prebuilt } from './werkstatt.mjs';
 
 const mean = a => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
 const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
 const sum = o => Object.values(o).reduce((a, n) => a + n, 0);
-
-/** Goldflüsse, die Investitionen sind und nicht zum laufenden Verdienst zählen */
-export const INVEST = new Set(['werkstatt', 'ausbau', 'ausbaumaterial', 'schiffe', 'kasse', 'versicherung', 'startgeld']);
 
 export function createMeter({ server, accounts, crew }) {
   const samples = [];
@@ -182,6 +179,13 @@ export function printReport(r) {
       out(`${STYLES[k].label.padEnd(28)} ${f(s.count).padStart(6)} ${f(s.perHour).padStart(22)} ${f(s.gold).padStart(14)} ${f(s.trips).padStart(8)} ${f(s.tripMinutes, 1).padStart(14)} ${f(s.losses).padStart(9)} ${f(s.wins).padStart(6)}`);
     }
     out(`\nGold im Umlauf: ${f(z.gold.start)} -> ${f(z.gold.end)}`);
+    out('\nEinstieg                     Verdient nach ' + EARLY.map(m => `${m} Min.`.padStart(9)).join(' ') + '   (Median, online)');
+    for (const k of Object.keys(z.styles)) {
+      const list = r.players.filter(p => p.style === k);
+      out(`${STYLES[k].label.padEnd(42)} ${EARLY.map(m => { const v = list.map(p => p.early[m]).filter(x => x != null); return (v.length ? f(median(v)) : '–').padStart(9); }).join(' ')}`);
+    }
+    const rebuilt = r.players.flatMap(p => p.rebuilt);
+    if (rebuilt.length) out(`Nach Totalverlust bis zum nächsten gekauften Schiff: ${f(median(rebuilt))} Minuten online (Median, ${rebuilt.length}-mal)`);
     const flow = {};
     for (const p of r.players) for (const [k, n] of Object.entries(p.flow)) flow[k] = (flow[k] || 0) + n;
     for (const [k, label] of Object.entries(FLOWS)) if (flow[k]) out(`  ${label.padEnd(34)} ${f(flow[k]).padStart(12)}`);

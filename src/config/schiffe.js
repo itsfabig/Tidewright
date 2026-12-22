@@ -44,6 +44,8 @@ export const insurancePays = type => Math.round(SHIP_TYPES[type].price * SHIP_RU
 export const resaleValue = s => Math.round(SHIP_TYPES[s.type].price * SHIP_RULES.resale * (s.hull + s.rig) / 200);
 export const builtIn = (type, port) => !SHIP_TYPES[type].ports || SHIP_TYPES[type].ports.includes(port);
 
-/** Geschenkte Schaluppen kann man nicht versichern, geschenkte Schiffe nicht verkaufen */
-export const insurable = s => !s.insured && !(s.starter && s.type === SHIP_RULES.starter);
+/** Das erste Schiff ist von Anfang an kostenlos versichert, die Ersatz-Schaluppe nie */
+export const freeCover = s => !!s.starter && s.type !== SHIP_RULES.starter;
+export const insurable = s => !s.insured && !s.starter;
+/** Geschenkte Schiffe kann man nicht verkaufen */
 export const sellable = s => !s.starter;
