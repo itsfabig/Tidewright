@@ -101,7 +101,7 @@ net = connect(new URLSearchParams(location.search).get('server') || defaultUrl()
   },
   onMessage: msg => {
     if (msg.type === 'snapshot') applySnapshot(msg);
-    else if (msg.type === 'welcome') { dockedAt = msg.port; me = null; setMail(null); updateStatus(); }
+    else if (msg.type === 'welcome') { dockedAt = msg.port; me = null; setMail(null); setHired([]); updateStatus(); }
     else if (msg.type === 'profile') {
       account.setProfile(msg.profile, msg.error);
       if (msg.port) dockedAt = msg.port;
@@ -111,6 +111,7 @@ net = connect(new URLSearchParams(location.search).get('server') || defaultUrl()
     } else if (msg.type === 'port') {
       if (msg.profile) setCaptain(msg.profile);
       if (msg.mail) setMail(msg.mail.current);
+      if (msg.tavern) setHired(msg.tavern.mine);
       if (msg.port) dockedAt = msg.port.id;          // Schiff gewechselt: anderer Hafen
       Guide.onPort(msg);
       port.handle(msg);
@@ -118,6 +119,7 @@ net = connect(new URLSearchParams(location.search).get('server') || defaultUrl()
       if (msg.error) port.sailFailed(msg.error);
       else castOff(msg);
     } else if (msg.type === 'docked') docked(msg);
+    else if (msg.type === 'charter') charterNews(msg);
     else if (msg.type === 'kicked') kickedReason = msg.reason;
   },
 });
@@ -132,6 +134,17 @@ function setCaptain(profile) {
 function setMail(m) {
   mail = m ?? null;
   minimap.setTarget(mail?.to);
+}
+
+/** Schiffe der angeheuerten Kapitäne auf der Karte hervorheben */
+const setHired = mine => minimap.setHired((mine ?? []).map(c => c.captainId));
+
+/** Neues von einem angeheuerten Kapitän: angekommen, geflohen oder verloren */
+function charterNews(msg) {
+  if (msg.profile) setCaptain(msg.profile);
+  setHired(msg.mine);
+  if (port.isOpen) port.refresh();                // dort steht die Nachricht oben im Fenster
+  else banner('Nachricht vom Kapitän', msg.text, msg.bad);
 }
 
 function applySnapshot(msg) {
@@ -221,6 +234,7 @@ function showDock() {
 function castOff(msg) {
   if (msg.profile) setCaptain(msg.profile);
   setMail(msg.mail);
+  setHired(msg.charters);
   Guide.onSailed();
   lastPort = dockedAt; dockedAt = null;
   port.close(true);

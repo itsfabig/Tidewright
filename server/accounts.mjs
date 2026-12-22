@@ -45,6 +45,11 @@
 //        take/give: { store: { ware: n }, hold: { ware: n } } (Hafenlager bzw. Laderaum
 //        des Schiffs, das in `port` liegt). version: die gelesene Version (0 = neu bauen),
 //        passt sie nicht mehr, wird nichts geändert.
+//   charterStart(id, { id, port, gold, take, data, message }) -> { profile, port, message }
+//        Auftrag an einen freien Kapitän: Gold und Ware (take wie oben) abbuchen und den Auftrag anlegen
+//   charterFinish(id, { id, port, gold, goods, details }) -> Profil oder null (schon gebucht)
+//        Auftrag vorbei: Gold gutschreiben, Ware ins Hafenlager in `port` legen, Auftrag löschen
+//   chartersAll()                         -> [{ id, owner, name, data }] (offene Aufträge, beim Serverstart)
 //
 // Fehler, die der Spieler sehen soll (zu wenig Gold, Schiff auf See, ...),
 // haben die Eigenschaft `player` mit einem deutschen Text.
@@ -182,6 +187,11 @@ export async function createAccounts({ url, secret }) {
       }),
     workshopsAll: async () => (await rpc('workshops_all', {})) ?? [],
     workshopsSave: async rows => (await rpc('workshops_save', { p_rows: rows })) ?? [],
+    charterStart: (id, { id: charter, port, gold, take = {}, data, message = null }) =>
+      rpc('charter_start', { p_id: id, p_charter: charter, p_port: port, p_gold: gold, p_take: take, p_data: data, p_message: message }),
+    charterFinish: (id, { id: charter, port, gold = 0, goods = {}, details = {} }) =>
+      rpc('charter_finish', { p_id: id, p_charter: charter, p_port: port, p_gold: gold, p_goods: goods, p_details: details }),
+    chartersAll: async () => (await rpc('charters_all', {})) ?? [],
     async loadWorld() {
       const { data, error } = await db.from('world_state').select('data').eq('id', 'karibik').maybeSingle();
       if (error) throw new Error(`world_state: ${error.message}`);
@@ -579,6 +589,28 @@ export function createMemoryAccounts(tokens = {}) {
         saved.push({ owner, version: version + 1 });
       }
       return saved;
+    },
+    async charterStart(id, { id: charter, port, gold, take: out = {}, data, message = null }) {
+      return transaction(id, p => {
+        const s = inPort(p);
+        if (s.port !== port) throw playerError('Dein Schiff liegt in einem anderen Hafen.');
+        pay(p, gold);
+        for (const [item, n] of Object.entries(out.store ?? {})) take(p, item, n, port, null);
+        for (const [item, n] of Object.entries(out.hold ?? {})) take(p, item, n, null, s.id);
+        (p.charters ??= {})[charter] = clone(data);
+        return message;
+      });
+    },
+    async charterFinish(id, { id: charter, port, gold = 0, goods = {} }) {
+      const p = players.get(id);
+      if (!p?.charters?.[charter]) return null;
+      delete p.charters[charter];
+      p.gold += gold;
+      for (const [item, n] of Object.entries(goods)) add(p, item, n, port, null);
+      return profile(p);
+    },
+    async chartersAll() {
+      return [...players.values()].flatMap(p => Object.entries(p.charters ?? {}).map(([id, data]) => ({ id, owner: p.id, name: p.name, data: clone(data) })));
     },
     async releaseShips() {
       let n = 0;
