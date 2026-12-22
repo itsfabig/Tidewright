@@ -13,7 +13,7 @@
 
 import { CONFIG } from './config.js';
 import { DEG, clamp, wrap, wrapPos, rand, jitter } from './util.js';
-import { createShip, updateAggregates, rigFactor, crewFactor, polar, checkDefeat } from './ship.js';
+import { createShip, formOf, updateAggregates, rigFactor, crewFactor, polar, checkDefeat } from './ship.js';
 import { elevationFor, ammoSpeed } from './ballistics.js';
 import { switchAmmo, tryFire, updateSalvo, updateBalls } from './combat.js';
 import { MAPS } from '../world/map.js';
@@ -23,7 +23,7 @@ import { weatherAt, isRowing, rowSpeed, JURY_RIG } from '../world/weather.js';
 const mapOf = state => (state.map ? MAPS[state.map] ?? null : null);
 
 /** Version des State-Formats; erhöhen, wenn sich die Struktur ändert */
-export const STATE_VERSION = 8;
+export const STATE_VERSION = 9;
 
 /** Standardbesetzung im Einzelspieler: Spielerfregatte gegen eine KI-Fregatte */
 const DEFAULT_CREWS = [
@@ -178,12 +178,15 @@ function updateShip(state, s, dt, events) {
   const A = CONFIG.abilities, sprint = s.abilities.sprint.t > 0, hard = s.abilities.turn.t > 0;
   let target = maxV * polar(s.heading - w.from) * s.sail * (sprint ? A.sprint.speed : 1);
   if (isRowing(wx, s)) target = rowSpeed(s) * cf;          // Flaute: Rudern geht in jede Richtung
+  // Kein Mast steht mehr: Die Mannschaft rudert, solange Fahrt befohlen ist, und kommt kaum voran
+  else if (s.sailTarget > 0 && !s.masts.some(m => m.up)) target = rowSpeed(s) * cf * c.bareRow;
   target *= 1 - (c.rudderDrag + (hard ? A.turn.drag : 0)) * Math.abs(s.rudder);
   const rate = Math.abs(target) > Math.abs(s.speed) ? c.accel * (sprint ? A.sprint.accel : 1) : c.decel;
   s.speed += (target - s.speed) * Math.min(1, rate * dt);
 
-  // Drehung: ohne Besan- oder Fockmast dreht das Schiff schlechter
-  const turnMul = s.turnMul * (s.masts[2].up ? 1 : 0.75) * (s.masts[0].up ? 1 : 0.85) * (hard ? A.turn.turn : 1);
+  // Drehung: Jeder fehlende Mast (außer dem Großmast der Fregatten) macht das Schiff träger
+  const form = formOf(s);
+  const turnMul = s.masts.reduce((k, m, i) => (m.up ? k : k * form.masts[i].steer), s.turnMul) * (hard ? A.turn.turn : 1);
   const steer = Math.max(Math.abs(s.speed), c.minSteerSpeed);
   const targetAng = s.rudder * steer / c.minTurnRadius * turnMul;
   s.angVel += (targetAng - s.angVel) * Math.min(1, c.turnInertia * dt);
@@ -239,7 +242,7 @@ function updateShip(state, s, dt, events) {
     s.fire = Math.max(0, s.fire - dt * (0.4 + 0.8 * cf));
     s.structure -= 0.5 * dt;
     s.crew = Math.max(0, s.crew - 0.15 * dt);
-    const mm = s.masts[1]; if (mm.up) mm.sail = Math.max(0, mm.sail - 0.6 * dt);
+    const mm = s.masts[form.masts.findIndex(m => m.main)]; if (mm.up) mm.sail = Math.max(0, mm.sail - 0.6 * dt);
     updateAggregates(s);
     if (s.fire === 0) events.push({ type: 'fireOut', ship: s.id });
   }
@@ -249,7 +252,7 @@ function updateShip(state, s, dt, events) {
 
 /** Inseln: Wer auf die Küste hält, wird zurückgeschoben und verliert Fahrt */
 function groundOnLand(map, s, dt) {
-  const R = CONFIG.ship.length * s.size * 0.4;
+  const R = formOf(s).length * 0.4;
   for (const isl of map.islands) {
     if (Math.abs(s.x - isl.x) > 900 || Math.abs(s.y - isl.y) > 900) continue;
     for (const b of isl.blobs) {
@@ -273,17 +276,16 @@ function updateWreck(s, dt) {
 
 /** Schiffe als drei Kreise entlang des Rumpfs nähern und auseinanderschieben */
 function resolveCollisions(state) {
-  const c = CONFIG.ship;
   const pts = s => [-0.3, 0, 0.3].map(k => ({
-    x: s.x + Math.sin(s.heading) * c.length * s.size * k,
-    y: s.y - Math.cos(s.heading) * c.length * s.size * k,
+    x: s.x + Math.sin(s.heading) * formOf(s).length * k,
+    y: s.y - Math.cos(s.heading) * formOf(s).length * k,
   }));
   const live = state.ships.filter(s => s.alive || s.struck);
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
     const a = live[i], b = live[j];
     if (a.protected || b.protected) continue;          // in der Schutzzone kein Gedränge
-    const gap = c.beam * 0.55 * (a.size + b.size);      // Summe der Kreisradien
-    if (Math.hypot(a.x - b.x, a.y - b.y) > c.length * (a.size + b.size) / 2 + gap) continue;
+    const A = formOf(a), B = formOf(b), gap = 0.55 * (A.beam + B.beam);      // Summe der Kreisradien
+    if (Math.hypot(a.x - b.x, a.y - b.y) > (A.length + B.length) / 2 + gap) continue;
     let best = null;
     for (const p of pts(a)) for (const q of pts(b)) {
       const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 0.001;

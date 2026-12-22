@@ -2,7 +2,7 @@
 // Alle Balancing-Werte an einer Stelle. Später werden Schiffstypen und
 // Munition aus Stammdaten (ship_types, item_types) geladen, siehe
 // docs/konzept.md. `ship` beschreibt die Fregatte, `hulls` leitet daraus die
-// anderen Rümpfe ab (Anteile an den Werten der Fregatte).
+// anderen Rümpfe ab (Anteile an den Werten der Fregatte, dazu eigene Maße und Masten).
 // =====================================================================
 
 import { DEG } from './util.js';
@@ -32,12 +32,14 @@ export const CONFIG = {
       port: { hp: 100, thick: 48 }, starboard: { hp: 100, thick: 48 },
     },
     // Masten: Position entlang des Rumpfs (Anteil der Länge, + = achtern),
-    // Anteil am Vortrieb, Mast-HP und Segel-HP
+    // Anteil am Vortrieb (Summe 1), Mast-HP und Segel-HP. reach: so weit vor und hinter
+    // dem Mast trifft eine Kugel seine Segel. steer: Wendigkeit, wenn er fehlt
     masts: [
-      { name: 'Fockmast', pos: -0.24, share: 0.32, hp: 55, sail: 90 },
-      { name: 'Großmast', pos: 0, share: 0.43, hp: 75, sail: 120 },
-      { name: 'Besanmast', pos: 0.22, share: 0.25, hp: 45, sail: 70 },
+      { name: 'Fockmast', pos: -0.24, share: 0.32, hp: 55, sail: 90, reach: 6, steer: 0.85 },
+      { name: 'Großmast', pos: 0, share: 0.43, hp: 75, sail: 120, reach: 6, steer: 1 },
+      { name: 'Besanmast', pos: 0.22, share: 0.25, hp: 45, sail: 70, reach: 6, steer: 0.75 },
     ],
+    bareRow: 0.6,            // ohne einen einzigen Mast wird gerudert: Anteil am Rudertempo in der Flaute
     crew: 220,
     strikeAt: 0.12,          // unter 12 % Mannschaft wird die Flagge gestrichen
     guns: 8, gunInterval: 0.06, reload: 3.5,
@@ -52,12 +54,22 @@ export const CONFIG = {
       rig: { time: 10, cooldown: 50, charges: 3 },
     },
   },
-  // Rümpfe: size = Maßstab, structure/armor/rig/turn = Anteil an der Fregatte, guns = Kanonen je Seite
+  // Rümpfe: size = Maßstab, structure/armor/rig/turn = Anteil an der Fregatte, guns = Kanonen je Seite.
+  // length, beam, hullTop, rigTop und masts ersetzen die Werte der Fregatte und werden noch mit size
+  // malgenommen (die Mastwerte mit rig). Weniger Masten: jeder einzelne hält mehr aus und zählt mehr.
   hulls: {
-    schaluppe: { label: 'Schaluppe', size: 0.72, structure: 0.45, armor: 0.5, rig: 0.6, turn: 1.25, guns: 4, crew: 80 },
-    brigg: { label: 'Brigg', size: 0.86, structure: 0.72, armor: 0.8, rig: 0.8, turn: 1.1, guns: 6, crew: 140 },
+    schaluppe: { label: 'Schaluppe', size: 0.72, structure: 0.45, armor: 0.5, rig: 0.6, turn: 1.25, guns: 4, crew: 80,
+      length: 46, beam: 11.6, hullTop: 3, rigTop: 36,
+      masts: [{ name: 'Mast', pos: -0.1, share: 1, hp: 150, sail: 280, reach: 11, steer: 0.7 }] },
+    brigg: { label: 'Brigg', size: 0.86, structure: 0.72, armor: 0.8, rig: 0.8, turn: 1.1, guns: 6, crew: 140,
+      length: 45, beam: 14.6, hullTop: 4.2, rigTop: 34,
+      masts: [
+        { name: 'Fockmast', pos: -0.21, share: 0.45, hp: 80, sail: 130, reach: 7.5, steer: 0.8 },
+        { name: 'Großmast', pos: 0.13, share: 0.55, hp: 95, sail: 150, reach: 8.5, steer: 0.75 },
+      ] },
     fregatte: { label: 'Fregatte', size: 1, structure: 1, armor: 1, rig: 1, turn: 1, guns: 8, crew: 220 },
-    schwer: { label: 'Schwere Fregatte', size: 1.15, structure: 1.45, armor: 1.3, rig: 1.25, turn: 0.85, guns: 11, crew: 300 },
+    schwer: { label: 'Schwere Fregatte', size: 1.15, structure: 1.45, armor: 1.3, rig: 1.25, turn: 0.85, guns: 11, crew: 300,
+      length: 48, beam: 13.6, hullTop: 5.4, rigTop: 36 },
   },
   // Aktive Fähigkeiten: time = Wirkdauer in s, cooldown = Abklingzeit danach in s
   abilities: {

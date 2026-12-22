@@ -6,6 +6,23 @@
 import { CONFIG, POLAR } from './config.js';
 import { DEG, clamp, wrap, sideSign } from './util.js';
 
+/** Maße eines Rumpfs vor dem Maßstab (so rechnet auch das 3D-Modell) */
+export function hullDims(hull) {
+  const c = CONFIG.ship, H = CONFIG.hulls[hull] ?? CONFIG.hulls.fregatte;
+  return { length: H.length ?? c.length, beam: H.beam ?? c.beam, hullTop: H.hullTop ?? c.hullTop, rigTop: H.rigTop ?? c.rigTop, masts: H.masts ?? c.masts, guns: H.guns, size: H.size };
+}
+
+const FORMS = Object.fromEntries(Object.keys(CONFIG.hulls).map(hull => {
+  const d = hullDims(hull), k = d.size;
+  return [hull, {
+    length: d.length * k, beam: d.beam * k, hullTop: d.hullTop * k, rigTop: d.rigTop * k,
+    // f = Abstand von der Schiffsmitte (+ = Bug), main = der Mast mit dem meisten Tuch
+    masts: d.masts.map(m => ({ ...m, f: -m.pos * d.length * k, reach: m.reach * k, main: m.share === Math.max(...d.masts.map(o => o.share)) })),
+  }];
+}));
+/** Tatsächliche Maße eines Schiffs in Metern, samt seiner Masten */
+export const formOf = s => FORMS[s.hull] ?? FORMS.fregatte;
+
 /** hull: Rumpf aus CONFIG.hulls */
 export function createShip(id, team, name, x, y, heading, hull = 'fregatte') {
   const c = CONFIG.ship, H = CONFIG.hulls[hull];
@@ -20,7 +37,7 @@ export function createShip(id, team, name, x, y, heading, hull = 'fregatte') {
     sail: 0.5, sailTarget: 0.5,
     structure, structureMax: structure,
     armor,
-    masts: c.masts.map(m => ({ hp: part(m.hp), max: part(m.hp), sail: part(m.sail), sailMax: part(m.sail), up: true })),
+    masts: formOf({ hull }).masts.map(m => ({ hp: part(m.hp), max: part(m.hp), sail: part(m.sail), sailMax: part(m.sail), up: true })),
     sails: 0, sailsMax: 0,                       // Summe aller Segel (wird abgeleitet)
     crew: H.crew, crewMax: H.crew,
     water: 0, leaks: 0, fire: 0,
@@ -101,7 +118,7 @@ export function updateAggregates(s) {
 /** Antriebsfaktor aus den Masten: gefallene Masten tragen nichts bei */
 export function rigFactor(s) {
   let f = 0;
-  CONFIG.ship.masts.forEach((cm, i) => {
+  formOf(s).masts.forEach((cm, i) => {
     const m = s.masts[i];
     if (m.up) f += cm.share * (0.2 + 0.8 * m.sail / m.sailMax);
   });
@@ -112,7 +129,7 @@ export function rigFactor(s) {
 export const crewFactor = s => clamp(0.3 + 0.7 * s.crew / s.crewMax, 0.3, 1);
 
 /** Anhebung einer Bordwand durch Krängung (positiv = Seite liegt höher) */
-export const sideRaise = (s, side) => Math.sin(s.heel) * CONFIG.ship.beam * s.size / 2 * sideSign(side);
+export const sideRaise = (s, side) => Math.sin(s.heel) * formOf(s).beam / 2 * sideSign(side);
 
 /** Anteil der Maximalgeschwindigkeit für einen Winkel zum Wind (lineare Interpolation im Polardiagramm) */
 export function polar(offWind) {
@@ -146,10 +163,10 @@ export function toLocal(s, x, y) {
 
 /** Liegt Punkt (x,y) innerhalb des (vorne spitz zulaufenden) Rumpfs? */
 export function insideHull(s, x, y) {
-  const c = CONFIG.ship, { f, r } = toLocal(s, x, y);
-  const t = f / (c.length * s.size / 2);   // +1 = Bug, -1 = Heck
+  const c = formOf(s), { f, r } = toLocal(s, x, y);
+  const t = f / (c.length / 2);            // +1 = Bug, -1 = Heck
   if (t < -1 || t > 1) return false;
-  const half = (c.beam * s.size / 2) * (t > 0.3 ? (1 - t) / 0.7 : 1);
+  const half = (c.beam / 2) * (t > 0.3 ? (1 - t) / 0.7 : 1);
   return Math.abs(r) <= half;
 }
 

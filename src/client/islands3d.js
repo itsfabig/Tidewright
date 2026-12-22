@@ -121,7 +121,7 @@ export function createIslands3D(scene, map, q, { shapes, yard, spawn }) {
       f.position.copy(p); f.userData.base = Float32Array.from(f.geometry.attributes.position.array); flags.push(f);
     }
     if (q.extras) for (const [i, m] of t.moor.entries()) {
-      const s = yard.build(i ? 'haendler' : 'enemy'); s.root.position.set(m.x, 0, m.y); s.root.rotation.y = m.rot; s.root.scale.setScalar(0.62);
+      const s = yard.build(i ? 'haendler' : 'enemy', i ? 'schaluppe' : 'brigg'); s.root.position.set(m.x, 0, m.y); s.root.rotation.y = m.rot; s.root.scale.setScalar(0.62);
       s.u.uReef.value = 0.05; s.u.uBelly.value = 0.2; s.foam.visible = s.flagPivot.visible = false; for (const k of s.masts) if (k.extra) k.extra.visible = false;
       root.add(s.root); moored.push({ s, x: m.x, y: m.y, ph: rnd() * 6 }); own.push(...Object.values(s.mat), s.foam.material, s.flag.geometry);
     }

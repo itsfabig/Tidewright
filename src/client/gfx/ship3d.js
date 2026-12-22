@@ -3,12 +3,13 @@
 // mit Aufbauten, Masten mit Wanten, Rahsegel, Klüver und Besan. Die Segel
 // bauschen, killen und reißen im Shader, die CPU setzt nur ein paar Zahlen.
 //
-// Alles hängt an den Maßen in dims (Länge, Breite, Höhen, Masten), andere
-// Schiffstypen brauchen also nur andere Zahlen. Je Schiff etwa 15 Aufrufe.
+// Alles hängt an den Maßen aus shipform.js (Länge, Breite, Höhen, Masten),
+// jede Schiffsklasse braucht also nur andere Zahlen. Je Schiff etwa 15 Aufrufe.
 // =====================================================================
 
 import * as THREE from 'three';
 import { Builder, paint, grain, seeded, smooth, lerp, noiseTexture } from './common.js';
+import { modelDims } from './shipform.js';
 
 /** Bemalung je Partei */
 export const LIVERY = {
@@ -19,16 +20,11 @@ export const LIVERY = {
   bot: { hull: '#463653', band: '#8a63c9', trim: '#d9c8f0', sail: '#eee8f3' },
 };
 
-/** Maße aus der Schiffs-Konfiguration der Simulation */
-export function dimsOf(c) {
-  return { L: c.length, B: c.beam, top: c.hullTop, rig: c.rigTop, gunH: c.gunHeight + 0.35, guns: c.guns, masts: c.masts.map(m => m.pos) };
-}
-
 // ---- Rumpfform. s: 0 = Bug, 1 = Heck -----------------------------------------------
-const halfBeam = (d, s) => d.B / 2 * (s < 0.38 ? Math.sin(Math.PI / 2 * Math.min(1, (s + 0.004) / 0.38)) ** 0.62 : 1 - 0.26 * smooth(0.55, 1, s) ** 1.2);
+const halfBeam = (d, s) => d.B / 2 * (s < d.entry ? Math.sin(Math.PI / 2 * Math.min(1, (s + 0.004) / d.entry)) ** d.full : 1 - d.taper * smooth(0.55, 1, s) ** 1.2);
 /** Oberkante der Bordwand: vorn und achtern hochgezogen, Stufe zum Achterdeck */
-const railY = (d, s) => d.top + 1.15 + 1.5 * (1 - smooth(0, 0.34, s)) + 2.3 * smooth(0.62, 0.66, s) + 1.3 * smooth(0.6, 1, s);
-const deckY = (d, s) => (s < 0.2 ? d.top + 0.9 : s > 0.645 ? d.top + 2.6 + 0.7 * smooth(0.65, 1, s) : d.top - 0.35);
+const railY = (d, s) => d.top + 1.15 + 1.5 * (1 - smooth(0, 0.34, s)) + Math.max(0, d.aft - 0.3) * smooth(0.62, 0.66, s) + d.aft / 2 * smooth(0.6, 1, s);
+const deckY = (d, s) => (s < 0.2 ? d.top + d.fore : s > 0.645 ? d.top + d.aft + d.aft * 0.27 * smooth(0.65, 1, s) : d.top - 0.35);
 const KEEL = -3.2, VTOP = 13;                               // Bereich, den die Rumpftextur abdeckt
 
 function hullTexture(d, col) {
@@ -44,6 +40,7 @@ function hullTexture(d, col) {
     // Farbband auf Höhe der Stückpforten, folgt dem Sprung des Decks
     const band = (off, th, c, a = 1) => { g.strokeStyle = c; g.globalAlpha = a; g.lineWidth = th / (VTOP - KEEL) * h; g.beginPath(); for (let i = 0; i <= 60; i++) { const s = i / 60, y = Y(d.gunH + off + 0.9 * (1 - smooth(0, 0.34, s)) + 0.9 * smooth(0.6, 1, s)); if (i) g.lineTo(X(s), y); else g.moveTo(X(s), y); } g.stroke(); g.globalAlpha = 1; };
     band(0, 1.9, col.band, 0.94); band(1.05, 0.24, col.trim); band(-1.05, 0.24, col.trim); band(-1.6, 0.6, '#1d130c', 0.8);
+    if (d.top > 5) { band(2.5, 0.9, col.band, 0.8); band(3.05, 0.2, col.trim); }        // hoher Rumpf: zweites Band über den Pforten
     for (let i = 0; i < 40; i++) { const x = r() * w; g.fillStyle = `rgba(20,10,0,${r() * 0.18})`; g.fillRect(x, Y(d.gunH + 1), 2 + r() * 5, 60 + r() * 60); }     // Ablaufspuren
     // Unterwasserschiff, nasser Streifen und Algen
     g.fillStyle = '#33291f'; g.fillRect(0, Y(0.35), w, h); g.fillStyle = 'rgba(60,86,60,.5)'; g.fillRect(0, Y(0.55), w, 5);
@@ -112,32 +109,36 @@ function fittingsGeometry(d, col) {
   };
   strip(0.02, 0.199, 4); strip(0.2, 0.645, 7); strip(0.6451, 0.995, 6);
   const wall = (s, y0, y1, face) => { const w = wide(s, y0) * 0.99; if (face > 0) b.quad([-w, y0, z(s)], [w, y0, z(s)], [w, y1, z(s)], [-w, y1, z(s)], 'deck', '#8a5f38'); else b.quad([w, y0, z(s)], [-w, y0, z(s)], [-w, y1, z(s)], [w, y1, z(s)], 'deck', '#8a5f38'); };
-  wall(0.2, d.top - 0.35, d.top + 0.9, 1); wall(0.645, d.top - 0.35, d.top + 2.6, -1);
-  b.quad([1, d.top - 0.35, z(0.645) - 0.06], [-1, d.top - 0.35, z(0.645) - 0.06], [-1, d.top + 1.9, z(0.645) - 0.06], [1, d.top + 1.9, z(0.645) - 0.06], 'plain', '#2d1c10');
+  wall(0.2, d.top - 0.35, d.top + d.fore, 1); wall(0.645, d.top - 0.35, d.top + d.aft, -1);
+  const AFT = d.top + d.aft;                              // Achterdeck
+  if (d.aft > 2.2) b.quad([1, d.top - 0.35, z(0.645) - 0.06], [-1, d.top - 0.35, z(0.645) - 0.06], [-1, d.top + 1.9, z(0.645) - 0.06], [1, d.top + 1.9, z(0.645) - 0.06], 'plain', '#2d1c10');
   // Handlauf auf der Bordwand und Balustrade am Achterdeck
   for (const sg of [-1, 1]) for (let i = 0; i < 26; i++) {
     const s0 = i / 26, s1 = (i + 1) / 26, k = s => { const y = railY(d, s), kk = (y - KEEL) / (d.top - KEEL); const rk = -((1 - s) ** 6) * (y - KEEL) * 0.42 + s ** 8 * (y - KEEL) * 0.16; return [sg * halfBeam(d, s) * (1 - 0.09 * (kk - 0.62) ** 1.2) * 0.985, y + 0.06, z(s) + rk]; };
     b.tube(k(s0), k(s1), 0.24, 0.24, 5, 'plain', i > 16 ? G : W);
   }
-  b.tube([-wide(0.65, 9), d.top + 3.7, z(0.65)], [wide(0.65, 9), d.top + 3.7, z(0.65)], 0.16, 0.16, 5, 'plain', G);
-  for (let i = -4; i <= 4; i++) b.tube([i * B * 0.095, d.top + 2.6, z(0.65)], [i * B * 0.095, d.top + 3.7, z(0.65)], 0.09, 0.09, 4, 'plain', W);
+  b.tube([-wide(0.65, 9), AFT + 1.1, z(0.65)], [wide(0.65, 9), AFT + 1.1, z(0.65)], 0.16, 0.16, 5, 'plain', G);
+  for (let i = -4; i <= 4; i++) b.tube([i * B * 0.095, AFT, z(0.65)], [i * B * 0.095, AFT + 1.1, z(0.65)], 0.09, 0.09, 4, 'plain', W);
   // Heckspiegel mit Fenstern, Schnitzwerk und Laternen
   const zs = y => z(1) + (y - KEEL) * 0.16 + 0.04, hb = halfBeam(d, 1), T = railY(d, 1);
   const tr = (x0, x1, y0, y1, cell, c, e = 0) => b.quad([x0, y0, zs(y0) + e], [x1, y0, zs(y0) + e], [x1, y1, zs(y1) + e], [x0, y1, zs(y1) + e], cell, c);
   tr(-hb * 0.62, hb * 0.62, KEEL, 0.2, 'plain', '#33291f'); tr(-hb * 0.95, hb * 0.95, 0.2, T, 'deck', col.hull);
-  tr(-hb * 0.86, hb * 0.86, d.top - 0.6, d.top + 1.5, 'glass', '#fff', 0.07); tr(-hb * 0.8, hb * 0.8, d.top + 2.5, d.top + 4.1, 'glass', '#fff', 0.07);
-  tr(-hb * 0.97, hb * 0.97, d.top + 1.6, d.top + 2.3, 'carve', '#fff', 0.1); tr(-hb * 0.97, hb * 0.97, T - 0.7, T + 0.25, 'carve', '#fff', 0.1); tr(-hb * 0.95, hb * 0.95, d.top - 1.4, d.top - 0.75, 'carve', '#fff', 0.1);
+  // Fensterreihen: eine beim niedrigen Heck, zwei bei der Fregatte, drei bei der schweren
+  tr(-hb * 0.86, hb * 0.86, d.top - 0.6, Math.min(d.top + 1.5, T - 0.9), 'glass', '#fff', 0.07);
+  if (d.aft > 2) { tr(-hb * 0.8, hb * 0.8, AFT - 0.1, AFT + 1.5, 'glass', '#fff', 0.07); tr(-hb * 0.97, hb * 0.97, d.top + 1.6, d.top + 2.3, 'carve', '#fff', 0.1); }
+  if (d.top > 5) tr(-hb * 0.84, hb * 0.84, d.top - 3.2, d.top - 1.6, 'glass', '#fff', 0.07);
+  tr(-hb * 0.97, hb * 0.97, T - 0.7, T + 0.25, 'carve', '#fff', 0.1); tr(-hb * 0.95, hb * 0.95, d.top - 1.4, d.top - 0.75, 'carve', '#fff', 0.1);
   for (const x of [-hb * 0.75, 0, hb * 0.75]) { b.tube([x, T, zs(T)], [x, T + 1.1, zs(T) + 0.5], 0.1, 0.1, 4, 'plain', K); b.box(x, T + 1, zs(T) + 0.5, 0.75, 1.05, 0.75, 'plain', '#ffdf8f'); b.box(x, T + 2.05, zs(T) + 0.5, 0.9, 0.25, 0.9, 'plain', G); }
   b.box(0, KEEL, z(1) + 0.6, 0.4, 4.4, 1.3, 'plain', '#33291f');                       // Ruderblatt
   // Bug: Galion, Bugspriet, Galionsfigur, Anker
   const by = d.top + 1.7, bz = z(0) - 2.4;
-  b.tube([0, by, bz + 5], [0, by + 6.2, bz - 14], 0.55, 0.24, 7, 'plain', W);
+  b.tube([0, by, bz + 5], [0, by + d.sprit, bz - 14], 0.55, 0.24, 7, 'plain', W);
   for (const sg of [-1, 1]) b.tube([sg * 1.5, d.top + 0.4, z(0.05)], [0, by - 0.8, bz - 3.6], 0.2, 0.14, 5, 'plain', G);
   b.tube([0, by - 2.6, bz - 0.6], [0, by - 0.5, bz - 4], 0.65, 0.34, 6, 'plain', G, true); b.box(0, by - 0.4, bz - 4.1, 0.6, 0.75, 0.6, 'plain', G);
   for (const sg of [-1, 1]) { const x = sg * (halfBeam(d, 0.12) + 0.25); b.tube([x, d.top + 1.2, z(0.11)], [x, d.top - 2, z(0.11)], 0.14, 0.14, 5, 'plain', K); b.box(x, d.top - 2.3, z(0.11), 0.3, 0.4, 2.1, 'plain', K); }
   // Stückpforten mit offenen Deckeln, Rohre
   for (let i = 0; i < d.guns; i++) {
-    const gz = (i / (d.guns - 1) - 0.5) * L * 0.62, s = gz / (L * 0.96) + 0.5, y = d.gunH + 0.9 * (1 - smooth(0, 0.34, s)) + 0.9 * smooth(0.6, 1, s);
+    const gz = (i / Math.max(1, d.guns - 1) - 0.5) * L * 0.62, s = gz / (L * 0.96) + 0.5, y = d.gunH + 0.9 * (1 - smooth(0, 0.34, s)) + 0.9 * smooth(0.6, 1, s);
     for (const sg of [-1, 1]) {
       const x = sg * halfBeam(d, s) * 0.985;
       b.box(x, y - 0.6, gz, 0.34, 1.2, 1.35, 'plain', '#0d0907'); b.tube([x, y, gz], [x + sg * 1.75, y + 0.05, gz], 0.34, 0.26, 7, 'plain', K, true);
@@ -150,14 +151,14 @@ function fittingsGeometry(d, col) {
   for (const s of [0.27, 0.4]) { b.box(0, dy, z(s), 3.6, 0.45, 3, 'plain', W); b.quad([-1.6, dy + 0.48, z(s) + 1.3], [1.6, dy + 0.48, z(s) + 1.3], [1.6, dy + 0.48, z(s) - 1.3], [-1.6, dy + 0.48, z(s) - 1.3], 'grate'); }
   { const s = 0.575, n = 7, l = 3.6; for (let i = 0; i < n; i++) { const f = k => { const q = k / n * 2 - 1; return [1.35 * (1 - q * q * 0.85), z(s) + q * l]; }, [w0, z0] = f(i), [w1, z1] = f(i + 1); for (const sg of [-1, 1]) { const q = [[sg * w0 * 0.5, dy + 0.4, z0], [sg * w1 * 0.5, dy + 0.4, z1], [sg * w1, dy + 1.5, z1], [sg * w0, dy + 1.5, z0]]; b.quad(...q, 'plain', '#e9e0ca').quad(q[1], q[0], q[3], q[2], 'plain', '#7d5b38'); } b.quad([-w0 * 0.6, dy + 0.75, z0], [-w1 * 0.6, dy + 0.75, z1], [w1 * 0.6, dy + 0.75, z1], [w0 * 0.6, dy + 0.75, z0], 'plain', '#8a673f'); } }
   b.tube([0, dy + 1.2, z(0.13)], [0, dy + 2.7, z(0.13)], 0.75, 0.6, 8, 'plain', W, true);
-  b.tube([-0.12, d.top + 4, z(0.73)], [0.12, d.top + 4, z(0.73)], 0.95, 0.95, 10, 'plain', G, true); b.box(0, d.top + 2.6, z(0.735), 0.5, 1.2, 0.4, 'plain', W);
-  b.box(0, d.top + 2.85, z(0.87), 3, 1.1, 2.4, 'plain', W); b.quad([-1.3, d.top + 3.98, z(0.87) + 1], [1.3, d.top + 3.98, z(0.87) + 1], [1.3, d.top + 3.98, z(0.87) - 1], [-1.3, d.top + 3.98, z(0.87) - 1], 'glass');
+  b.tube([-0.12, AFT + 1.4, z(0.73)], [0.12, AFT + 1.4, z(0.73)], 0.95, 0.95, 10, 'plain', G, true); b.box(0, AFT, z(0.735), 0.5, 1.2, 0.4, 'plain', W);
+  b.box(0, AFT + 0.25, z(0.87), 3, 1.1, 2.4, 'plain', W); b.quad([-1.3, AFT + 1.38, z(0.87) + 1], [1.3, AFT + 1.38, z(0.87) + 1], [1.3, AFT + 1.38, z(0.87) - 1], [-1.3, AFT + 1.38, z(0.87) - 1], 'glass');
   const r = seeded(6);
   for (let i = 0; i < 7; i++) { const sg = i % 2 ? 1 : -1, s = 0.3 + r() * 0.3; b.tube([sg * B * 0.33, dy, z(s)], [sg * B * 0.33, dy + 1.1, z(s)], 0.45, 0.45, 6, 'plain', '#7a5230', true); }
   // Mannschaft
   const shirts = ['#d9d2c0', '#a8483a', '#3d617d', '#c2a15a', '#e6e0d2'];
-  for (let i = 0; i < 16; i++) {
-    const s = i < 11 ? 0.23 + r() * 0.4 : i < 14 ? 0.68 + r() * 0.22 : 0.08 + r() * 0.1, x = (r() - 0.5) * B * 0.62, y = deckY(d, s);
+  for (let i = 0; i < d.people; i++) {
+    const s = i < d.people * 0.69 ? 0.23 + r() * 0.4 : i < d.people * 0.86 ? 0.68 + r() * 0.22 : 0.08 + r() * 0.1, x = (r() - 0.5) * B * 0.62, y = deckY(d, s);
     b.tube([x, y, z(s)], [x, y + 0.7, z(s)], 0.2, 0.26, 5, 'plain', '#4a3b2c'); b.tube([x, y + 0.7, z(s)], [x, y + 1.35, z(s)], 0.3, 0.24, 5, 'plain', shirts[i % 5], true); b.tube([x, y + 1.35, z(s)], [x, y + 1.72, z(s)], 0.17, 0.15, 5, 'plain', '#b98560', true);
   }
   return b.build();
@@ -251,7 +252,7 @@ function foamGeometry(d) {
 }
 
 /** Umriss auf dem Wasser (Schatten ohne Schattenkarte) */
-export function outlineGeometry(d, k = 1.1) {
+function outlineGeometry(d, k = 1.1) {
   const p = [], ix = [], N = 16;
   for (let i = 0; i <= N; i++) { const s = i / N, w = halfBeam(d, s) * k * 1.15, z = (s - 0.5) * d.L * k; p.push(-w, 0, z, w, 0, z); }
   for (let i = 0; i < N; i++) { const a = i * 2; ix.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
@@ -259,63 +260,79 @@ export function outlineGeometry(d, k = 1.1) {
 }
 
 /**
- * Schiffswerft: teilt Geometrien und Texturen zwischen allen Schiffen gleicher Maße.
- * build(team) liefert das Modell mit allen beweglichen Teilen.
+ * Schiffswerft für alle Klassen. build(team, hull, guns) liefert das Modell mit allen
+ * beweglichen Teilen. Geometrien und Texturen entstehen beim ersten Schiff einer Klasse
+ * und werden danach geteilt. guns: Kanonen je Seite (ohne Angabe wie die Klasse).
  */
-export function createShipyard(d, flagTexture) {
+export function createShipyard(flagTexture) {
+  const lines = {};
+  return { build: (team, hull = 'fregatte', guns = null) => (lines[hull] ??= classYard(modelDims(hull), flagTexture)).build(team, guns) };
+}
+
+function classYard(d, flagTexture) {
   const { L, B, top: TOP } = d, z = s => (s - 0.5) * L * 0.96;
-  const mastX = d.masts.map((pos, i) => ({ z: pos * L, H: d.rig * [0.9, 1, 0.82][Math.min(i, 2)], W: B * [1.62, 1.86, 1.3][Math.min(i, 2)], last: i === d.masts.length - 1 && i > 0 }));
-  const hullGeo = hullGeometry(d), foamGeo = foamGeometry(d), livery = {};
+  const mastX = d.masts.map(m => ({ z: m.pos * L, H: d.rig * m.h, W: B * m.w, gaff: m.gaff ?? null, pole: !!m.pole }));
+  const hullGeo = hullGeometry(d), foamGeo = foamGeometry(d), shadowGeo = outlineGeometry(d), livery = {}, fits = {};
   const W = '#8a6238', K = '#241a12';
 
-  const mastGeo = mastX.map((m, mi) => {
+  const mastGeo = mastX.map(m => {
     const b = new Builder(CELL), H = m.H, base = deckY(d, m.z / (L * 0.96) + 0.5) - TOP;
+    const s = m.z / (L * 0.96) + 0.5, x = halfBeam(d, Math.min(0.98, s + 0.05)) + 0.1, ry = railY(d, s + 0.04) - TOP - 0.4;
+    if (m.pole) {
+      // Pfahlmast aus einem Stück, dünne Stenge darüber, Wanten bis unter die Gaffel
+      b.tube([0, base - 0.5, 0], [0, H * 0.74, 0], 0.66, 0.42, 8, 'plain', W, true); b.tube([0, H * 0.7, -0.5], [0, H * 1.06, -0.5], 0.28, 0.1, 6, 'plain', W, true);
+      for (const y of [0.13, 0.6, 0.7, 0.735]) b.tube([0, H * y, 0], [0, H * y + 0.4, 0], 0.76, 0.76, 8, 'plain', K, true);
+      for (const sg of [-1, 1]) for (const back of [0, 1]) {
+        const r = [[sg * x, ry, 0.2], [sg * x, ry, 4.4], [sg * 0.4, H * 0.7, 0.3], [sg * 0.4, H * 0.7, -0.3]];
+        if ((sg > 0) === !!back) b.quad(r[0], r[1], r[2], r[3], 'ratline'); else b.quad(r[1], r[0], r[3], r[2], 'ratline');
+      }
+      return b.build();
+    }
     b.tube([0, base - 0.5, 0], [0, H * 0.5, 0], 0.62, 0.5, 8, 'plain', W); b.tube([0, H * 0.46, -0.5], [0, H * 0.82, -0.5], 0.4, 0.3, 7, 'plain', W); b.tube([0, H * 0.8, -0.3], [0, H * 1.06, -0.3], 0.24, 0.1, 6, 'plain', W, true);
     b.tube([0, H * 0.47, -0.2], [0, H * 0.49, -0.2], 0.9, 1.75, 10, 'plain', K); b.tube([0, H * 0.49, -0.2], [0, H * 0.5, -0.2], 1.75, 1.75, 10, 'plain', W, true);
     b.tube([0, H * 0.79, -0.3], [0, H * 0.8, -0.3], 0.8, 0.8, 7, 'plain', K, true);
     for (const y of [0.12, 0.2, 0.3, 0.4]) b.tube([0, H * y, 0], [0, H * y + 0.35, 0], 0.68, 0.68, 8, 'plain', K);
     // Wanten von der Bordwand zur Marsplattform und weiter zur Saling
-    const s = m.z / (L * 0.96) + 0.5, x = halfBeam(d, Math.min(0.98, s + 0.05)) + 0.1, ry = railY(d, s + 0.04) - TOP - 0.4;
     for (const sg of [-1, 1]) for (const back of [0, 1]) {
       const q = [[sg * x, ry, 0.4], [sg * x, ry, 5.2], [sg * 1.0, H * 0.485, 0.7], [sg * 1.0, H * 0.485, -0.3]], t = [[sg * 1.6, H * 0.5, -0.6], [sg * 1.6, H * 0.5, 1.2], [sg * 0.2, H * 0.79, 0], [sg * 0.2, H * 0.79, -0.4]];
       for (const r of [q, t]) if ((sg > 0) === !!back) b.quad(r[0], r[1], r[2], r[3], 'ratline'); else b.quad(r[1], r[0], r[3], r[2], 'ratline');
     }
-    void mi;
     return b.build();
   });
   const rigDefs = mastX.map(m => {
     const H = m.H, w = m.W, r = [];
-    // Untersegel, Marssegel, Bramsegel. Der letzte Mast trägt unten nur den Besan
-    if (!m.last) r.push({ top: H * 0.44, h: H * 0.27, w0: w * 0.98, w1: w * 1.04 });
+    // Untersegel, Marssegel, Bramsegel. Masten mit Gaffelsegel tragen unten nur das
+    if (m.pole) return [{ top: H * 0.98, h: H * 0.2, w0: w * 0.62, w1: w * 0.95 }];
+    if (!m.gaff) r.push({ top: H * 0.44, h: H * 0.27, w0: w * 0.98, w1: w * 1.04 });
     r.push({ top: H * 0.76, h: H * 0.29, w0: w * 0.74, w1: w * 0.95 }, { top: H * 0.98, h: H * 0.19, w0: w * 0.52, w1: w * 0.71 });
     return r;
   });
   const yardGeo = rigDefs.map((defs, i) => {
     const b = new Builder(CELL);
     for (const s of defs) for (const sg of [-1, 1]) b.tube([0, s.top, -0.75], [sg * s.w0 * 0.55, s.top, -0.75], 0.32, 0.14, 6, 'plain', K, true);
-    if (mastX[i].last) for (const sg of [-1, 1]) b.tube([0, mastX[i].H * 0.45, -0.75], [sg * mastX[i].W * 0.4, mastX[i].H * 0.45, -0.75], 0.28, 0.14, 6, 'plain', K, true);
+    if (mastX[i].gaff && !mastX[i].pole) for (const sg of [-1, 1]) b.tube([0, mastX[i].H * 0.45, -0.75], [sg * mastX[i].W * 0.4, mastX[i].H * 0.45, -0.75], 0.28, 0.14, 6, 'plain', K, true);
     return b.build();
   });
   const sailGeo = rigDefs.map(defs => sailSheet(defs));
-  // Schratsegel in Schiffskoordinaten: Klüver am Fockmast, Besan am letzten Mast
-  const m0 = mastX[0], mz = mastX[mastX.length - 1], tip = [0, TOP + 7.3, z(0) - 15.4];
-  const jibGeo = sailSheet([
-    { tri: [[0, TOP + 7.2, tip[2] + 1], [0, TOP + 4.6, m0.z - 5.5], [0, TOP + m0.H * 0.72, m0.z - 1.4]], bag: 1.5 },
-    { tri: [[0, TOP + 5, tip[2] + 7.5], [0, TOP + 3.6, m0.z - 1.8], [0, TOP + m0.H * 0.46, m0.z - 0.9]], bag: 1.2 },
-  ]);
-  const gaff = [0, TOP + mz.H * 0.52, mz.z + 10.5], boom = [0, TOP + mz.H * 0.21, mz.z + 13.2];
-  const spankerGeo = mz.last ? sailSheet([{ tri: [[0, TOP + mz.H * 0.21, mz.z + 0.8], boom, gaff, [0, TOP + mz.H * 0.42, mz.z + 0.8]], bag: 1.5 }]) : null;
-  const sparGeo = (() => { const b = new Builder(CELL); if (mz.last) { b.tube([0, boom[1] - 0.2, mz.z], [0, boom[1] - 0.2, boom[2] + 0.8], 0.28, 0.2, 6, 'plain', W, true); b.tube([0, TOP + mz.H * 0.42, mz.z], [0, gaff[1] + 0.3, gaff[2] + 0.6], 0.24, 0.16, 6, 'plain', W, true); } b.tube([0, TOP, 0], [0, TOP + 0.01, 0], 0.01, 0.01, 3, 'plain'); return b.build(); })();
-  // Stage und Schoten als Linien
-  const lines = (() => {
+  // Schratsegel in Schiffskoordinaten: Klüver am vordersten Mast, Gaffelsegel am letzten
+  const m0 = mastX[0], mz = mastX[mastX.length - 1], G = mz.gaff, sp = y => TOP + 1.7 + y * d.sprit / 6.2, tip = [0, sp(5.6), z(0) - 15.4];
+  const jibs = [
+    { tri: [[0, sp(5.5), tip[2] + 1], [0, sp(2.9), m0.z - 5.5], [0, TOP + m0.H * 0.72, m0.z - 1.4]], bag: 1.5 },
+    { tri: [[0, sp(3.3), tip[2] + 7.5], [0, sp(1.9), m0.z - 1.8], [0, TOP + m0.H * 0.46, m0.z - 0.9]], bag: 1.2 },
+  ];
+  const gaff = [0, TOP + mz.H * G.top, mz.z + G.peak], boom = [0, TOP + mz.H * G.foot, mz.z + G.boom];
+  const spanker = { tri: [[0, boom[1], mz.z + 0.8], boom, gaff, [0, TOP + mz.H * G.throat, mz.z + 0.8]], bag: G.boom / 9 };
+  // Je Mast eine Fläche. Steht nur einer, trägt er beides
+  const looseGeo = mastX.map(m => { const l = [...(m === m0 ? jibs : []), ...(m === mz ? [spanker] : [])]; return l.length ? sailSheet(l) : null; });
+  const sparGeo = (() => { const b = new Builder(CELL); b.tube([0, boom[1] - 0.2, mz.z], [0, boom[1] - 0.2, boom[2] + 0.8], 0.28, 0.2, 6, 'plain', W, true); b.tube([0, TOP + mz.H * G.throat, mz.z], [0, gaff[1] + 0.3, gaff[2] + 0.6], 0.24, 0.16, 6, 'plain', W, true); return b.build(); })();
+  // Stage und Schoten als Linien, je Mast für sich: Fällt er, sind sie weg
+  const lines = mastX.map((m, i) => {
     const p = [], ln = (a, b) => p.push(...a, ...b);
-    mastX.forEach((m, i) => {
-      const f = i ? [0, TOP + mastX[i - 1].H * 0.48, mastX[i - 1].z] : tip;
-      ln([0, TOP + m.H * 0.8, m.z], f); ln([0, TOP + m.H * 0.48, m.z], i ? [0, TOP + 1, mastX[i - 1].z + 1] : [0, TOP + 4.4, z(0) - 8]); ln([0, TOP + m.H * 1.03, m.z], i ? [0, TOP + mastX[i - 1].H * 0.8, mastX[i - 1].z] : tip);
-      for (const sg of [-1, 1]) { ln([0, TOP + m.H * 0.98, m.z], [sg * B * 0.46, TOP + 1.5, m.z + 6.8]); ln([0, TOP + m.H * 0.79, m.z], [sg * B * 0.47, TOP + 1.5, m.z + 6]); }
-    });
+    const f = i ? [0, TOP + mastX[i - 1].H * 0.48, mastX[i - 1].z] : tip;
+    ln([0, TOP + m.H * 0.8, m.z], f); ln([0, TOP + m.H * 0.48, m.z], i ? [0, TOP + 1, mastX[i - 1].z + 1] : [0, sp(2.7), z(0) - 8]); ln([0, TOP + m.H * 1.03, m.z], i ? [0, TOP + mastX[i - 1].H * 0.8, mastX[i - 1].z] : tip);
+    for (const sg of [-1, 1]) { ln([0, TOP + m.H * 0.98, m.z], [sg * B * 0.46, TOP + 1.5, m.z + 6.8]); ln([0, TOP + m.H * 0.79, m.z], [sg * B * 0.47, TOP + 1.5, m.z + 6]); }
     return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-  })();
+  });
   const fallenGeo = mastX.map((m, mi) => {
     const b = new Builder(CELL), sg = mi % 2 ? 1 : -1, zz = m.z;
     b.tube([0, TOP - 1, zz], [0, TOP + 5, zz], 0.62, 0.5, 7, 'plain', W, true);
@@ -328,15 +345,13 @@ export function createShipyard(d, flagTexture) {
   const lineMat = new THREE.LineBasicMaterial({ color: '#2a2016', transparent: true, opacity: 0.6 });
   const noiseT = noiseTexture();
 
-  function materials(team) {
-    if (livery[team]) return livery[team];
-    const col = LIVERY[team] ?? LIVERY.enemy;
-    return (livery[team] = { col, hullMap: hullTexture(d, col), fit: fittingsGeometry(d, col) });
+  function materials(team, guns) {
+    const { col, hullMap } = (livery[team] ??= (c => ({ col: c, hullMap: hullTexture(d, c) }))(LIVERY[team] ?? LIVERY.enemy));
+    return { col, hullMap, fit: (fits[`${team}:${guns}`] ??= fittingsGeometry({ ...d, guns }, col)) };
   }
   return {
-    dims: d, masts: mastX,
-    build(team) {
-      const { col, hullMap, fit } = materials(team);
+    build(team, guns) {
+      const { col, hullMap, fit } = materials(team, guns ?? d.guns);
       const mat = {
         hull: new THREE.MeshStandardMaterial({ map: hullMap, roughness: 0.62, side: THREE.DoubleSide }),
         fit: new THREE.MeshStandardMaterial({ map: fittings(), vertexColors: true, roughness: 0.75, alphaTest: 0.4 }),
@@ -348,25 +363,27 @@ export function createShipyard(d, flagTexture) {
       const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
       const add = (g, m, to = body, shadow = true) => { const o = new THREE.Mesh(g, m); o.castShadow = shadow; o.receiveShadow = true; to.add(o); return o; };
       const cloth = (g, to) => { const o = add(g, mat.sail, to); o.customDepthMaterial = depth; return o; };
-      add(hullGeo, mat.hull); add(fit, mat.fit); add(sparGeo, mat.fit);
+      add(hullGeo, mat.hull); add(fit, mat.fit); const spars = add(sparGeo, mat.fit);
       const masts = mastX.map((m, i) => {
         const group = new THREE.Group(); group.position.set(0, TOP, m.z); body.add(group);
         add(mastGeo[i], mat.fit, group);
         const rig = new THREE.Group(); group.add(rig);
         add(yardGeo[i], mat.fit, rig); const sails = cloth(sailGeo[i], rig);
-        const extra = i === 0 ? cloth(jibGeo, body) : m.last ? cloth(spankerGeo, body) : null;
+        const extra = looseGeo[i] ? cloth(looseGeo[i], body) : null;
         const fallen = add(fallenGeo[i], mat.fit); fallen.visible = false;
-        return { group, rig, sails, extra, fallen };
+        return { group, rig, sails, extra, fallen, spars: m === mz ? spars : null };
       });
-      const detail = new THREE.LineSegments(lines, lineMat); body.add(detail);
-      const fz = mz.last ? gaff[2] + 0.4 : z(1), fy = mz.last ? gaff[1] - 1.6 : TOP + 12;
-      const flagPivot = new THREE.Group(); flagPivot.position.set(0, fy, fz); body.add(flagPivot);
+      const detail = new THREE.Group(); body.add(detail);
+      for (const g of lines) detail.add(new THREE.LineSegments(g, lineMat));
+      // Flagge an der Gaffel. Ist der Mast weg, weht sie an der Heckreling
+      const flagAt = [new THREE.Vector3(0, gaff[1] - 1.6, gaff[2] + 0.4), new THREE.Vector3(0, railY(d, 1) + 2.4, z(1) + 1.6)];
+      const flagPivot = new THREE.Group(); flagPivot.position.copy(flagAt[0]); body.add(flagPivot);
       const flagGeo = new THREE.PlaneGeometry(6.6, 4.2, 10, 1); flagGeo.translate(3.4, 0, 0);
       const flag = add(flagGeo, mat.flag, flagPivot, false); flag.userData.base = Float32Array.from(flagGeo.attributes.position.array);
       const foamMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uNoise: { value: noiseT }, uTime: { value: 0 }, uSpeed: { value: 0 } },
         vertexShader: 'varying vec2 vUv; varying vec2 vP; void main(){ vUv = uv; vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: FOAM_FRAG });
       const foam = new THREE.Mesh(foamGeo, foamMat); foam.position.y = 0.55; foam.renderOrder = 3; root.add(foam);
-      return { root, body, mat, masts, flagPivot, flag, detail, foam, u, phase: Math.random() * 10, baseSail: new THREE.Color(col.sail) };
+      return { root, body, shadowGeo, mat, masts, flagPivot, flagAt, flag, detail, foam, u, phase: Math.random() * 10, baseSail: new THREE.Color(col.sail) };
     },
   };
 }

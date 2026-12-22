@@ -43,7 +43,7 @@ import { createIslandShape } from './gfx/coast.js';
 import { createWater, coastTexture, createSky, createReflection, skyEnvironment, SKY_COLORS } from './gfx/water.js';
 import { swellAt } from './gfx/sea.js';
 import { CHASE, VIEWS, savedView, saveView, glanceFor, chasePose } from './view.js';
-import { createShipyard, dimsOf, outlineGeometry } from './gfx/ship3d.js';
+import { createShipyard } from './gfx/ship3d.js';
 import { createEffects } from './gfx/effects.js';
 import { createWeather3D } from './gfx/weather3d.js';
 import { drawRain } from './rain.js';
@@ -164,17 +164,16 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
   }
 
   // ---- Schiffe ----------------------------------------------------------
-  const L = C.ship.length, B = C.ship.beam, TOP = C.ship.hullTop;
   const flagTextures = Object.fromEntries(['player', 'enemy', 'haendler', 'piraten', 'bot', 'struck'].map(k => [k, flagTex(k)]));
   const flagOf = team => flagTextures[team] || flagTextures.enemy;
-  const yard = createShipyard(dimsOf(C.ship), flagOf);
-  const shadowGeo = outlineGeometry(yard.dims), shadowMat = new THREE.MeshBasicMaterial({ color: '#00141c', transparent: true, opacity: 0.34, depthWrite: false });
+  const yard = createShipyard(flagOf);
+  const shadowMat = new THREE.MeshBasicMaterial({ color: '#00141c', transparent: true, opacity: 0.34, depthWrite: false });
   const ships = {};
 
-  function buildShip(team) {
-    const v = yard.build(team);
+  function buildShip({ team, hull, gunsFitted }) {
+    const v = yard.build(team, hull, gunsFitted);
     // Einfacher Schatten auf dem Wasser, falls die Stufe keine echten Schatten hat
-    v.shadow = new THREE.Mesh(shadowGeo, shadowMat); v.shadow.renderOrder = 1; scene.add(v.shadow);
+    v.shadow = new THREE.Mesh(v.shadowGeo, shadowMat); v.shadow.renderOrder = 1; scene.add(v.shadow);
     // Feuerbereiche der Breitseiten (lokal am Schiff, flach auf dem Wasser)
     v.arcs = {};
     for (const side of ['port', 'starboard']) {
@@ -185,7 +184,7 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
       m.renderOrder = 4; m.visible = false; m.frustumCulled = false;
       v.root.add(m); v.arcs[side] = m;
     }
-    v.team = team;
+    v.team = team; v.hull = hull; v.guns = gunsFitted;
     scene.add(v.root);
     return v;
   }
@@ -200,12 +199,13 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
 
   const rotten = new THREE.Color('#7d7060'), charred = new THREE.Color('#4a423c'), white = new THREE.Color('#ffffff');
   function updateShip(state, s, wt) {
-    if (ships[s.id] && ships[s.id].team !== s.team) dropShip(s.id);
-    const v = ships[s.id] || (ships[s.id] = buildShip(s.team));
+    const old = ships[s.id];
+    if (old && (old.team !== s.team || old.hull !== s.hull || old.guns !== s.gunsFitted)) dropShip(s.id);
+    const v = ships[s.id] || (ships[s.id] = buildShip(s));
     if (s.ghost) { v.root.visible = v.shadow.visible = false; return v; }   // Kamera-Platzhalter im Hafen
     const sinking = !s.alive && !s.struck;
     const sinkDepth = sinking ? Math.pow(s.sinkT, 1.4) * 1.3 : 0;
-    const visible = sinkDepth < C.ship.rigTop + 8;
+    const visible = sinkDepth < Sim.formOf(s).rigTop + 8;
     v.root.visible = visible; v.shadow.visible = visible && sinkDepth < 3 && !Q.shadows;
     if (!visible) return v;
 
@@ -237,6 +237,8 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
     s.masts.forEach((m, mi) => {
       const mv = v.masts[mi]; if (!mv) return;
       mv.group.visible = m.up; mv.fallen.visible = !m.up;
+      if (mv.spars) { mv.spars.visible = m.up; v.flagPivot.position.copy(v.flagAt[m.up ? 0 : 1]); }
+      v.detail.children[mi].visible = m.up && (mi === 0 || s.masts[mi - 1].up);
       if (mv.extra) mv.extra.visible = m.up && set > 0.08;
       if (m.up) mv.rig.rotation.y = -yardA;
     });
@@ -259,7 +261,7 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
 
   /** Feuerbereich der eigenen Breitseiten (nur wenn geladen) */
   function updateArcs(v, s, enemy) {
-    const c = C.ship, half = c.length * 0.31;
+    const c = C.ship, form = Sim.formOf(s), half = form.length * 0.31, rail = form.beam / 2;
     for (const side of ['port', 'starboard']) {
       const m = v.arcs[side];
       m.visible = s.alive && !s.ghost && s.reload[side] <= 0;
@@ -272,8 +274,8 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
         Math.abs(Sim.wrap(Sim.bearing(s, enemy) - s.heading - sg * Math.PI / 2)) < 0.18;
       const sw = Math.tan(c.spread) * reach, y = 1.2;
       const p = m.geometry.attributes.position;
-      p.setXYZ(0, sg * c.beam / 2, y, -half); p.setXYZ(1, sg * reach, y, -half - sw);
-      p.setXYZ(2, sg * reach, y, half + sw); p.setXYZ(3, sg * c.beam / 2, y, half);
+      p.setXYZ(0, sg * rail, y, -half); p.setXYZ(1, sg * reach, y, -half - sw);
+      p.setXYZ(2, sg * reach, y, half + sw); p.setXYZ(3, sg * rail, y, half);
       p.needsUpdate = true;
       m.material.color.set(inArc ? 0x7ee0a1 : 0xffffff);
       m.material.opacity = inArc ? 0.2 : 0.06;
@@ -299,7 +301,8 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
       if (!a.line.visible) continue;
       const imp = a.imp = Sim.predictImpact(s, side);
       const sg = side === 'starboard' ? 1 : -1;
-      const ox = s.x + Math.cos(s.heading) * sg * B / 2, oy = s.y + Math.sin(s.heading) * sg * B / 2;
+      const rail = sg * Sim.formOf(s).beam / 2;
+      const ox = s.x + Math.cos(s.heading) * rail, oy = s.y + Math.sin(s.heading) * rail;
       const p = a.line.geometry.attributes.position;
       p.setXYZ(0, ox, 1.4, oy); p.setXYZ(1, imp.x, 1.4, imp.y); p.needsUpdate = true;
       a.line.computeLineDistances();
@@ -449,7 +452,7 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
       if (!s.alive && s.sinkT > 5) continue;
       const rate = s.alive ? Math.max(0, dmg - 0.4) * 14 + (s.fire ? 18 : 0) : 22;
       if (Math.random() > rate * dt) continue;
-      const along = rnd(-0.35, 0.35) * L, side = rnd(-3, 3);
+      const form = Sim.formOf(s), TOP = form.hullTop, along = rnd(-0.35, 0.35) * form.length, side = rnd(-3, 3);
       const x = s.x + Math.sin(s.heading) * along + Math.cos(s.heading) * side;
       const y = s.y - Math.cos(s.heading) * along + Math.sin(s.heading) * side;
       spawn({ k: 'dark', x, y, h: TOP + 1, vx: 0, vy: 0, wx: wt.x * 10, wy: wt.y * 10, vh: rnd(6, 10), r: rnd(2, 3.4), grow: rnd(4, 6), life: rnd(2.4, 4.2) });
@@ -763,7 +766,7 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
     placeCamera(player, frameDt);
     weather.mood(1 - smooth(1500, 3000, cam.dist), [wu, skyDome.material.uniforms]);
     weather.update(state, camera, seaTime);
-    effects.wake(state, L, Q.wakeEvery, seaTime, amp);
+    effects.wake(state, s => Sim.formOf(s).length, Q.wakeEvery, seaTime, amp);
     for (const s of state.ships) updateShip(state, s, wt);
     for (const id in ships) if (!state.ships.some(s => s.id === id)) dropShip(id);
     updateArcs(ships[player.id], player, enemy);

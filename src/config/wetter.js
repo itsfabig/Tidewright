@@ -48,6 +48,7 @@ export const STORM_RULES = {
   heal: 2,                    // so viel schneller beruhigt sich der Mast mit weniger Segel
   restAfter: 25,              // nach einem Bruch so lange kein neuer Riss
   crewLost: 3,                // Verluste, wenn ein Mast fällt
+  soloMast: 0.4,              // Einmaster: statt des Mastes reißt das Segel ab, der Mast hält noch diesen Anteil aus
   // Schlechtes Wetter allein versenkt niemanden: Tiefer sinken Rumpf und Segel nicht.
   // Nur wer schon darunter liegt (aus einem Gefecht), verliert im Sturm mit zu viel Segel weiter Rumpf.
   hullFloor: { full: 0.25, reefed: 0.75 },

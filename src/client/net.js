@@ -129,7 +129,7 @@ export function toWorldView(msg, cache, createShip) {
     let full = s;
     if (s.far) {
       const old = cache.get(s.id);
-      full = old && old.masts ? old : createShip(s.id, s.team, s.name, s.x, s.y, s.heading);
+      full = old && old.masts && old.hull === (s.hull ?? old.hull) ? old : createShip(s.id, s.team, s.name, s.x, s.y, s.heading, s.hull);
       Object.assign(full, s);
     }
     next.set(s.id, full);

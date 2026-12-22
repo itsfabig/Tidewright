@@ -11,6 +11,7 @@
 //   camera.zoomBy/orbit/reset   Kamera per Touch-Geste steuern (touch.js)
 // =====================================================================
 
+import { modelDims } from './gfx/shipform.js';
 import * as Sim from '../sim/index.js';
 import { SAFE_RADIUS, DOCK_RADIUS } from '../world/map.js';
 import { weatherAt } from '../world/weather.js';
@@ -138,7 +139,7 @@ export function createRenderer2D(canvas, { banner, vignette }) {
     for (const s of state.ships) {
       const list = wakes[s.id] || (wakes[s.id] = []);
       if (s.alive && Math.abs(s.speed) > 0.8) {
-        const L = C.ship.length;
+        const L = Sim.formOf(s).length;
         list.push({ x: s.x - Math.sin(s.heading) * L * 0.45, y: s.y + Math.cos(s.heading) * L * 0.45, t: state.time, v: Math.abs(s.speed) });
       }
       while (list.length && (state.time - list[0].t > 7 || list[0].t > state.time)) list.shift();
@@ -226,7 +227,7 @@ export function createRenderer2D(canvas, { banner, vignette }) {
   /** Feuerbereich der eigenen Breitseiten (nur wenn geladen) */
   function drawArcs(state, s, enemy) {
     if (!s.alive) return;
-    const c = C.ship, half = c.length * 0.31;
+    const c = C.ship, form = Sim.formOf(s), half = form.length * 0.31, rail = form.beam / 2;
     for (const side of ['port', 'starboard']) {
       if (s.reload[side] > 0) continue;
       const sg = side === 'starboard' ? 1 : -1;
@@ -237,8 +238,8 @@ export function createRenderer2D(canvas, { banner, vignette }) {
       const spreadW = Math.tan(c.spread) * reach;
       ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.heading);
       ctx.beginPath();
-      ctx.moveTo(sg * c.beam / 2, -half); ctx.lineTo(sg * reach, -half - spreadW);
-      ctx.lineTo(sg * reach, half + spreadW); ctx.lineTo(sg * c.beam / 2, half); ctx.closePath();
+      ctx.moveTo(sg * rail, -half); ctx.lineTo(sg * reach, -half - spreadW);
+      ctx.lineTo(sg * reach, half + spreadW); ctx.lineTo(sg * rail, half); ctx.closePath();
       ctx.fillStyle = inArc ? 'rgba(126,224,161,.16)' : 'rgba(255,255,255,.05)';
       ctx.fill();
       ctx.restore();
@@ -251,7 +252,8 @@ export function createRenderer2D(canvas, { banner, vignette }) {
     for (const side of ['port', 'starboard']) {
       const imp = Sim.predictImpact(s, side);
       const sg = side === 'starboard' ? 1 : -1;
-      const ox = s.x + Math.cos(s.heading) * sg * C.ship.beam / 2, oy = s.y + Math.sin(s.heading) * sg * C.ship.beam / 2;
+      const rail = sg * Sim.formOf(s).beam / 2;
+      const ox = s.x + Math.cos(s.heading) * rail, oy = s.y + Math.sin(s.heading) * rail;
       const ready = s.reload[side] === 0;
       const col = s.loaded[side] === 'chain' ? '143,211,255' : s.loaded[side] === 'grape' ? '231,194,106' : '255,255,255';
       ctx.save();
@@ -265,21 +267,22 @@ export function createRenderer2D(canvas, { banner, vignette }) {
     }
   }
 
-  function hullPath(L, B) {
+  /** bow: wie weit vorn der Rumpf schon breit ist (0.3 = Fregatte, mehr = bauchiger) */
+  function hullPath(L, B, bow = 0.3) {
     ctx.beginPath();
     ctx.moveTo(0, -L / 2);
-    ctx.quadraticCurveTo(B * 0.5, -L * 0.3, B * 0.5, -L * 0.02);
+    ctx.quadraticCurveTo(B * 0.5, -L * bow, B * 0.5, -L * 0.02);
     ctx.lineTo(B * 0.44, L * 0.42);
     ctx.quadraticCurveTo(B * 0.4, L * 0.5, 0, L * 0.5);
     ctx.quadraticCurveTo(-B * 0.4, L * 0.5, -B * 0.44, L * 0.42);
     ctx.lineTo(-B * 0.5, -L * 0.02);
-    ctx.quadraticCurveTo(-B * 0.5, -L * 0.3, 0, -L / 2);
+    ctx.quadraticCurveTo(-B * 0.5, -L * bow, 0, -L / 2);
     ctx.closePath();
   }
 
   function drawShip(state, s) {
     if (s.ghost) return;                       // Kamera-Platzhalter im Hafen
-    const L = C.ship.length, B = C.ship.beam;
+    const d = modelDims(s.hull, s.gunsFitted), { L, B } = d, bow = 0.3 + (0.38 - d.entry) * 0.7;
     const enemy = s.team !== 'player';
     const fade = s.alive || s.struck ? 1 : Math.max(0, 1 - s.sinkT / 6);
     if (fade <= 0) return;
@@ -289,31 +292,31 @@ export function createRenderer2D(canvas, { banner, vignette }) {
     if (!s.alive && !s.struck) { const k = 1 - Math.min(0.25, s.sinkT * 0.04); ctx.scale(k, k); ctx.rotate(s.sinkT * 0.03); }
 
     // Schatten
-    ctx.save(); ctx.translate(4, 5); hullPath(L, B); ctx.fillStyle = 'rgba(0,20,30,.35)'; ctx.fill(); ctx.restore();
+    ctx.save(); ctx.translate(4, 5); hullPath(L, B, bow); ctx.fillStyle = 'rgba(0,20,30,.35)'; ctx.fill(); ctx.restore();
     // Rumpf
-    hullPath(L, B);
+    hullPath(L, B, bow);
     ctx.fillStyle = enemy ? '#4a2a1f' : '#5b3b22'; ctx.fill();
     ctx.lineWidth = 1.5; ctx.strokeStyle = '#1e130b'; ctx.stroke();
     // Farbstreifen an der Bordwand (Erkennung Freund/Feind)
-    ctx.save(); hullPath(L, B); ctx.clip();
-    ctx.strokeStyle = enemy ? '#b8322a' : '#2f6f9a'; ctx.lineWidth = 2.2; hullPath(L * 0.96, B * 0.96); ctx.stroke();
+    ctx.save(); hullPath(L, B, bow); ctx.clip();
+    ctx.strokeStyle = enemy ? '#b8322a' : '#2f6f9a'; ctx.lineWidth = 2.2; hullPath(L * 0.96, B * 0.96, bow); ctx.stroke();
     ctx.restore();
     // Deck
-    hullPath(L * 0.86, B * 0.72); ctx.fillStyle = '#b48a58'; ctx.fill();
+    hullPath(L * 0.86, B * 0.72, bow); ctx.fillStyle = '#b48a58'; ctx.fill();
     ctx.strokeStyle = 'rgba(80,50,25,.35)'; ctx.lineWidth = 0.6;
     for (let x = -B * 0.25; x <= B * 0.25; x += B * 0.125) { ctx.beginPath(); ctx.moveTo(x, -L * 0.3); ctx.lineTo(x, L * 0.4); ctx.stroke(); }
     // Kanonen
     ctx.fillStyle = '#16110d';
-    for (let i = 0; i < C.ship.guns; i++) {
-      const y = (i / (C.ship.guns - 1) - 0.5) * L * 0.62;
+    for (let i = 0; i < d.guns; i++) {
+      const y = (i / Math.max(1, d.guns - 1) - 0.5) * L * 0.62;
       ctx.fillRect(B * 0.38, y - 1.2, 3.6, 2.4); ctx.fillRect(-B * 0.38 - 3.6, y - 1.2, 3.6, 2.4);
     }
     // Masten & Segel
     const wt = windVec(state);
     const relTo = Sim.wrap(state.wind.from + Math.PI - s.heading);     // Wind (wohin) im Schiffssystem
     const yard = Sim.clamp(relTo / 2, -0.75, 0.75);                    // Rahen werden zum Wind gebrasst
-    const masts = [[-L * 0.24, 1.75], [0, 2.05], [L * 0.22, 1.5]];
-    masts.forEach(([my, wf], mi) => {
+    d.masts.forEach(({ pos, w: width, gaff }, mi) => {
+      const my = pos * L, wf = width * 1.1;
       const m = s.masts[mi], dmg = 1 - m.sail / m.sailMax;
       ctx.fillStyle = '#2a1a0e'; ctx.beginPath(); ctx.arc(0, my, 1.8, 0, 7); ctx.fill();
       if (!m.up) {
@@ -324,6 +327,12 @@ export function createRenderer2D(canvas, { banner, vignette }) {
         ctx.strokeStyle = 'rgba(230,222,200,.75)'; ctx.lineWidth = 5;
         ctx.beginPath(); ctx.moveTo(side * B * 0.9, my + L * 0.07); ctx.lineTo(side * B * 1.9, my + L * 0.15); ctx.stroke();
         return;
+      }
+      // Gaffelsegel: ein Streifen Tuch nach achtern, bauscht sich nach Lee
+      if (gaff && s.sail > 0.05) {
+        const lee = Math.sin(relTo) * gaff.boom * 0.3;
+        ctx.beginPath(); ctx.moveTo(0, my); ctx.quadraticCurveTo(lee, my + gaff.boom * 0.55, lee * 0.35, my + gaff.boom); ctx.quadraticCurveTo(lee * 0.35, my + gaff.boom * 0.5, 0, my); ctx.closePath();
+        ctx.fillStyle = enemy ? '#e6dccb' : '#f6f1e4'; ctx.fill(); ctx.strokeStyle = 'rgba(60,40,20,.5)'; ctx.lineWidth = 0.7; ctx.stroke();
       }
       ctx.save(); ctx.translate(0, my); ctx.rotate(yard);
       const w = B * wf * (0.45 + 0.55 * s.sail);
@@ -446,8 +455,9 @@ export function createRenderer2D(canvas, { banner, vignette }) {
 
   /** Beschädigte Schiffe qualmen, schwer beschädigte und Wracks brennen */
   function spawnDamageFx(state, dt) {
-    const wt = windVec(state), L = C.ship.length;
+    const wt = windVec(state);
     for (const s of state.ships) {
+      const L = Sim.formOf(s).length;
       const dmg = 1 - s.structure / s.structureMax;
       if (s.struck) continue;
       if (s.alive && dmg < 0.45 && !s.fire) continue;

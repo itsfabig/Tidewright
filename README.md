@@ -60,6 +60,7 @@ So spielt es sich:
 - **Notration:** Ist der Proviant im Hafen ausverkauft und hast du selbst nicht genug, kannst du trotzdem auslaufen. Die Hafenbehörde gibt dir für 12 Gold pro Stück genau das Fehlende, teurer als am Markt. Es reicht nur für diese Ausfahrt und lässt sich nicht einlagern oder verkaufen.
 - **Schiffsverlust:** Wirst du besiegt, ist dein Schiff mit allem an Bord weg. Dein erstes Schiff ist kostenlos versichert, beim Verlust gibt es 60 % des Kaufpreises (2.100 Gold). Weitere Schiffe versicherst du in der Werft für 15 % des Kaufpreises. Wer kein Schiff mehr hat, bekommt in Port Royal kostenlos eine Schaluppe mit etwas Munition und Proviant.
 - **Neue Schiffe:** Die Werft verkauft Schaluppe (500 Gold), Brigg (1.500, größter Laderaum), Fregatte (3.500) und schwere Fregatte (9.000). Fregatten bauen nur Port Royal und Eichenholm. Du kannst bis zu fünf Schiffe besitzen und zwischen ihnen wechseln. Preise und Werte stehen in `src/config/schiffe.js`.
+- **Vier Schiffsformen:** Schaluppe (ein Mast mit großem Gaffelsegel, flach), Brigg (zwei Masten, bauchig), Fregatte (drei Masten) und schwere Fregatte (drei Masten, hoher Rumpf) sind schon von Weitem zu unterscheiden, und man sieht so viele Kanonen, wie das Schiff trägt. Treffer rechnen mit der echten Form. Je weniger Masten, desto mehr hält jeder aus und desto mehr fehlt, wenn er fällt: Ohne Mast wird nur noch langsam gerudert.
 - **Waren und Ketten:** 24 Waren in drei Produktionsketten: Schiffbau (Holz → Planken → Rumpfteile, Hanf → Tauwerk und Segeltuch), Eisen (Erz und Holzkohle → Eisen → Kanonen, Werkzeug, Munition) und Genuss (Baumwolle → Tuch → Kleidung, Zucker → Rum, Tabak → Zigarren). Jede Insel hat Schwerpunkte, jeden Rohstoff gibt es auf mindestens zwei Inseln.
 - **Werkstätten:** Der Knopf *Werkstätten* unten im Hafenfenster öffnet einen eigenen Bildschirm. Es gibt fünf Handwerke: Sägewerk, Schmiede, Weberei, Brennerei und Tabakstube. Jede Werkstatt kann nur die Rezepte ihres Handwerks und darf in jedem Hafen stehen. Du kannst bis zu drei führen (250, 750 und 2.000 Gold). Ob sich ein Ort lohnt, zeigt die Anzeige „Holz hier: billig, Planken hier: gefragt“.
   - **Dauerproduktion:** Du wählst ein Rezept, und die Werkstatt stellt es in Schleife her. Sie arbeitet aber nur mit einem Verwalter oder solange du selbst in ihrem Hafen liegst, dann in einer Werkstatt gleichzeitig. Sie hält auch an, wenn Rohstoffe fehlen, das Lager voll, die Kasse leer oder dein Stopp-Ziel erreicht ist.
@@ -106,6 +107,7 @@ So spielt es sich:
   - **Stufe 2, Sturm:** Volle Segel sind sehr schnell, reißen aber, und ein Mast kann brechen. Mit halben Segeln passiert fast nichts.
   - **Stufe 3, Orkan:** Volle Segel kosten schnell den Mast und beschädigen den Rumpf. Ohne Segel treibst du ab und nimmst nur leichten Schaden. Orkane sind selten und fünf Minuten vorher angekündigt. Außen ist jeder Sturm schwächer als in der Mitte.
   - **Mastbruch:** Erst knarzt der Mast. Wer in den nächsten 7 Sekunden die Segel verkleinert, rettet ihn. Nach einem Bruch baut *Takelage reparieren* (`G`) aus 6 Planken im Laderaum einen Notmast, der halb so viel Segel trägt. Ganz repariert wird im Hafen.
+  - **Einmaster:** Die Schaluppe behält im Sturm ihren Mast, dafür reißt das ganze Segel ab. *Takelage reparieren* setzt neues Tuch, ganz ohne Planken.
   - **Flaute:** Unter Segeln geht fast nichts. Streich sie, dann rudert die Mannschaft in jede Richtung, kleine Schiffe schneller als große.
   - Schlechtes Wetter allein versenkt niemanden, nur wer schon schwer beschädigt ist und trotzdem volle Segel führt. Händler warten einen Sturm vor dem Hafen ab, dann kommt dort weniger Ware an. Zum Ausprobieren: `WETTER=sturm npm run server` (auch `rau`, `orkan`, `flaute`, `aus`; PowerShell: `$env:WETTER="sturm"; npm run server`). Alle Zahlen stehen in `src/config/wetter.js`.
 - **Minikarte** oben rechts, die Statuszeile zeigt den nächsten Hafen.
@@ -300,6 +302,7 @@ src/
       nature.js         Boden, Bäume, Palmen
       town.js           Hafenstädte, je Insel mit eigenen Bauten
       ship3d.js         Schiffsmodell nach Maßen, Segel im Shader
+      shipform.js       Formen der vier Schiffsklassen: Rumpf, Masten, Segel
       effects.js        Rauch, Feuer, Splitter, Fontänen, Kielwasser
     net.js              WebSocket-Verbindung und Umrechnung in die eigene Sicht
     reconnect.js        Nach einem Verbindungsabbruch zurück ins Hafenfenster

@@ -6,7 +6,7 @@
 
 import { CONFIG } from './config.js';
 import { rand, between, jitter, wrap, bearing, sideSign } from './util.js';
-import { toLocal, insideHull, sideRaise, updateAggregates, checkDefeat } from './ship.js';
+import { formOf, toLocal, insideHull, sideRaise, updateAggregates, checkDefeat } from './ship.js';
 import { ammoSpeed } from './ballistics.js';
 import { MAPS, isLand } from '../world/map.js';
 import { weatherAt } from '../world/weather.js';
@@ -78,14 +78,14 @@ export function updateSalvo(state, s, dt, events) {
 
 /** Eine einzelne Kanone: Kugel mit Streuung erzeugen */
 function fireGun(state, s, side, i, events) {
-  const c = CONFIG.ship, sg = sideSign(side);
+  const c = CONFIG.ship, form = formOf(s), sg = sideSign(side);
   const ammo = s.loaded[side], A = CONFIG.ammo[ammo];
   const spread = A.spread * weatherAt(state, s.x, s.y, MAPS[state.map]).spread;      // bei Seegang streuen die Kugeln mehr
   const fx = Math.sin(s.heading), fy = -Math.cos(s.heading);
   const rx = Math.cos(s.heading), ry = Math.sin(s.heading);
-  const along = (0.5 - i / (s.guns[side].length - 1)) * c.length * s.size * 0.62;
-  const ox = s.x + fx * along + rx * sg * c.beam * s.size * 0.5;
-  const oy = s.y + fy * along + ry * sg * c.beam * s.size * 0.5;
+  const along = (0.5 - i / Math.max(1, s.guns[side].length - 1)) * form.length * 0.62;
+  const ox = s.x + fx * along + rx * sg * form.beam * 0.5;
+  const oy = s.y + fy * along + ry * sg * form.beam * 0.5;
   const oz = c.gunHeight + sideRaise(s, side);
   const yaw = s.heading + sg * Math.PI / 2 + jitter(state) * c.spread * spread;
   // Elevation = Visier + Krängung der Bordwand + Streuung
@@ -113,11 +113,12 @@ export function updateBalls(state, dt, events, map = null) {
     let gone = false;
     for (const s of state.ships) {
       if (!s.alive || s.id === b.owner || s.protected || s.team === b.team) continue;      // die eigene Flotte trifft man nicht
-      if (Math.abs(b.x - s.x) > c.length * s.size || Math.abs(b.y - s.y) > c.length * s.size) continue;
-      if (b.z <= c.hullTop * s.size && b.z >= -c.draft && insideHull(s, b.x, b.y)) {
+      const form = formOf(s);
+      if (Math.abs(b.x - s.x) > form.length || Math.abs(b.y - s.y) > form.length) continue;
+      if (b.z <= form.hullTop && b.z >= -c.draft && insideHull(s, b.x, b.y)) {
         hitHull(state, s, b, events); gone = true; break;
       }
-      if (b.z > c.hullTop * s.size && b.z < c.rigTop * s.size && b.rigHit !== s.id && hitRigging(state, s, b, events)) {
+      if (b.z > form.hullTop && b.z < form.rigTop && b.rigHit !== s.id && hitRigging(state, s, b, events)) {
         b.rigHit = s.id;
         if (CONFIG.ammo[b.ammo].stopsAtRig) { gone = true; break; }
       }
@@ -136,7 +137,7 @@ export function updateBalls(state, dt, events, map = null) {
 function hitHull(state, s, b, events) {
   const c = CONFIG.ship, A = CONFIG.ammo[b.ammo];
   const { f, r } = toLocal(s, b.x, b.y);
-  const tb = f / (c.length * s.size / 2);
+  const tb = f / (formOf(s).length / 2);
   const zone = tb > 0.7 ? 'bow' : tb < -0.78 ? 'stern' : r > 0 ? 'starboard' : 'port';
   const armor = s.armor[zone];
 
@@ -204,13 +205,13 @@ function hitHull(state, s, b, events) {
 
 /** Takelagetreffer: Segel und Masten in der Nähe der Kugel */
 function hitRigging(state, s, b, events) {
-  const c = CONFIG.ship, A = CONFIG.ammo[b.ammo];
+  const form = formOf(s), A = CONFIG.ammo[b.ammo];
   const { f, r } = toLocal(s, b.x, b.y);
-  for (let i = 0; i < c.masts.length; i++) {
+  for (let i = 0; i < form.masts.length; i++) {
     const m = s.masts[i];
     if (!m.up) continue;
-    const mf = -c.masts[i].pos * c.length * s.size;               // pos + = achtern, f + = Bug
-    if (Math.abs(f - mf) > 6 * s.size || Math.abs(r) > c.beam * s.size) continue;
+    const M = form.masts[i];
+    if (Math.abs(f - M.f) > M.reach || Math.abs(r) > form.beam) continue;
     // Segeltuch ist dünn: nicht jede Kugel bleibt "hängen"
     if (rand(state) > 0.75) return false;
     s.lastHitBy = b.owner; s.lastHitAt = state.time;
@@ -223,7 +224,7 @@ function hitRigging(state, s, b, events) {
     if (m.hp <= 0) {
       m.up = false; m.sail = 0;
       s.crew = Math.max(0, s.crew - 6);
-      events.push({ type: 'mastFall', ship: s.id, by: b.owner, mast: i, name: c.masts[i].name, x: s.x, y: s.y });
+      events.push({ type: 'mastFall', ship: s.id, by: b.owner, mast: i, name: M.name, x: s.x, y: s.y });
     }
     updateAggregates(s);
     checkDefeat(s, events);

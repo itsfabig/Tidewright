@@ -170,14 +170,14 @@ export function createEffects(scene) {
       rgeo.instanceCount = r; rA.needsUpdate = rB.needsUpdate = true;
       mesh.visible = n > 0; rings.visible = r > 0;
     },
-    /** Kielwasser fortschreiben. L = Schiffslänge, wait = Abstand der Stützpunkte in Sekunden, time = Zeit der Wellen */
-    wake(state, L, wait, time, amp) {
+    /** Kielwasser fortschreiben. lengthOf(schiff) = Schiffslänge, wait = Abstand der Stützpunkte in Sekunden, time = Zeit der Wellen */
+    wake(state, lengthOf, wait, time, amp) {
       water.uTime.value = time; water.uAmp.value = amp;
       if (!(state.time - lastWake < wait && lastWake <= state.time)) {
         lastWake = state.time;
         for (const s of state.ships) {
           const l = wakes[s.id] ??= [], end = l[l.length - 1];
-          const q = { x: s.x - Math.sin(s.heading) * L * 0.42, y: s.y + Math.cos(s.heading) * L * 0.42, t: state.time, v: Math.abs(s.speed) };
+          const L = lengthOf(s), q = { x: s.x - Math.sin(s.heading) * L * 0.42, y: s.y + Math.cos(s.heading) * L * 0.42, t: state.time, v: Math.abs(s.speed) };
           // Sprung (neues Auslaufen, Schiff kam aus der Ferne zurück): Spur neu beginnen
           if (end && Math.hypot(end.x - q.x, end.y - q.y) > 60) l.length = 0;
           if (s.alive && !s.ghost && q.v > 0.8) l.push(q);
@@ -189,7 +189,7 @@ export function createEffects(scene) {
         const l = wakes[id]; if (l.length < 2) continue;
         const m = wakeMesh(id), pos = m.geometry.attributes.position, w = m.geometry.attributes.aW, s = state.ships.find(q => q.id === id);
         // letzter Punkt klebt am Heck, damit keine Lücke entsteht
-        const tail = s && s.alive ? { x: s.x - Math.sin(s.heading) * L * 0.4, y: s.y + Math.cos(s.heading) * L * 0.4, t: state.time, v: Math.abs(s.speed) } : null;
+        const tail = s && s.alive ? { x: s.x - Math.sin(s.heading) * lengthOf(s) * 0.4, y: s.y + Math.cos(s.heading) * lengthOf(s) * 0.4, t: state.time, v: Math.abs(s.speed) } : null;
         const pts = tail ? [...l, tail] : l;
         pts.forEach((p, i) => {
           const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)]; let dx = b.x - a.x, dy = b.y - a.y; const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d;

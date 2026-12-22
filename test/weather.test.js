@@ -72,6 +72,15 @@ test('Sturm: Wer beim Knarzen refft, behält den Mast', () => {
   assert.ok(t.s.masts.every(m => m.up));
 });
 
+test('Sturm: Der Schaluppe reißt das Segel ab, ihr einziger Mast bleibt stehen', () => {
+  const t = atSea('orkan', { hull: 'schaluppe' });
+  for (let i = 0; i < 40 && !t.events.some(e => e.type === 'sailTorn'); i++) { t.input({ sailSet: 1 }); t.run(5); }
+  assert.ok(t.events.some(e => e.type === 'mastCrack') && t.events.some(e => e.type === 'sailTorn'));
+  assert.ok(t.s.masts[0].up && t.s.sails === 0);
+  t.input({ sailSet: 0, repair: 'rig' }); t.run(12);
+  assert.ok(t.s.sails > t.s.sailsMax * 0.3, 'neues Tuch braucht keine Planken');
+});
+
 test('Sturm: gerefft kaum Schaden, und schlechtes Wetter allein versenkt niemanden', () => {
   const reefed = atSea('sturm', { sail: 0.5 });
   reefed.run(180);

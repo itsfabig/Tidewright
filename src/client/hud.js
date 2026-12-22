@@ -25,17 +25,16 @@ export function createHUD() {
     starboard: 'M12.6,-20 L7,-20 L7,30 L11.6,30Z',
     stern: 'M-11.4,32 L11.4,32 L11,38 Q10,45 0,45 Q-10,45 -11,38Z',
   };
-  const MASTY = [-12, 0, 11];
   function buildShip(prefix, name, enemy) {
     const div = document.createElement('div');
     div.className = 'ship' + (enemy ? ' enemy' : '');
     div.id = prefix + 'Panel';
     div.innerHTML = `<b id="${prefix}Name">${name}</b><div class="row">
-      <svg class="diag" viewBox="-16 -48 32 96" aria-hidden="true">
+      <svg class="diag" viewBox="-16 -48 32 96" aria-hidden="true"><g id="${prefix}Form">
         <path class="hullBg" d="M0,-47 Q13.5,-30 13.5,-4 L12,38 Q11,46 0,46 Q-11,46 -12,38 L-13.5,-4 Q-13.5,-30 0,-47Z"/>
         ${Object.entries(ZONES).map(([z, d]) => `<path class="zone" id="${prefix}z_${z}" d="${d}"/>`).join('')}
-        ${MASTY.map((y, i) => `<circle class="mast" id="${prefix}m${i}" cy="${y}" r="3.4"/>`).join('')}
-      </svg>
+        ${[0, 1, 2].map(i => `<circle class="mast" id="${prefix}m${i}" r="3.4"/>`).join('')}
+      </g></svg>
       <div>
         <div class="bar"><i id="${prefix}Str"></i><span id="${prefix}StrT"></span></div>
         <div class="bar sails"><i id="${prefix}Sail"></i><span id="${prefix}SailT"></span></div>
@@ -103,7 +102,21 @@ export function createHUD() {
   /** Vorsatz und Name fürs eigene Schiff, z. B. „Deine Brigg“ */
   const yours = hull => `Deine ${C.hulls[hull].label.replace(/^S(?=chwere )/, 's')}`;
   const TIER = ['', 'I', 'II', 'III', 'IV'];
+  /** Schiffsdiagramm an die Klasse anpassen: Breite des Rumpfs, Zahl und Platz der Masten */
+  const drawn = {};
+  function shipForm(prefix, hull) {
+    if (drawn[prefix] === hull) return;
+    drawn[prefix] = hull;
+    const d = Sim.hullDims(hull);
+    $(prefix + 'Form').setAttribute('transform', `scale(${(d.beam / C.ship.beam).toFixed(3)} 1)`);
+    for (let i = 0; i < 3; i++) {
+      const c = $(`${prefix}m${i}`), m = d.masts[i];
+      c.style.display = m ? '' : 'none';
+      if (m) c.setAttribute('cy', (m.pos * 50).toFixed(1));
+    }
+  }
   function shipPanel(prefix, s) {
+    shipForm(prefix, s.hull);
     for (const z in ZONES) $(`${prefix}z_${z}`).style.fill = zoneColor(s.armor[z].hp / s.armor[z].max);
     s.masts.forEach((m, i) => { $(`${prefix}m${i}`).style.fill = m.up ? '#f4efe2' : '#3a2a20'; });
     bar(prefix + 'Str', s.structure, s.structureMax, 'Rumpf', Math.max(0, Math.ceil(s.structure)));
@@ -114,6 +127,7 @@ export function createHUD() {
     if (s.tier) st.push(`Stufe ${TIER[s.tier]} von IV, ${s.bounty} Gold Kopfgeld`);
     if (!s.alive) st.push(`<b>${s.cause}</b>`);
     if (s.strain > 0) st.push('<b>Mast reißt!</b>');
+    if (s.alive && !s.masts.some(m => m.up)) st.push('<b>Kein Mast mehr</b>');
     if (s.masts.some(m => m.up && m.jury)) st.push('Notmast');
     if (s.fire > 0) st.push('<b>Feuer!</b>');
     if (s.leaks) st.push(`${s.leaks} Leck${s.leaks > 1 ? 's' : ''}`);
