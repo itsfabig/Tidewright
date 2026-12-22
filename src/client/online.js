@@ -190,15 +190,15 @@ function dailyNews(msg) {
   else if (msg.done || msg.bad) setTimeout(() => { if (me) banner(msg.bad ? 'Geleit gescheitert' : 'Tagesauftrag', msg.text, msg.bad); }, 2600);
 }
 
-/** Kurzfassung der offenen Tagesaufträge für die Statuszeile, solange etwas angefangen ist */
-function dailyText() {
+/** Offene Tagesaufträge für die Statusleiste, solange etwas angefangen ist: [[Name, Stand, Klasse], ...] */
+function dailyParts() {
   const convoy = state.ships.find(s => s.mine && / \(Geleit\)$/.test(s.name));
-  const parts = (daily?.list ?? []).filter(j => !j.done && j.type !== 'geleit' && j.n > 0).map(j => `${j.type === 'bergung' ? 'Treibgut' : 'Piraten'} ${j.n}/${j.goal}`);
+  const parts = (daily?.list ?? []).filter(j => !j.done && j.type !== 'geleit' && j.n > 0).map(j => [j.type === 'bergung' ? 'Treibgut' : 'Piraten', `${j.n} von ${j.goal}`]);
   if (convoy) {
     const p = Sim.getShip(state, 'player'), d = Math.round(Math.hypot(convoy.x - p.x, convoy.y - p.y));
-    parts.unshift(`Geleit: ${d} m entfernt${d > CONVOY.guard ? ', bleib näher dran!' : ''}`);
+    parts.unshift(['Geleit', `${d} m${d > CONVOY.guard ? ', näher ran!' : ''}`, d > CONVOY.guard ? 'bad' : '']);
   }
-  return parts.length ? ` · ${parts.join(' · ')}` : '';
+  return parts;
 }
 
 function applySnapshot(msg) {
@@ -309,23 +309,31 @@ function updateStatus() {
   stage.classList.toggle('docked', !me);
 }
 
-/** Statuszeile auf See: nächster Hafen, Schutzzone, Laderaum */
+const km = d => (d < 950 ? `${Math.round(d / 10) * 10} m` : `${(d / 1000).toFixed(1).replace('.', ',')} km`);
+/** Statusleiste auf See: Hafen und Schutzzone, laufende Aufträge, Laderaum, Gold */
+let seaShown = '';
 function updateSea(player) {
-  let text = '';
+  const parts = [];
+  if (netStatus !== 'open') parts.push(['', 'Verbindung verloren, verbinde neu …', 'bad']);
   if (me && player && !player.ghost) {
     const { island, dist } = nearestPort(MAP, player.x, player.y);
     const zone = safeZoneAt(MAP, player.x, player.y);
-    const load = hold ? Object.values(hold.items).reduce((a, n) => a + n, 0) : 0;
-    text = zone
-      ? `${island.name}: Schutzzone${player.protected ? '' : ' (nach eigenem Schuss kurz aufgehoben)'} · Einfahrt ${Math.round(dist)} m`
-      : `Nächster Hafen: ${island.name}, ${(dist / 1000).toFixed(1).replace('.', ',')} km`;
+    parts.push([zone ? (player.protected ? 'Schutzzone' : 'Schutz kurz aufgehoben') : 'Nächster Hafen', `${island.name}, ${km(dist)}`, player.protected ? 'safe' : zone ? 'bad' : '']);
     const goal = mail && islandById(mail.to);
-    if (goal) text += ` · Post: ${goal.name} ${(Math.hypot(goal.port.x - player.x, goal.port.y - player.y) / 1000).toFixed(1).replace('.', ',')} km`;
-    text += dailyText();
-    if (hold) text += ` · Laderaum ${load}/${hold.cap}`;
-    seaEl.classList.toggle('safe', !!player.protected);
-  }
-  if (seaEl.textContent !== text) seaEl.textContent = text;
+    if (goal) parts.push(['Post', `${goal.name}, ${km(Math.hypot(goal.port.x - player.x, goal.port.y - player.y))}`]);
+    parts.push(...dailyParts());
+    if (hold) parts.push(['Laderaum', `${Object.values(hold.items).reduce((a, n) => a + n, 0)} / ${hold.cap}`, 'laden']);
+    if (gold != null) parts.push(['Gold', fmt(gold), 'gold']);
+  } else parts.length = 0;
+  const key = JSON.stringify(parts);
+  if (key === seaShown) return;
+  seaShown = key;
+  seaEl.replaceChildren(...parts.map(([name, value, cls = '']) => {
+    const box = document.createElement('span'), small = document.createElement('small'), b = document.createElement('b');
+    box.className = cls; small.textContent = name; b.textContent = value;
+    box.append(small, b);
+    return box;
+  }));
 }
 
 ov.btn.addEventListener('click', () => {

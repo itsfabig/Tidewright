@@ -40,20 +40,29 @@ export function drawSea(map, size, dpr, { font = 9 } = {}) {
   base.width = base.height = Math.round(size * dpr);
   const g = base.getContext('2d'), k = size / map.w;
   g.scale(dpr, dpr);
-  g.fillStyle = '#0d4a58'; g.fillRect(0, 0, size, size);
-  // Gefährlicher Rand kräftig rot, die Mitte mit den kleinen Piraten nur leicht
-  const ow = map.outerWaters;
-  g.fillStyle = 'rgba(255,90,78,.3)';
+  g.fillStyle = '#10586a'; g.fillRect(0, 0, size, size);
+  // Hinter der roten Linie lauern die starken Piraten, in der Mitte (hell umrandet) nur kleine
+  const ow = map.outerWaters, pw = map.pirateWaters, ring = p => { g.beginPath(); g.arc(p.x * k, p.y * k, p.r * k, 0, Math.PI * 2); };
+  g.fillStyle = 'rgba(38,14,22,.5)';
   g.beginPath(); g.rect(0, 0, size, size); g.arc(ow.x * k, ow.y * k, ow.r * k, 0, Math.PI * 2, true); g.fill();
-  g.fillStyle = 'rgba(255,90,78,.1)';
-  g.beginPath(); g.arc(map.pirateWaters.x * k, map.pirateWaters.y * k, map.pirateWaters.r * k, 0, Math.PI * 2); g.fill();
+  g.lineWidth = font > 9 ? 2 : 1;
+  g.strokeStyle = 'rgba(255,100,85,.85)'; g.setLineDash([7, 5]); ring(ow); g.stroke();
+  g.fillStyle = 'rgba(255,120,95,.09)'; ring(pw); g.fill();
+  g.setLineDash([]);
   for (const isl of map.islands) {
     g.fillStyle = isl.color;
     for (const b of isl.blobs) { g.beginPath(); g.arc(b.x * k, b.y * k, b.r * k, 0, Math.PI * 2); g.fill(); }
     g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1;
     g.beginPath(); g.arc(isl.port.x * k, isl.port.y * k, SAFE_RADIUS * k, 0, Math.PI * 2); g.stroke();
-    g.fillStyle = '#fff3c4'; g.font = `700 ${font}px Barlow, sans-serif`; g.textAlign = 'center';
-    g.fillText(isl.name, isl.x * k, (isl.y - isl.blobs[0].r - 60) * k);
+  }
+  // Namen zuletzt und auf der Seite ohne Hafen, damit sie weder Hafen noch Schiffe davor verdecken
+  g.font = `700 ${font}px Barlow, sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round';
+  if (size > 110) for (const isl of map.islands) {         // auf der kleinen Handy-Karte wären sie unlesbar
+    const below = isl.port.y < isl.y - 100, half = g.measureText(isl.name).width / 2 + 4;
+    const y = below ? Math.max(...isl.blobs.map(b => b.y + b.r)) * k + font + 1 : Math.min(...isl.blobs.map(b => b.y - b.r)) * k - 4;
+    const x = Math.max(half, Math.min(size - half, isl.x * k)), ty = Math.max(font, Math.min(size - 4, y));
+    g.strokeStyle = 'rgba(6,30,38,.85)'; g.lineWidth = font / 4; g.strokeText(isl.name, x, ty);
+    g.fillStyle = '#fff3c4'; g.fillText(isl.name, x, ty);
   }
   return base;
 }
@@ -102,23 +111,9 @@ export function createMinimap(card, map, { onOpen } = {}) {
   canvas.setAttribute('aria-label', 'Seekarte');
   canvas.setAttribute('role', 'img');
   card.append(canvas);
-  const legend = document.createElement('div');
-  legend.className = 'lbl';
-  legend.innerHTML = '<span style="color:#f0c75e">●</span> Händler <span style="color:#ff5a4e">●</span> Piraten <span style="color:#ff9a8f">●</span> Spieler';
-  card.append(legend);
-  const wxLegend = document.createElement('div');
-  wxLegend.className = 'lbl';
-  wxLegend.textContent = 'Sturm I bis III, Flaute';
-  wxLegend.hidden = true;
-  card.append(wxLegend);
-  const hiredLegend = document.createElement('div');
-  hiredLegend.className = 'lbl';
-  hiredLegend.innerHTML = '<span style="color:#7ce0a3">●</span> Deine Kapitäne und Geleit';
-  hiredLegend.hidden = true;
-  card.append(hiredLegend);
   if (onOpen) {
     const hint = document.createElement('div');
-    hint.className = 'lbl map-open';
+    hint.className = 'map-open';
     hint.textContent = document.body.classList.contains('touch') ? 'Kurs setzen' : 'Kurs setzen (N)';
     card.append(hint);
     card.title = 'Seekarte öffnen und Kurs setzen';
@@ -131,7 +126,6 @@ export function createMinimap(card, map, { onOpen } = {}) {
     const now = performance.now();
     if (now - lastDraw < 150) return;                 // 6-7 Bilder pro Sekunde reichen
     lastDraw = now;
-    wxLegend.hidden = !state.weather?.cells.length;
     if (!base || canvas.clientWidth !== size) {
       const dpr = Math.min(2, devicePixelRatio || 1);
       size = canvas.clientWidth || 130;
@@ -147,7 +141,6 @@ export function createMinimap(card, map, { onOpen } = {}) {
     if (target) drawTarget(ctx, k, target);
     const me = state.ships.find(s => s.id === 'player');
     if (route && me && !me.ghost) drawRoute(ctx, k, me, route);
-    hiredLegend.hidden = !hired.size && !state.ships.some(s => s.mine);
     drawShips(ctx, k, state, 1, hired);
   }
 

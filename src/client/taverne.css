@@ -3,8 +3,6 @@
    kommt aus werkstatt.css.
    ===================================================================== */
 .ws-screen[data-type=taverne]{--trade:#c98a2e}
-.port-foot .tv-open{margin-left:0}
-.port-foot .ws-open:has(+.tv-open){margin-right:0}
 .tv-face{flex:none;width:76px;height:84px;border:2px solid #6b4119;border-radius:6px;overflow:hidden;box-shadow:0 2px 5px rgba(60,30,0,.4)}
 .tv-face svg{display:block;width:100%;height:100%}
 .tv-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:10px}
@@ -43,7 +41,4 @@
   .tv-card .tv-info{flex-basis:calc(100% - 80px)}
   .tv-price{margin-left:68px}
   .tv-ports{grid-template-columns:1fr 1fr}
-  .port-foot{gap:6px}
-  .port-foot .ws-open{flex:1 0 auto;padding:0 8px;font-size:14.5px;white-space:nowrap}
-  .port-foot .port-sail{padding:0 16px;font-size:15.5px}
 }

@@ -1,0 +1,153 @@
+/* =====================================================================
+   HAFENFENSTER (port.js): Aufbau aus Kopf, Navigation und Seite. Farben und
+   Material kommen aus holz.css, einzelne Zeilen (port-row) aus style.css.
+   PC und Handy quer: Navigation links. Handy hochkant: unten am Daumen.
+   ===================================================================== */
+#port{padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+.port-box{display:grid;grid-template:"head head" auto "nav main" minmax(0,1fr) "nav foot" auto / 184px minmax(0,1fr);gap:12px 14px;width:min(1120px,100%);height:min(860px,100%);padding:14px 18px 16px}
+.port-wait{display:block;width:min(420px,100%);height:auto}
+
+/* ---- Kopf: Stadt und Schiff, Städte mit Verwalter, Gold ---- */
+.port-head{grid-area:head;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+.port-title{flex:1 1 200px}
+.port-head h2{margin:0;font:700 26px/1.1 Cinzel,Georgia,serif}
+.port-ship{color:var(--muted);font-size:14px;line-height:1.3}
+.port-gold{font-weight:700;font-size:19px;white-space:nowrap}
+.port-x{width:40px;min-height:40px;padding:0;font-size:22px;line-height:1}
+.port-weather{flex:1 0 100%;padding:0}
+.port-towns{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.port-towns button{flex:none;min-height:40px;padding:3px 12px;font-size:14px;line-height:1.15;text-align:left}
+.port-towns small{display:block;font-size:11.5px;font-weight:500;opacity:.85}
+
+/* ---- Navigation ---- */
+.port-nav{grid-area:nav;display:flex;flex-direction:column;gap:4px;min-height:0;overflow:auto;scrollbar-width:none}
+.port-nav button{position:relative;display:flex;align-items:center;gap:10px;flex:none;min-height:44px;padding:0 12px;font-size:15.5px;text-align:left;
+  background:none;border:1px solid transparent;box-shadow:none;color:var(--ink);text-shadow:0 1px 1px #000}
+.port-nav button:hover:not(:disabled):not(.on){background:rgba(20,10,3,.35)}
+.port-nav svg{flex:none;width:22px;height:22px;fill:var(--brass)}
+.port-nav svg .l{fill:none;stroke:var(--brass);stroke-width:2}
+.port-nav svg path+path.l{stroke:#3c2413}
+.port-nav button[title] small{margin-left:auto}
+.port-nav small{margin-left:auto;min-width:20px;padding:0 5px;border-radius:10px;background:rgba(20,10,3,.5);color:var(--muted);font-size:12px;line-height:20px;text-align:center}
+.port-nav button.on{background:#ead9b2;color:#3a2410;text-shadow:none;border-color:#1b0e05;box-shadow:inset 0 1px 0 #fff6dc}
+.port-nav button.on svg{fill:#7a3b1a}
+.port-nav button.on svg path+path.l{stroke:#ead9b2}
+.port-dot{position:absolute;left:28px;top:7px;width:10px;height:10px;border-radius:50%;background:#e2492c;border:1px solid #1b0e05}
+.port-nav button.port-sail{justify-content:center;min-height:50px;margin-top:auto;font-size:17px;color:var(--dark);text-shadow:0 1px 0 rgba(255,240,200,.5);
+  background:linear-gradient(#f0d592,#c99a48 60%,#a97a30);border-color:#3a2208;box-shadow:inset 0 1px 0 rgba(255,250,225,.7),0 2px 4px rgba(0,0,0,.45)}
+
+/* ---- Seite ---- */
+.port-main{grid-area:main;min-height:0}
+.port-body{height:100%;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.port-main .ws-screen{width:100%;border-radius:4px;box-shadow:none}
+.port-foot{grid-area:foot;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.port-foot:empty{display:none}
+.port-foot .port-msg{flex:1 0 100%;margin:0}
+.port-why{line-height:1.35}
+.port-body .port-tip,.port-body .ws-news{color:#f6ead2;background:#4b2f1b;max-height:none}
+.port-body .ws-news{margin-bottom:10px}
+.port-body .port-tip button{color:#f6ead2;text-shadow:none;box-shadow:none}
+.port-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:0 26px}
+.port-body .port-hint+.port-hint{margin-top:0}
+/* Erklärung: ein Fragezeichen rechts in der Überschrift, aufgeklappt steht der Text darunter */
+.port-help{font-size:14px;color:var(--muted)}
+.port-help summary{display:block;width:30px;margin-left:auto;border:1px solid #a5834f;border-radius:50%;cursor:pointer;font-weight:700;font-size:15px;line-height:28px;text-align:center;list-style:none;color:#7a3b1a;background:rgba(255,248,226,.55)}
+.port-help summary::-webkit-details-marker{display:none}
+.port-help[open] summary{background:#5b3a20;color:#f8ecd0}
+.port-help p{margin:6px 0 10px;max-width:80ch}
+.port-group:has(>.port-help) h3{margin:0;line-height:30px}
+h3+.port-help{margin-top:-30px;margin-bottom:6px}
+.mk-top+.port-help{margin:-44px 0 14px}
+.mk-top{padding-right:42px;min-height:36px}
+
+/* ---- Markt: eine Tabelle, die Kopfzeile mit Menge und Warengruppe bleibt stehen ---- */
+.mk-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin-bottom:8px}
+.mk-top .port-qty,.mk-tools .port-qty{margin:0}
+.mk-top .port-meter{flex:1 1 180px;max-width:300px;margin-left:auto}
+.mk-bar{position:sticky;top:-12px;z-index:2;margin:0 -16px;padding:8px 16px 0;background:#e7d5ac;border-bottom:1px solid #a5834f}
+.mk-tools{display:flex;flex-wrap:wrap;gap:6px 14px}
+.mk-tools label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+.mk-tools .port-qty{gap:4px;overflow-x:auto;scrollbar-width:none}
+.mk-tools .port-qty button{flex:none;min-width:38px;padding:0 9px}
+.mk-row{display:grid;grid-template-columns:minmax(0,1.5fr) 88px minmax(0,1fr) minmax(0,1fr) 104px 104px;align-items:center;gap:0 12px;min-height:46px;padding:3px 0;font-size:15px}
+.mk-row+.mk-row{border-top:1px solid var(--line)}
+.mk-row button{min-height:38px;padding:0 6px;font-size:15px}
+.mk-row button.sell{background:linear-gradient(#e7d6ae,#cdb684);color:#3a2410;border:1px solid #8b6a3c}
+.mk-head{min-height:30px;font-size:13px;color:var(--muted)}
+.mk-head>span:nth-last-child(-n+2),.mk-no{text-align:center}
+.mk-no{font-size:14px;color:var(--muted)}
+.mk-name{line-height:1.25}
+.mk-name em{margin-left:8px;font-style:normal;font-size:13px;font-weight:600;color:var(--sky)}
+.mk-name small{display:block;font-size:13px}
+.mk-name .port-order{color:var(--ok);font-weight:600}
+.mk-stock em{font-style:normal;font-weight:600}
+.mk-stock .knapp{color:#8a5206}.mk-stock .reichlich{color:var(--ok)}
+.mk-mine{font-weight:600}
+.mk-head .mk-mine{font-weight:400}
+.mk-group h3{margin:12px 0 2px;font:700 14px Cinzel,Georgia,serif;letter-spacing:.05em;color:#7a3b1a}
+
+/* ---- Schmal (Handy): Name und Zahlen links, zwei Knöpfe rechts ---- */
+@media(max-width:900px){
+  .mk-top+.port-help{margin-top:-41px}
+  .mk-row{grid-template-columns:auto auto minmax(0,1fr) 84px 84px;gap:0 8px;padding:6px 0;min-height:52px}
+  .mk-row>*{grid-row:1/3}
+  .mk-row>.mk-name{grid-area:1/1/2/4}
+  .mk-row>.mk-unit{grid-area:2/1;font-size:13px}
+  .mk-row>.mk-stock{grid-area:2/2;font-size:13px;color:var(--muted)}
+  .mk-row>.mk-mine{grid-area:2/3;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mk-row:not(.mk-head)>.mk-stock::before{content:"Insel "}
+  .mk-row>:nth-last-child(2){grid-column:4}.mk-row>:last-child{grid-column:5}
+  .mk-head{min-height:26px;padding:0}
+  .mk-head>.mk-unit,.mk-head>.mk-stock,.mk-head>.mk-mine{display:none}
+  .mk-head>span:first-child{grid-column:1/4}
+}
+@media(max-width:560px),(max-height:500px){
+  #port{padding:0}
+  .port-box{width:100%;height:100%;border:0;gap:8px;
+    padding:max(8px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+  .port-box.port-wait{height:auto}
+  .port-head h2{font-size:21px}
+  .port-ship,.port-weather{font-size:13px}
+  .mk-bar{top:-8px;margin:0 -10px;padding:6px 10px 0}
+  .port-main .ws-hero{height:84px}
+}
+/* Handy hochkant: Navigation als zwei Reihen unten, der achte Platz ist „Auslaufen“ */
+@media(max-width:560px){
+  .port-box{grid-template:"head" auto "main" minmax(0,1fr) "foot" auto "nav" auto / minmax(0,1fr)}
+  .port-title{flex-basis:150px}
+  .port-towns{order:5;flex:1 0 100%}
+  .port-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+  .port-nav button{flex-direction:column;justify-content:center;gap:2px;min-height:50px;padding:4px 2px;font-size:12px;line-height:1.1;background:rgba(20,10,3,.3)}
+  .port-nav small{position:absolute;right:4px;top:3px;margin:0;min-width:17px;font-size:11px;line-height:17px}
+  .port-dot{left:calc(50% + 8px);top:4px}
+  .port-nav button.port-sail{min-height:50px;margin:0;font-size:14px}
+  .port-nav button.fern{grid-column:1/-1}
+  .mk-tools{flex-direction:column;gap:6px}
+  .mk-top{flex-wrap:nowrap;gap:8px}
+  .mk-top .port-qty{gap:4px}.mk-top .port-qty button{padding:0 8px;white-space:nowrap}
+  .mk-top .port-meter{flex:1 1 0}.mk-top .port-meter span{padding-left:7px;white-space:nowrap}
+}
+/* Niedriges Fenster am PC: Menge und Warengruppe in einer Zeile, Kopf und Hinweis schlanker */
+@media(max-height:640px) and (min-width:561px){
+  .port-box{gap:8px 12px;padding:8px 14px 10px}
+  .port-nav button{min-height:38px}
+  .port-nav button.port-sail{min-height:42px}
+  .port-body .port-tip{padding:4px 10px;font-size:13px;line-height:1.3}
+  .mk-tools{flex-wrap:nowrap}
+  .mk-tools label{flex:none}
+}
+/* Handy quer: alles in der Höhe knapp */
+@media(max-height:500px) and (min-width:561px){
+  .port-box{grid-template-columns:148px minmax(0,1fr);gap:5px 10px}
+  .port-head{gap:2px 12px;flex-wrap:nowrap}
+  .port-head:has(.port-weather){flex-wrap:wrap}
+  .port-title{display:flex;align-items:baseline;gap:10px;white-space:nowrap;overflow:hidden}
+  .port-title .port-ship{overflow:hidden;text-overflow:ellipsis}
+  .port-x,.port-towns button{min-height:36px}
+  .port-nav{gap:2px}
+  .port-nav button{flex:1 1 0;min-height:32px;max-height:44px;padding:0 8px;font-size:14px;gap:7px}
+  .port-nav svg{width:18px;height:18px}
+  .port-dot{left:22px;top:3px}
+  .port-nav button.port-sail{flex:1.2 1 0;min-height:36px;font-size:15px}
+  .port-why{font-size:12.5px;line-height:1.25}
+}

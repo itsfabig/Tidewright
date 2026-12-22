@@ -1,6 +1,10 @@
 // =====================================================================
-// HAFEN im Browser: Markt, Preise, Werft und Ausrüstung. Werkstätten
-// (workshop.js), Mannschaft (mannschaft.js) und Taverne (tavern.js) haben eigene Bildschirme, die von hier aus öffnen.
+// HAFEN im Browser: Markt, Aufträge, Werft und Ausrüstung. Werkstätten
+// (workshop.js), Mannschaft (mannschaft.js) und Taverne (tavern.js) bringen ihre Seiten selbst mit.
+//
+// Aufbau: Kopf (Stadt, Schiff, Gold), Navigation mit allen Orten und
+// „Auslaufen“, daneben die Seite. Kopf und Navigation bleiben immer stehen.
+// Erklärungen stecken in help() und sind zugeklappt.
 //
 // Der Browser rechnet hier nichts Verbindliches. Er zeigt an, was der
 // Server meldet, und schickt Wünsche ({ type: 'port', action, ... }).
@@ -31,7 +35,17 @@ const CATEGORY = {
   nahrung: 'Nahrung', rohstoff: 'Rohstoffe', bauteil: 'Bauteile', handelsware: 'Handelswaren', munition: 'Munition', proviant: 'Proviant',
 };
 const CARGO = new Set(['nahrung', 'rohstoff', 'bauteil', 'handelsware']);
-const TABS = [['market', 'Markt'], ['jobs', 'Aufträge'], ['board', 'Preise'], ['yard', 'Werft'], ['equip', 'Ausrüstung']];
+// Orte im Hafen: [id, Name, Bild]. workshop, crew und tavern sind eigene Bildschirme (screens)
+const NAV = [
+  ['market', 'Markt', '<path d="M4 9h16l-1.5-5h-13z"/><path d="M5 11h2v9H5zM17 11h2v9h-2zM7 14h10v6H7z"/>'],
+  ['jobs', 'Aufträge', '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path class="l" d="M9 8h6M9 12h6"/>'],
+  ['yard', 'Werft', '<path d="M2 13h20l-3.5 7h-13z"/><path d="M11 2v9H4.5zM13 4l5.5 7H13z"/>'],
+  ['equip', 'Ausrüstung', '<circle cx="7.5" cy="16" r="4.5"/><circle cx="16.5" cy="16" r="4.5"/><circle cx="12" cy="8" r="4.5"/>'],
+  ['workshop', 'Werkstätten', '<path d="M4 4h11l4 3-4 3H4z"/><path d="M8 11h4v10H8z"/>'],
+  ['crew', 'Mannschaft', '<circle cx="8.5" cy="7.5" r="3.8"/><path d="M1.5 20c0-5 3-7.5 7-7.5s7 2.5 7 7.5z"/><circle cx="17" cy="9" r="2.8"/><path d="M17 13c3 0 5.5 2 5.5 6h-5c0-2.5-.8-4.3-2-5.5z"/>'],
+  ['tavern', 'Taverne', '<path d="M5 7h11v14H5z"/><path class="l" d="M16 10h2.5a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H16"/><circle cx="7" cy="6" r="2.6"/><circle cx="11" cy="5" r="3"/><circle cx="14.5" cy="6.3" r="2.2"/>'],
+];
+const NAV_AWAY = new Set(['yard', 'equip', 'crew']);          // gibt es nur dort, wo das Schiff liegt
 
 /** Restzeit als Text: 45 s, 3:05 min, 2 h 10 min */
 export function fmtLeft(ms) {
@@ -59,7 +73,7 @@ export function forecastText(f, name) {
 export function createPort(root, { send, onSail, onClose, tip = () => null }) {
   let data = null;               // { profile, port, market }
   let town = null;               // Stadt, die gerade aus der Ferne offen ist (dort arbeitet ein Verwalter), null: der eigene Hafen
-  let tab = 'market', qty = 10, busy = false, message = '', bad = false, sailing = false;
+  let tab = 'market', prices = false, filter = 'alle', qty = 10, busy = false, message = '', bad = false, sailing = false;
   let clockOffset = 0, refreshAsked = false, place = null, silent = false, queued = null, lastTouch = 0, note = '';
 
   root.id = 'port';
@@ -94,6 +108,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
   function visit(id) {
     if (busy) return;
     town = id === data?.home ? null : id;
+    if (town && NAV_AWAY.has(place)) place = null;
     act({ action: 'view' });
   }
 
@@ -109,49 +124,71 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
   const btn = (label, onclick, { disabled = false, cls = '', title = '' } = {}) =>
     el('button', { type: 'button', className: cls, disabled: busy || disabled, onclick, title }, label);
 
+  /** Erklärung zum Aufklappen. Bleibt offen, auch wenn die Seite neu gezeichnet wird */
+  const opened = new Set();
+  const help = (key, ...text) => el('details', {
+    className: 'port-help', open: opened.has(key), ontoggle: e => { if (e.target.open) opened.add(key); else opened.delete(key); },
+  }, el('summary', { ariaLabel: 'Wie geht das?', title: 'Wie geht das?' }, '?'), el('p', {}, ...text));
+  /** Auswahl aus wenigen Möglichkeiten als Knopfreihe. list: [[wert, name], ...] */
+  const pick = (label, list, value, set) => el('div', { className: 'port-qty', role: 'group', ariaLabel: label },
+    list.map(([v, name]) => el('button', { type: 'button', className: value === v ? 'on' : '', ariaPressed: String(value === v), onclick: () => { set(v); render(); } }, name)));
+
   // ---------------------------------------------------------------- Markt
+  /** Oben im Markt: hier handeln oder die Preise aller Häfen, dazu der Laderaum */
+  function marketTop() {
+    return el('div', { className: 'mk-top' },
+      pick('Ansicht', [[false, 'Hier handeln'], [true, 'Alle Preise']], prices, v => { prices = v; }),
+      remote() ? null : meter(cargoAboard(), cargoCap(), `Laderaum ${fmt(cargoAboard())}/${fmt(cargoCap())}`));
+  }
+
   function marketView() {
-    const groups = {};
-    for (const m of data.market) (groups[m.category] ||= []).push(m);
-    const room = cargoCap() - cargoAboard();
-    const qtyPick = el('div', { className: 'port-qty', role: 'group', ariaLabel: 'Menge' },
-      el('span', {}, 'Menge'),
-      [1, 10, 50, 100].map(n => el('button', {
-        type: 'button', className: qty === n ? 'on' : '', ariaPressed: String(qty === n),
-        onclick: () => { qty = n; render(); },
-      }, String(n))));
-    const rows = Object.keys(CATEGORY).filter(c => groups[c]).map(cat => el('section', { className: 'port-group' },
-      el('h3', {}, CATEGORY[cat]),
-      groups[cat].map(m => {
-        const cargo = CARGO.has(m.category);
-        const hold = cargo ? count(m.item, 'ship') : 0, store = count(m.item, 'port');
-        const buy = m.stock >= qty ? buyTotal(m, qty) : null;
-        const o = m.order;            // Stadtauftrag: Bonus beim Verkauf, kein Einkauf
-        const sell = sellTotal(m, qty) + (o ? Math.min(qty, o.left) * o.bonus : 0);
-        const unit = m.stock > 0 ? buyTotal(m, 1) : null;
-        const trend = m.stock < m.target * 0.5 ? 'knapp' : m.stock > m.target * 1.5 ? 'reichlich' : '';
-        const from = hold >= qty ? 'hold' : store >= qty ? 'store' : null;
-        const noRoom = cargo && !remote() && room < qty;
-        return el('div', { className: 'port-row' },
-          el('div', { className: 'port-name' },
-            el('b', {}, m.name, m.produced ? el('em', { className: 'made', title: 'Wird auf dieser Insel hergestellt' }, ' · von hier') : null),
-            el('small', {}, `${unit == null ? 'ausverkauft' : fmt(unit) + ' G'} · Lager der Insel ${fmt(m.stock)}`, trend ? el('em', { className: trend }, ` · ${trend}`) : null),
-            o ? el('small', { className: 'port-order' }, `Stadtauftrag: noch ${fmt(o.left)} gesucht, +${o.bonus} G pro Stück`) : null,
-            el('small', {}, remote() ? `Dein Hafenlager hier ${fmt(store)}` : cargo ? `An Bord ${fmt(hold)}${store ? ` · dein Hafenlager ${fmt(store)}` : ''}` : `Dein Hafenlager ${fmt(store)} (an Bord laden unter Ausrüstung)`)),
-          el('div', { className: 'port-btns' },
-            btn(o ? 'wird gesucht' : buy == null ? 'zu wenig da' : noRoom ? 'Laderaum voll' : `Kaufen ${fmt(buy)} G`,
-              () => act({ action: 'trade', item: m.item, qty, place: cargo && !remote() ? 'hold' : 'store' }),
-              { disabled: !!o || buy == null || buy > gold() || noRoom, cls: 'buy' }),
-            btn(`Verkaufen ${fmt(sell)} G`, () => act({ action: 'trade', item: m.item, qty: -qty, place: from }),
-              { disabled: !from, cls: 'sell' })));
-      })));
-    const p = data.port;
+    if (prices) return [marketTop(), boardView()];
+    const p = data.port, room = cargoCap() - cargoAboard();
+    const own = m => count(m.item, 'port') + (CARGO.has(m.category) ? count(m.item, 'ship') : 0);
+    const cats = Object.keys(CATEGORY).filter(c => data.market.some(m => m.category === c));
+    if (filter !== 'alle' && filter !== 'meine' && !cats.includes(filter)) filter = 'alle';
+    const shown = filter === 'meine' ? data.market.filter(own) : data.market;
+    const row = m => {
+      const cargo = CARGO.has(m.category);
+      const hold = cargo ? count(m.item, 'ship') : 0, store = count(m.item, 'port');
+      const buy = m.stock >= qty ? buyTotal(m, qty) : null;
+      const o = m.order;            // Stadtauftrag: Bonus beim Verkauf, kein Einkauf
+      const sell = sellTotal(m, qty) + (o ? Math.min(qty, o.left) * o.bonus : 0);
+      const unit = m.stock > 0 ? buyTotal(m, 1) : null;
+      const trend = m.stock < m.target * 0.5 ? 'knapp' : m.stock > m.target * 1.5 ? 'reichlich' : '';
+      const from = hold >= qty ? 'hold' : store >= qty ? 'store' : null;
+      const noRoom = cargo && !remote() && room < qty;
+      const no = o ? 'wird gesucht' : buy == null ? 'zu wenig da' : noRoom ? 'kein Platz' : null;
+      const mine = remote() || !cargo ? (store ? `${fmt(store)} im Lager` : '') : [hold ? `${fmt(hold)} an Bord` : '', store ? `${fmt(store)} im Lager` : ''].filter(Boolean).join(', ');
+      return el('div', { className: 'mk-row' },
+        el('div', { className: 'mk-name' },
+          el('b', {}, m.name), m.produced ? el('em', { className: 'made', title: 'Wird auf dieser Insel hergestellt' }, 'von hier') : null,
+          o ? el('small', { className: 'port-order' }, `Stadtauftrag: noch ${fmt(o.left)} gesucht, +${o.bonus} G pro Stück`) : null),
+        el('span', { className: 'mk-unit' }, unit == null ? 'ausverkauft' : `${fmt(unit)} G`),
+        el('span', { className: 'mk-stock' }, fmt(m.stock), trend ? el('em', { className: trend }, ` ${trend}`) : null),
+        el('span', { className: 'mk-mine' }, mine),
+        no ? el('span', { className: 'mk-no' }, no)
+          : btn(`${fmt(buy)} G`, () => act({ action: 'trade', item: m.item, qty, place: cargo && !remote() ? 'hold' : 'store' }),
+            { disabled: buy > gold(), cls: 'buy', title: `${qty} ${m.name} kaufen` }),
+        // Wer nichts davon hat, sieht nur den Preis und keinen Knopf
+        own(m) ? btn(`${fmt(sell)} G`, () => act({ action: 'trade', item: m.item, qty: -qty, place: from }), { disabled: !from, cls: 'sell', title: from ? `${qty} ${m.name} verkaufen` : `Du hast weniger als ${qty}` })
+          : el('span', { className: 'mk-no' }, `${fmt(sell)} G`));
+    };
     return [
-      el('p', { className: 'port-hint port-intro' },
-        `${p.character ?? ''}. ${fmt(p.pop ?? 0)} Einwohner, Nahrung ${p.food ?? 100} %, Luxus ${p.luxury ?? 100} %. `,
-        'Jede Ware liegt hier wirklich im Lager. Wenig Bestand heißt hoher Preis, und Nachschub kommt nur per Schiff.'),
-      el('p', { className: 'port-hint port-load' }, remote() ? 'Dein Schiff ist nicht hier. Gekauftes kommt ins Hafenlager dieser Stadt, verkaufen kannst du, was dort liegt.' : `Laderaum: ${cargoAboard()} von ${cargoCap()} belegt. Volle Laderäume machen das Schiff etwas langsamer.`),
-      qtyPick, rows,
+      marketTop(),
+      help('markt', `${p.character ?? ''}. ${fmt(p.pop ?? 0)} Einwohner, Nahrung ${p.food ?? 100} %, Luxus ${p.luxury ?? 100} %. `,
+        'Jede Ware liegt hier wirklich im Lager. Wenig Bestand heißt hoher Preis, und Nachschub kommt nur per Schiff. Volle Laderäume machen das Schiff etwas langsamer. Munition und Proviant kommen ins Hafenlager, an Bord lädst du sie unter Ausrüstung.'),
+      remote() ? el('p', { className: 'port-hint' }, 'Dein Schiff ist nicht hier. Gekauftes kommt ins Hafenlager dieser Stadt, verkaufen kannst du, was dort liegt.') : null,
+      el('div', { className: 'mk-bar' },
+        el('div', { className: 'mk-tools' },
+          el('label', {}, 'Menge', pick('Menge', [1, 10, 50, 100].map(n => [n, String(n)]), qty, v => { qty = v; })),
+          pick('Warengruppe', [['alle', 'Alle'], ['meine', 'Meine Ware'], ...cats.map(c => [c, CATEGORY[c]])], filter, v => { filter = v; })),
+        el('div', { className: 'mk-row mk-head', ariaHidden: 'true' },
+          el('span', {}, 'Ware'), el('span', { className: 'mk-unit' }, 'Stückpreis'), el('span', { className: 'mk-stock' }, 'Lager der Insel'), el('span', { className: 'mk-mine' }, 'Bei dir'),
+          el('span', {}, `${qty} kaufen`), el('span', {}, `${qty} verkaufen`))),
+      cats.filter(c => filter === 'alle' || filter === 'meine' || filter === c).map(c => [c, shown.filter(m => m.category === c)]).filter(([, list]) => list.length)
+        .map(([c, list]) => el('section', { className: 'mk-group' }, el('h3', {}, CATEGORY[c]), list.map(row))),
+      shown.length ? null : el('p', { className: 'port-hint' }, remote() ? 'In dieser Stadt hast du nichts im Lager.' : 'Du hast weder an Bord noch im Hafenlager etwas zu verkaufen.'),
     ];
   }
 
@@ -176,7 +213,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     const here = data.port?.id;
     return el('section', { className: 'port-group' },
       el('h3', {}, 'Tagesaufträge'),
-      el('p', { className: 'port-hint' }, `Jeden Tag drei neue, jeder dauert etwa 10 bis 20 Minuten. Annehmen musst du sie nicht, Siege und Bergung zählen von selbst. Neue in ${fmtLeft(d.until - serverNow())}.`),
+      help('tag', `Jeden Tag drei neue, jeder dauert etwa 10 bis 20 Minuten. Annehmen musst du sie nicht, Siege und Bergung zählen von selbst. Neue in ${fmtLeft(d.until - serverNow())}.`),
       d.list.map(j => {
         const goods = Object.entries(j.goods).map(([i, n]) => `${fmt(n)} ${goodName(i)}`).join(', ');
         const state = j.paid ? 'Abgeholt' : j.done ? 'Geschafft!' : j.goal > 1 ? `${fmt(j.n)} von ${fmt(j.goal)}` : j.on ? 'Der Händler läuft mit dir aus' : 'Offen';
@@ -200,7 +237,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       remote() ? null : dailyView(),
       el('section', { className: 'port-group' },
         el('h3', {}, 'Stadtaufträge'),
-        el('p', { className: 'port-hint' }, 'Diese Städte brauchen dringend Ware und zahlen einen Bonus auf den Marktpreis. Du musst nichts annehmen: Verkauf die Ware dort, bevor es ein anderer tut.'),
+        help('stadt', 'Diese Städte brauchen dringend Ware und zahlen einen Bonus auf den Marktpreis. Du musst nichts annehmen: Verkauf die Ware dort, bevor es ein anderer tut.'),
         list.length ? list.map(o => {
           const src = cheapestSource(o.item, o.port), sell = data.board?.[o.port]?.prices[o.item]?.sell ?? 0;
           const hold = count(o.item, 'ship'), store = count(o.item, 'port');
@@ -215,7 +252,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
         }) : el('p', { className: 'port-hint' }, 'Gerade fehlt nirgends etwas Dringendes. Schau später noch einmal vorbei.')),
       remote() ? null : el('section', { className: 'port-group' },
         el('h3', {}, 'Postfahrten'),
-        el('p', { className: 'port-hint' }, 'Post gibt es immer, sie braucht keinen Laderaum und kein Startgold. Wirst du unterwegs besiegt, ist sie weg.'),
+        help('post', 'Post gibt es immer, sie braucht keinen Laderaum und kein Startgold. Wirst du unterwegs besiegt, ist sie weg.'),
         cur ? el('div', { className: 'port-row' },
           el('div', { className: 'port-name' },
             el('b', {}, `Post für ${portName(cur.to)} an Bord`),
@@ -233,7 +270,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     const items = data.market.filter(m => CARGO.has(m.category));
     const here = data.port?.id;
     return [
-      el('p', { className: 'port-hint port-intro' }, 'Kaufpreise in allen Häfen (Stand jetzt). Grün ist der günstigste Hafen zum Einkaufen, gelb der beste zum Verkaufen. Bis du ankommst, können sich die Preise ändern.'),
+      el('p', { className: 'port-hint' }, 'Kaufpreise in allen Häfen. Grün ist der günstigste Hafen zum Einkaufen, gelb der beste zum Verkaufen.'),
       el('div', { className: 'port-board' },
         el('table', {},
           el('thead', {}, el('tr', {}, el('th', {}, 'Ware'), ports.map(([id, b]) => el('th', { className: id === here ? 'here' : '' }, b.name)))),
@@ -263,7 +300,6 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     remote, visit,
     /** Arbeitet in dieser Stadt gerade ein Verwalter? Dann ist sie auch aus der Ferne offen */
     canVisit: id => id !== data?.port?.id && (id === data?.home || !!data?.towns.some(t => t.port === id)),
-    close: () => { place = null; message = ''; render(); },
     isCargo: item => CARGO.has(GOODS[item]?.category),
     cargoRoom: () => Math.max(0, cargoCap() - cargoAboard()), cargoCap,
     /** Ware hier als { ware: menge }: 'port' (Hafenlager) oder 'ship' (Laderaum) */
@@ -315,18 +351,17 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       const label2 = o => `${o.pct} % für ${Number.isFinite(o.total) ? fmt(o.total) + ' G' : '?'}`;
       return el('section', { className: 'port-group' },
         el('h3', {}, label),
+        kind === 'rig' ? help('werft', 'Schäden aus dem Gefecht bleiben am Schiff, bis du sie hier reparieren lässt. Zum Auslaufen brauchst du mindestens 10 % Rumpf und Takelage.') : null,
         meter(now, 100, `${now} %`),
         missing > 0
           ? el('div', { className: 'port-btns wide' },
             btn(label2(small), () => act({ action: 'repair', kind, pct: small.pct }), { disabled: small.total > gold() }),
             missing > 10 ? btn(`Komplett: ${label2(full)}`, () => act({ action: 'repair', kind, pct: full.pct }), { disabled: full.total > gold(), cls: 'buy' }) : null)
-          : el('p', { className: 'port-hint' }, 'Alles in Ordnung.'),
-        el('p', { className: 'port-hint' }, `Je 10 % braucht die Werft 1 ${itemName} und ${PORT_RULES.labourPerPct * 10} Gold Lohn. In deinem Lager: ${fmt(count(item, 'port'))} ${itemName}, Fehlendes wird gekauft.`));
+          : null,
+        missing > 0 && el('p', { className: 'port-hint' }, `Je 10 % braucht die Werft 1 ${itemName} und ${PORT_RULES.labourPerPct * 10} Gold Lohn. In deinem Lager: ${fmt(count(item, 'port'))} ${itemName}, Fehlendes wird gekauft.`));
     };
     return [
-      el('p', { className: 'port-hint port-intro' }, 'Schäden aus dem Gefecht bleiben am Schiff, bis du sie hier reparieren lässt. Zum Auslaufen brauchst du mindestens 10 % Rumpf und Takelage.'),
-      part('hull', 'Rumpf', 'planken', 'Planke(n)'),
-      part('rig', 'Takelage', 'segeltuch', 'Segeltuch'),
+      el('div', { className: 'port-cols' }, part('hull', 'Rumpf', 'planken', 'Planke(n)'), part('rig', 'Takelage', 'segeltuch', 'Segeltuch')),
       s.insured == null ? el('p', { className: 'port-why' }, 'Neue Schiffe und Versicherung brauchen die Datenbank-Migration 6 (docs/supabase.md).') : [insuranceView(s), fleetView(s), shopView()],
     ];
   }
@@ -405,23 +440,24 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
 
     const foodFill = load('proviant', foodRoom);
     return [
-      el('section', { className: 'port-group' },
-        el('h3', {}, 'Mannschaft'),
+      el('div', { className: 'port-cols' }, el('section', { className: 'port-group' },
+        el('h3', {}, 'Matrosen'),
         meter(s.crew, s.crewMax, `${s.crew} von ${s.crewMax} Mann`),
         el('div', { className: 'port-btns wide' },
           crewMissing > 0 ? btn(`${crewMissing} anheuern (${fmt(crewMissing * PORT_RULES.crewWage)} G)`, () => act({ action: 'hire', count: crewMissing }), { disabled: crewMissing * PORT_RULES.crewWage > gold(), cls: 'buy' }) : null),
-        el('p', { className: 'port-hint' }, `Mindestbesatzung zum Auslaufen: ${minCrew(s.crewMax)} Mann. Wenige Leute laden, segeln und pumpen langsamer, unter ${Math.round(s.crewMax * 0.12)} wird die Flagge gestrichen.`)),
+        el('p', { className: 'port-hint' }, `Zum Auslaufen brauchst du ${minCrew(s.crewMax)} Mann.`)),
       el('section', { className: 'port-group' },
         el('h3', {}, 'Proviant'),
         meter(food, s.provisionsCapacity, `${food} von ${s.provisionsCapacity} an Bord`),
         el('div', { className: 'port-btns wide' },
           foodRoom > 0 ? btn(`Auffüllen +${foodRoom} (${foodFill.label})`, () => act({ action: 'load', item: 'proviant', qty: foodRoom, buy: true }), { disabled: foodFill.gold > gold(), cls: 'buy' }) : null),
-        el('p', { className: 'port-hint' }, `Jede Ausfahrt verbraucht 1 Proviant pro angefangene ${PORT_RULES.crewPerProvision} Mann, bei deiner Mannschaft ${foodNeed}.`)),
+        el('p', { className: 'port-hint' }, `Die nächste Ausfahrt verbraucht ${foodNeed}.`))),
       el('section', { className: 'port-group' },
         el('h3', {}, 'Munition'),
+        help('equip', `Wenige Leute laden, segeln und pumpen langsamer, unter ${Math.round(s.crewMax * 0.12)} wird die Flagge gestrichen. Jede Ausfahrt verbraucht 1 Proviant pro angefangene ${PORT_RULES.crewPerProvision} Mann. Jede Kanone verschießt pro Breitseite eine Kugel, verschossene Kugeln sind weg.`),
         meter(ammoAboard, s.ammoCapacity, `${ammoAboard} von ${s.ammoCapacity} Kugeln an Bord`),
         AMMO.map(ammoRow),
-        el('p', { className: 'port-hint' }, `Jede Kanone verschießt pro Breitseite eine Kugel, eine volle Breitseite also ${gunsOf(s)}. Verschossene Kugeln sind weg.`)),
+        el('p', { className: 'port-hint' }, `Eine volle Breitseite braucht ${gunsOf(s)} Kugeln.`)),
     ];
   }
 
@@ -429,65 +465,97 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     el('i', { style: `width:${Math.max(0, Math.min(100, 100 * v / max))}%` }), el('span', {}, label));
 
   // ---------------------------------------------------------------- Rahmen
+  // Die Teile bleiben dieselben Elemente, nur ihr Inhalt wird neu gezeichnet. So springen Bild und Scrollstand nicht.
+  const head = el('div', { className: 'port-head' }), nav = el('nav', { className: 'port-nav', ariaLabel: 'Hafen' });
+  const main = el('div', { className: 'port-main' }), foot = el('div', { className: 'port-foot' });
+  const frame = el('div', { className: 'port-box' }, head, nav, main, foot);
+  const body = el('div', { className: 'port-body' });
+
   function render() {
     if (root.hidden) return;
-    if (place && data?.[place]) {
-      const screen = screens[place].render();              // bleibt dasselbe Element, damit Bild und Scrollstand nicht springen
-      if (root.firstChild !== screen || root.childNodes.length > 1) root.replaceChildren(screen);
-      return;
-    }
-    const keep = root.querySelector('.port-body')?.scrollTop ?? 0, keepBox = root.querySelector('.port-box')?.scrollTop ?? 0;
-    root.replaceChildren();
-    if (remote() && (tab === 'yard' || tab === 'equip')) tab = 'market';
     if (!data) {
-      root.append(el('div', { className: 'port-box' }, el('p', { className: 'port-hint' }, message || 'Hafen wird geladen …'),
+      root.replaceChildren(el('div', { className: 'port-box port-wait' }, el('p', { className: 'port-hint' }, message || 'Hafen wird geladen …'),
         btn('Schließen', close)));
       return;
     }
-    const s = ship();
-    const why = seaworthiness(s, count('proviant', 'ship'));
-    // Notration nur, wenn sonst alles zum Auslaufen bereit ist
-    const ration = seaworthiness(s, Infinity).length ? null : rationFor({
-      crew: s.crew, gold: gold(), aboard: count('proviant', 'ship'), store: count('proviant', 'port'), market: market('proviant')?.stock ?? 0,
-    });
-    const poor = !ration && gold() < PORT_RULES.aidGoldLimit && why.length > 0;
-    const body = el('div', { className: 'port-body' },
-      tab === 'market' ? marketView() : tab === 'jobs' ? jobsView() : tab === 'board' ? boardView() : tab === 'yard' ? yardView() : equipView());
-    root.append(el('div', { className: 'port-box' },
-      el('div', { className: 'port-head' },
-        el('h2', {}, data.port?.name ?? 'Hafen'),
-        el('span', { className: 'port-gold' }, `${fmt(gold())} Gold`),
-        el('button', { type: 'button', className: 'port-x', ariaLabel: 'Hafen schließen', onclick: close }, '×')),
-      el('div', { className: 'port-ship' }, remote() ? `${data.towns.find(t => t.port === data.port.id)?.name ?? 'Dein Verwalter'} vertritt dich hier. Dein Schiff liegt in ${portName(data.home)}.`
-        : `${s.typeName} ${s.name} · Rumpf ${s.hull} % · Takelage ${s.rig} % · ${s.crew} Mann · Laderaum ${cargoAboard()}/${cargoCap()}`),
-      data.forecast.length ? el('p', { className: 'port-weather' }, 'Wetter: ', data.forecast.map((f, i) => [i ? ' · ' : '',
-        el(f.level >= 2 && f.ports.some(p => p.id === data.port?.id) ? 'b' : 'span', {}, forecastText(f, portName))])) : null,
-      townsView(),
+    if (remote() && NAV_AWAY.has(tab)) tab = 'market';
+    if (root.firstChild !== frame) root.replaceChildren(frame);
+    const s = ship(), why = remote() ? [] : seaworthiness(s, count('proviant', 'ship'));
+    const screen = place && data[place] ? screens[place].render() : null;
+    drawHead(s);
+    drawNav(s, why, !!screen);
+    if (screen) {
+      if (main.firstChild !== screen) main.replaceChildren(screen);
+      foot.replaceChildren();                           // Meldungen zeigt der Bildschirm selbst
+      return;
+    }
+    const keep = main.firstChild === body ? body.scrollTop : 0;
+    body.replaceChildren(...[
       remote() ? null : tip(),
       crewNews({ el, btn, act }, data.crew, ui.openCrew),
       tavernNews({ el, btn, act }, data.tavern?.news),
       newsView({ el, fmt, btn, act }, data.workshop?.news, openWorkshop),
-      el('div', { className: 'port-tabs', role: 'tablist' },
-        TABS.filter(([id]) => !remote() || (id !== 'yard' && id !== 'equip')).map(([id, label]) => el('button', {
-          type: 'button', role: 'tab', ariaSelected: String(tab === id), className: tab === id ? 'on' : '',
-          onclick: () => { tab = id; render(); root.querySelector('.port-body').scrollTop = 0; },
-        }, id === 'jobs' && data.workshop?.daily?.list.some(j => j.done && !j.paid) ? `${label} ●` : label))),
-      body,
-      message ? el('p', { className: 'port-msg' + (bad ? ' bad' : ''), role: 'status' }, message) : null,
-      el('div', { className: 'port-foot' },
-        remote() ? null : why.length && !ration ? el('p', { className: 'port-why' }, 'Noch nicht seetüchtig: ', why.join(' ')) : null,
-        !remote() && !why.length && ammoAboard() < gunsOf(s) * 15 ? el('p', { className: 'port-why' },
-          `Wenig Munition: ${ammoAboard()} Kugeln reichen für etwa ${Math.floor(ammoAboard() / gunsOf(s))} Breitseiten. Unter Ausrüstung auffüllen.`) : null,
-        poor && !remote() ? btn('Hafenbehörde um Hilfe bitten', () => act({ action: 'aid' }), { cls: 'sell', title: 'Kostenlos: flickt das Schiff bis 25 %, stellt Matrosen und Proviant' }) : null,
-        ration && !remote() ? el('p', { className: 'port-why' }, 'Zu wenig Proviant, und der Markt hat nicht genug. Die Hafenbehörde gibt dir eine teure Notration, sie reicht nur für diese Ausfahrt.') : null,
-        ration && !remote() ? btn(`Mit Notration auslaufen (${fmt(ration.gold)} G)`, () => { sailing = true; message = ''; render(); onSail(true); }, { disabled: sailing, cls: 'sell' }) : null,
-        btn(`Werkstätten${data.workshop?.shops?.length ? ` (${data.workshop.shops.length})` : ''}`, openWorkshop, { cls: 'ws-open' }),
-        data.crew && !remote() ? btn(`Mannschaft${data.crew.list.length ? ` (${data.crew.list.length})` : ''}`, ui.openCrew, { cls: 'ws-open tv-open', title: 'Verwalter, Kapitäne und Steuermann' }) : null,
-        data.tavern ? btn(`Taverne${data.tavern.captains.length ? ` (${data.tavern.captains.length})` : ''}`, () => openTavern(), { cls: 'ws-open tv-open', title: 'Freie Kapitäne für eine Fahrt anheuern' }) : null,
-        remote() ? btn(`Zurück nach ${portName(data.home)}`, () => visit(null), { cls: 'port-sail' }) : btn(sailing ? 'Lege ab …' : 'Auslaufen', () => { sailing = true; message = ''; render(); onSail(); },
-          { disabled: why.length > 0 || sailing, cls: 'port-sail' }))));
+      tab === 'market' ? marketView() : tab === 'jobs' ? jobsView() : tab === 'yard' ? yardView() : equipView(),
+    ].flat(Infinity).filter(Boolean));
+    if (main.firstChild !== body) main.replaceChildren(body);
     body.scrollTop = keep;
-    root.firstChild.scrollTop = keepBox;                 // Handy quer mit vielen Nachrichten: der ganze Kasten scrollt
+    drawFoot(s, why);
+  }
+
+  function drawHead(s) {
+    const hurt = [s.hull < 100 && `Rumpf ${s.hull} %`, s.rig < 100 && `Takelage ${s.rig} %`, s.crew < s.crewMax && `${s.crew} von ${s.crewMax} Mann`].filter(Boolean);
+    head.replaceChildren(...[
+      el('div', { className: 'port-title' },
+        el('h2', {}, data.port?.name ?? 'Hafen'),
+        el('div', { className: 'port-ship' }, remote() ? `${data.towns.find(t => t.port === data.port.id)?.name ?? 'Dein Verwalter'} vertritt dich hier. Dein Schiff liegt in ${portName(data.home)}.`
+          : `${s.typeName} ${s.name}${hurt.length ? ` · ${hurt.join(' · ')}` : ', bereit'}`)),
+      townsView(),
+      el('span', { className: 'port-gold' }, `${fmt(gold())} Gold`),
+      el('button', { type: 'button', className: 'port-x', ariaLabel: 'Hafen schließen', onclick: close }, '×'),
+      data.forecast.length ? el('p', { className: 'port-weather' }, 'Wetter: ', data.forecast.map((f, i) => [i ? ' · ' : '',
+        el(f.level >= 2 && f.ports.some(p => p.id === data.port?.id) ? 'b' : 'span', {}, forecastText(f, portName))]).flat()) : null,
+    ].filter(Boolean));
+  }
+
+  /** Alle Orte im Hafen und „Auslaufen“. Ein roter Punkt zeigt, wo etwas zu tun ist. */
+  function drawNav(s, why, away) {
+    const broken = [s.hull < PORT_RULES.minHull, s.rig < PORT_RULES.minRig].filter(Boolean).length;
+    const dot = {
+      jobs: data.workshop?.daily?.list.some(j => j.done && !j.paid) && 'Belohnung abholen',
+      yard: why.length > 0 && broken > 0 && 'Reparieren', equip: why.length > broken && 'Fehlt zum Auslaufen',
+    };
+    const number = { workshop: data.workshop?.shops?.length, crew: data.crew?.list.length, tavern: data.tavern?.captains.length };
+    const active = away ? place : tab;
+    nav.replaceChildren(
+      ...NAV.filter(([id]) => !(remote() && NAV_AWAY.has(id)) && (!screens[id] || id === 'workshop' || data[id])).map(([id, label, icon]) => {
+        const b = el('button', {
+          type: 'button', className: active === id ? 'on' : '', title: dot[id] || '',
+          onclick: () => { if (screens[id]) enter(id); else { place = null; tab = id; message = ''; render(); body.scrollTop = 0; } },
+        }, el('span', {}, label), number[id] ? el('small', {}, String(number[id])) : null, dot[id] ? el('i', { className: 'port-dot' }) : null);
+        if (active === id) b.setAttribute('aria-current', 'page');
+        b.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>`);
+        return b;
+      }),
+      remote() ? btn('Zum Schiff', () => { place = null; visit(null); }, { cls: 'port-sail fern', title: `Zurück nach ${portName(data.home)}` })
+        : btn(sailing ? 'Lege ab …' : 'Auslaufen', () => { sailing = true; message = ''; render(); onSail(); }, { disabled: why.length > 0 || sailing, cls: 'port-sail', title: why.join(' ') }));
+  }
+
+  /** Unter der Seite: Meldung der letzten Aktion und was vor dem Auslaufen noch fehlt */
+  function drawFoot(s, why) {
+    // Notration nur, wenn sonst alles zum Auslaufen bereit ist
+    const ration = remote() || seaworthiness(s, Infinity).length ? null : rationFor({
+      crew: s.crew, gold: gold(), aboard: count('proviant', 'ship'), store: count('proviant', 'port'), market: market('proviant')?.stock ?? 0,
+    });
+    const poor = !ration && gold() < PORT_RULES.aidGoldLimit && why.length > 0;
+    foot.replaceChildren(...[
+      message ? el('p', { className: 'port-msg' + (bad ? ' bad' : ''), role: 'status' }, message) : null,
+      why.length && !ration ? el('p', { className: 'port-why' }, 'Noch nicht seetüchtig: ', why.join(' ')) : null,
+      !remote() && !why.length && ammoAboard() < gunsOf(s) * 15 ? el('p', { className: 'port-why' },
+        `Wenig Munition: ${ammoAboard()} Kugeln reichen für etwa ${Math.floor(ammoAboard() / gunsOf(s))} Breitseiten. Unter Ausrüstung auffüllen.`) : null,
+      poor ? btn('Hafenbehörde um Hilfe bitten', () => act({ action: 'aid' }), { cls: 'sell', title: 'Kostenlos: flickt das Schiff bis 25 %, stellt Matrosen und Proviant' }) : null,
+      ration ? el('p', { className: 'port-why' }, 'Zu wenig Proviant, und der Markt hat nicht genug. Die Hafenbehörde gibt dir eine teure Notration, sie reicht nur für diese Ausfahrt.') : null,
+      ration ? btn(`Mit Notration auslaufen (${fmt(ration.gold)} G)`, () => { sailing = true; message = ''; render(); onSail(true); }, { disabled: sailing, cls: 'sell' }) : null,
+    ].filter(Boolean));
   }
 
   /** Der eigene Hafen und die Städte mit Verwalter, zwischen denen man hier wechselt */

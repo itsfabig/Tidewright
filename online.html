@@ -13,6 +13,8 @@
 <link rel="stylesheet" href="src/client/taverne.css">
 <link rel="stylesheet" href="src/client/mannschaft.css">
 <link rel="stylesheet" href="src/client/autopilot.css">
+<link rel="stylesheet" href="src/client/hafen.css">
+<link rel="stylesheet" href="src/client/see.css">
 <!-- Three.js direkt vom CDN, ohne Build-Schritt. Version hier zentral festlegen. -->
 <script type="importmap">
 { "imports": {
@@ -35,7 +37,7 @@
 
     <!-- HUD: Seekarte (Inhalt per Skript) und Statuszeile auf See -->
     <div class="card" id="mapCard"></div>
-    <div id="seaStatus" aria-live="polite"></div>
+    <div id="seaStatus"></div>
 
     <!-- HUD: Wind-Kompass -->
     <div class="card" id="windCard">
@@ -46,7 +48,6 @@
         <g id="shipNeedle"><path d="M0,-20 L5,12 L0,8 L-5,12Z"/></g>
       </svg>
       <div id="windTxt">Wind aus NO</div>
-      <div class="lbl">Blauer Pfeil: Windrichtung</div>
     </div>
 
     <!-- HUD: Zustand beider Schiffe und Steuerstand (Inhalt baut hud.js auf) -->

@@ -21,7 +21,7 @@ Für den Einzelspieler werden keine Pakete installiert, `npm install` ist nicht 
 
 **2D-Ansicht:** Mit `?2d` hinter der Adresse (z. B. `http://localhost:8080/?2d`, auch im Mehrspieler) läuft der alte 2D-Renderer. Er springt auch automatisch ein, wenn der Browser kein WebGL 2 kann oder Three.js nicht lädt.
 
-**Grafikqualität:** Das Optionsfenster (`Esc`, auf dem Handy ☰ in der Leiste) wechselt zwischen *Auto*, *Niedrig*, *Mittel* und *Hoch*. *Auto* schätzt, was das Gerät schafft, und senkt die Auflösung von selbst, wenn es ruckelt. Reicht das nicht, geht *Auto* eine Stufe tiefer. *Hoch* bringt volle Auflösung, feine Schatten und Spiegelungen im Wasser, *Mittel* einfachere Schatten, *Niedrig* hält ältere Handys flüssig. Die Wahl merkt sich der Browser, mit `?grafik=niedrig` in der Adresse lässt sie sich erzwingen. Die Kantenglättung ändert sich erst nach dem Neuladen.
+**Grafikqualität:** Das Optionsfenster (`Esc`, auf dem Handy ☰ oben) wechselt zwischen *Auto*, *Niedrig*, *Mittel* und *Hoch*. *Auto* schätzt, was das Gerät schafft, und senkt die Auflösung von selbst, wenn es ruckelt. Reicht das nicht, geht *Auto* eine Stufe tiefer. *Hoch* bringt volle Auflösung, feine Schatten und Spiegelungen im Wasser, *Mittel* einfachere Schatten, *Niedrig* hält ältere Handys flüssig. Die Wahl merkt sich der Browser, mit `?grafik=niedrig` in der Adresse lässt sie sich erzwingen. Die Kantenglättung ändert sich erst nach dem Neuladen.
 
 **Variante B: mit Python**
 
@@ -53,7 +53,7 @@ So spielt es sich:
 
 - **Anlegen:** In die Hafeneinfahrt einer Insel segeln (der kleine Ring vor dem Hafen). Das Hafenfenster öffnet sich von selbst.
 - **Schutzzone:** Im großen Ring um jeden Hafen kann niemand schießen. Draußen wird gekämpft, wo man sich trifft.
-- **Handel:** Jede Insel stellt etwas her und braucht anderes. Die Preise ergeben sich aus den echten Lagern, und Ware kommt nur an, wenn ein Schiff sie bringt. Die Preistafel im Hafen zeigt alle Häfen. Eine frische Welt startet mit Lagern, wie sie sich nach einigen Stunden einspielen, damit Handel ab der ersten Fahrt lohnt (`start` je Insel in `src/config/wirtschaft.js`).
+- **Handel:** Jede Insel stellt etwas her und braucht anderes. Die Preise ergeben sich aus den echten Lagern, und Ware kommt nur an, wenn ein Schiff sie bringt. *Alle Preise* im Markt vergleicht alle Häfen. Eine frische Welt startet mit Lagern, wie sie sich nach einigen Stunden einspielen, damit Handel ab der ersten Fahrt lohnt (`start` je Insel in `src/config/wirtschaft.js`).
 - **Stadtaufträge:** Fehlt einer Insel eine Ware, zahlt die Stadt einen Bonus auf den Marktpreis, bis die gesuchte Menge da ist. Du findest sie im Hafen unter *Aufträge*. Annehmen musst du nichts, wer zuerst liefert, verdient. So lange verkauft die Stadt diese Ware selbst nicht.
 - **Postfahrten:** Unter *Aufträge* nimmst du Post zu einer anderen Insel mit. Das bringt wenig Gold, braucht aber weder Ware noch Startgeld. Bezahlt wird beim Einlaufen am Ziel, nach einer Niederlage ist die Post weg. Aufträge und Post liegen im Speicher des Servers und sind nach einem Neustart weg.
 - **Erste Schritte:** Neue Kapitäne sehen im Hafen und auf See immer den nächsten Schritt und im Hafen eine Fuhre, die sich gerade lohnt. Mit *Ausblenden* im Hafen ist die Einführung weg.
@@ -62,7 +62,7 @@ So spielt es sich:
 - **Neue Schiffe:** Die Werft verkauft Schaluppe (500 Gold), Brigg (1.500, größter Laderaum), Fregatte (3.500) und schwere Fregatte (9.000). Fregatten bauen nur Port Royal und Eichenholm. Du kannst bis zu fünf Schiffe besitzen und zwischen ihnen wechseln. Preise und Werte stehen in `src/config/schiffe.js`.
 - **Vier Schiffsformen:** Schaluppe (ein Mast mit großem Gaffelsegel, flach), Brigg (zwei Masten, bauchig), Fregatte (drei Masten) und schwere Fregatte (drei Masten, hoher Rumpf) sind schon von Weitem zu unterscheiden, und man sieht so viele Kanonen, wie das Schiff trägt. Treffer rechnen mit der echten Form. Je weniger Masten, desto mehr hält jeder aus und desto mehr fehlt, wenn er fällt: Ohne Mast wird nur noch langsam gerudert.
 - **Waren und Ketten:** 24 Waren in drei Produktionsketten: Schiffbau (Holz → Planken → Rumpfteile, Hanf → Tauwerk und Segeltuch), Eisen (Erz und Holzkohle → Eisen → Kanonen, Werkzeug, Munition) und Genuss (Baumwolle → Tuch → Kleidung, Zucker → Rum, Tabak → Zigarren). Jede Insel hat Schwerpunkte, jeden Rohstoff gibt es auf mindestens zwei Inseln.
-- **Werkstätten:** Der Knopf *Werkstätten* unten im Hafenfenster öffnet einen eigenen Bildschirm. Es gibt fünf Handwerke: Sägewerk, Schmiede, Weberei, Brennerei und Tabakstube. Jede Werkstatt kann nur die Rezepte ihres Handwerks und darf in jedem Hafen stehen. Du kannst bis zu drei führen (250, 750 und 2.000 Gold). Ob sich ein Ort lohnt, zeigt die Anzeige „Holz hier: billig, Planken hier: gefragt“.
+- **Werkstätten:** *Werkstätten* in der Navigation des Hafens zeigt deine Betriebe. Es gibt fünf Handwerke: Sägewerk, Schmiede, Weberei, Brennerei und Tabakstube. Jede Werkstatt kann nur die Rezepte ihres Handwerks und darf in jedem Hafen stehen. Du kannst bis zu drei führen (250, 750 und 2.000 Gold). Ob sich ein Ort lohnt, zeigt die Anzeige „Holz hier: billig, Planken hier: gefragt“.
   - **Dauerproduktion:** Du wählst ein Rezept, und die Werkstatt stellt es in Schleife her. Sie arbeitet aber nur mit einem Verwalter oder solange du selbst in ihrem Hafen liegst, dann in einer Werkstatt gleichzeitig. Sie hält auch an, wenn Rohstoffe fehlen, das Lager voll, die Kasse leer oder dein Stopp-Ziel erreicht ist.
   - **Lager:** In der Ansicht *Lager* tippst du eine Ware an, wählst die Menge und verschiebst sie zwischen Laderaum, Hafenlager und Werkstatt. Das geht nur in dem Hafen, in dem die Werkstatt steht.
   - **Verwalter:** Ihn stellst du unter *Mannschaft* ein. Mit ihm läuft die Werkstatt auch, wenn du auf See oder abgemeldet bist. Er kauft Rohstoffe bis zu deinem Höchstpreis und verkauft Ware ab deinem Mindestpreis. Löhne und Einkäufe zahlt er nur aus der Kasse der Werkstatt. Reine Automatik wirft mit Absicht kaum Gewinn ab, der kommt durch gute Standorte und eigene Fahrten.
@@ -73,7 +73,7 @@ So spielt es sich:
   - **Alte Ausbauten** aus dem früheren Forschungsbaum rechnet der Server beim Laden in Stufen um: Ein fertiger Zweig wird zu einer fertigen Linie, freigeschaltete Rezepte bleiben, die Wege darfst du neu wählen. Eine neue Datenbank-Migration ist nicht nötig.
   - **Bericht:** Nach dem Anlegen steht im Hafenfenster, was in deiner Abwesenheit hergestellt, gekauft und verkauft wurde.
   - Produziert wird nur, solange der Server läuft, genau wie auf den Inseln. Mit `ZEITRAFFER=20` läuft alles zwanzigmal so schnell. Alle Zahlen stehen in `src/config/wirtschaft.js`.
-- **Mannschaft:** Der Knopf *Mannschaft* im Hafenfenster zeigt deine Angestellten. Du kannst zwei haben, jeder hat genau eine Aufgabe. So entscheidest du, ob du Handwerker, Händler oder Krieger bist.
+- **Mannschaft:** *Mannschaft* im Hafen zeigt deine Angestellten. Du kannst zwei haben, jeder hat genau eine Aufgabe. So entscheidest du, ob du Handwerker, Händler oder Krieger bist.
   - **Verwalter:** führt eine Werkstatt. Seinen Lohn nimmt er aus ihrer Kasse.
   - **Stadt aus der Ferne:** Wo ein Verwalter arbeitet, vertritt er dich. Liegst du in irgendeinem Hafen, öffnest du seine Stadt oben im Hafenfenster. Dort kaufst und verkaufst du über dein Hafenlager in dieser Stadt, heuerst freie Kapitäne an und führst die Werkstatt. Ware springt nie zwischen Städten. Beladen, Reparieren, Werft und Postfahrten gehen nur dort, wo dein Schiff liegt, und auf See ist der Zugriff zu. Während er sich einarbeitet, vertritt er dich noch nicht.
   - **Handelskapitän:** fährt mit einem deiner Schiffe eine feste Route, auch wenn du offline bist. Du wählst zwei Häfen und die Ware für hin und zurück. Er läuft nur aus, wenn sich die Fahrt nach Lohn und Proviant lohnt.
@@ -90,7 +90,7 @@ So spielt es sich:
   - Er weicht Feinden nicht aus (das kann nur ein angestellter Steuermann mit dem Perk *Ausweicher*) und schießt nicht. Kommt ein Pirat oder ein fremder Spieler in Sicht, läutet die Glocke. Lenken, Segel setzen oder Feuern übernimmt sofort.
   - Er fährt nur eine Fahrt, solange du online bist, ohne Schleifen und ohne Handel. Im Nebel steuert er nicht (den gibt es erst mit der großen Karte).
   - Zahlen zum Nachstellen stehen in `src/world/course.js`.
-- **Taverne und freie Kapitäne:** Der Knopf *Taverne* im Hafenfenster zeigt die freien Kapitäne, die gerade dort liegen. Sie haben ein eigenes Schiff und fahren eine einzelne Fracht für dich, auf Wunsch hin und zurück.
+- **Taverne und freie Kapitäne:** *Taverne* im Hafen zeigt die freien Kapitäne, die gerade dort liegen. Sie haben ein eigenes Schiff und fahren eine einzelne Fracht für dich, auf Wunsch hin und zurück.
   - **Auftrag:** Du wählst Zielhafen und Ladung (aus Laderaum, Hafenlager oder frisch vom Markt) und ob die Ware am Ziel verkauft wird oder in dein Hafenlager kommt. Zwei Fahrten gleichzeitig sind möglich.
   - **Hin und zurück:** Der Kapitän bringt Ware hin und kommt mit anderer Ware in den Starthafen zurück, aus deinem Hafenlager am Ziel oder dort frisch gekauft. Die Hinfahrt darf auch leer sein. Für den Einkauf bekommt er Geld mit (Preis von jetzt plus 20 %), der Rest kommt nach dem Einkauf zurück. Ist am Ziel weniger da, bringt er weniger mit. Die zweite Strecke kostet nur 80 % der Heuer. Mit Konto braucht das Migration 10. Es bleibt ein einmaliger Auftrag, feste Routen fahren nur angestellte Handelskapitäne.
   - **Ausrüstung:** Vor der Abfahrt kauft der Kapitän Proviant und fehlende Kugeln aus dem echten Lager der Insel. Ist der Proviant knapp, nimmt er Getreide oder Fisch. Fehlt alles, läuft er nicht aus.
@@ -112,7 +112,8 @@ So spielt es sich:
   - **Einmaster:** Die Schaluppe behält im Sturm ihren Mast, dafür reißt das ganze Segel ab. *Takelage reparieren* setzt neues Tuch, ganz ohne Planken.
   - **Flaute:** Unter Segeln geht fast nichts. Streich sie, dann rudert die Mannschaft in jede Richtung, kleine Schiffe schneller als große.
   - Schlechtes Wetter allein versenkt niemanden, nur wer schon schwer beschädigt ist und trotzdem volle Segel führt. Händler warten einen Sturm vor dem Hafen ab, dann kommt dort weniger Ware an. Zum Ausprobieren: `WETTER=sturm npm run server` (auch `rau`, `orkan`, `flaute`, `aus`; PowerShell: `$env:WETTER="sturm"; npm run server`). Alle Zahlen stehen in `src/config/wetter.js`.
-- **Minikarte** oben rechts, die Statuszeile zeigt den nächsten Hafen.
+- **Anzeigen auf See:** Oben links stehen Karte und Wind, oben in der Mitte nächster Hafen, laufende Aufträge, Laderaum und Gold, unten dein Schiff. Kanonen, Munition und der Gegner erscheinen erst, wenn ein Pirat oder Spieler näher als 1.300 m kommt (Händler: 500 m), oder sobald du feuerst. Die Tasten wirken immer. Unter *Optionen* → *Kampfanzeigen* bleiben sie auf Wunsch dauerhaft sichtbar.
+- **Hafenfenster:** Alle Orte stehen in einer festen Navigation, am PC links, am Handy hochkant unten. Ein roter Punkt zeigt, wo etwas zu tun ist. Das Fragezeichen neben einer Überschrift klappt die Erklärung auf.
 
 Ohne Konto spielst du als Gast: alles funktioniert, nur wird nichts gespeichert.
 
@@ -281,7 +282,8 @@ src/
     main.js             Spielschleife Einzelspieler: Eingabe, Simulation, Darstellung
     online.js           Spielschleife Mehrspieler: Eingabe an Server, Snapshots anzeigen
     account.js          Anmelden/Registrieren über Supabase, Profil und Inventar im Startfenster
-    port.js             Hafen-Fenster: Markt, Aufträge, Preistafel, Werft, Ausrüstung, Auslaufen
+    port.js             Hafen-Fenster: Navigation, Markt, Aufträge, Werft, Ausrüstung, Auslaufen (Aufbau: hafen.css)
+    see.css             Wo die Anzeigen auf See stehen, am PC und am Handy
     workshop.js         Werkstatt-Bildschirm: Rezepte, Verwalter, Ausbau, Bericht
     workshopart.js      Gezeichnete Szene je Handwerk (SVG)
     werkstatt.css       Aussehen des Werkstatt-Bildschirms

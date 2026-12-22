@@ -17,6 +17,7 @@ const PICK = 24;                        // so nah (in Pixeln) muss man einen Haf
 const DIRS = ['Norden', 'Nordosten', 'Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten'];
 const direction = (from, to) => DIRS[Math.round(((Math.atan2(to.x - from.x, from.y - to.y) * 180 / Math.PI + 360) % 360) / 45) % 8];
 const duration = s => (s < 50 ? 'unter 1 Minute' : s < 90 ? 'etwa 1 Minute' : `etwa ${Math.round(s / 60)} Minuten`);
+const short = s => (s < 50 ? '< 1 min' : `${Math.round(s / 60)} min`);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
 const button = (text, cls, onclick) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = onclick; return b; };
 
@@ -34,13 +35,17 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
   head.append(el('h2', '', 'Seekarte'), x);
   const canvas = el('canvas');
   canvas.setAttribute('aria-label', 'Seekarte: Hafen oder Punkt auf dem Meer antippen');
-  const ports = el('div', 'chart-ports'), info = el('p', 'chart-info'), acts = el('div', 'chart-acts');
+  const ports = el('div', 'chart-ports'), info = el('p', 'chart-info'), acts = el('div', 'chart-acts'), legend = el('div', 'chart-legend');
+  for (const [cls, text] of [['haendler', 'Händler'], ['piraten', 'Piraten'], ['enemy', 'Spieler'], ['mine', 'Deine Leute'], ['kiste', 'Treibgut'], ['zone', 'Schutzzone'], ['rand', 'Dahinter: starke Piraten']]) {
+    const item = el('span', '', text);
+    item.prepend(el('i', cls)); legend.append(item);
+  }
   info.setAttribute('aria-live', 'polite');
   const go = button('Kurs setzen', 'chart-go', () => { onCourse(draft); close(); });
   const clear = button('Leeren', '', () => { draft = []; note = ''; refresh(); });
   const stop = button('Selbst steuern', '', () => { onStop(); close(); });
   acts.append(go, clear, stop);
-  side.append(ports, info, acts);
+  side.append(el('h3', '', 'Wohin?'), ports, info, legend, acts);
   body.append(canvas, side);
   frame.append(head, body);
   box.append(frame);
@@ -57,6 +62,7 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
 
   for (const isl of map.islands) {
     const b = button(isl.name, '', () => pickPort(isl.id));
+    b.append(el('small'));
     b.dataset.port = isl.id;
     ports.append(b);
   }
@@ -102,12 +108,13 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
       const on = b.dataset.port === port;
       b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
       b.classList.toggle('mail', b.dataset.port === mail);
+      b.lastChild.textContent = me ? short(seconds(me, planRoute(map, me, [islandById(b.dataset.port).port]))) : '';
     }
     go.disabled = !draft.length || !me;
-    clear.disabled = !draft.length;
+    clear.hidden = !draft.length;
     stop.hidden = !auto;
     go.textContent = auto ? 'Kurs ändern' : 'Kurs setzen';
-    let text = 'Tippe auf einen Hafen oder aufs Meer. Mehrere Punkte fährt der Steuermann nacheinander ab.';
+    let text = 'Wähl einen Hafen oder tippe aufs Meer. Mehrere Punkte fährt der Steuermann nacheinander ab.';
     if (draft.length && me) {
       const path = planRoute(map, me, draft.map(place)), n = draft.filter(p => !p.port).length;
       const goal = port ? islandById(port).name : 'Punkt auf See';

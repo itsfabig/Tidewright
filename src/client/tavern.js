@@ -31,11 +31,11 @@ export function createTavernScreen(ui) {
   let round = false, backCargo = emptyBack(), backSell = true;       // Rückfahrt
   const all = { out: false, back: false };                           // Marktliste ganz zeigen
 
-  const top = el('div', { className: 'ws-top' }), title = el('div', { className: 'ws-title' });
+  const title = el('div', { className: 'ws-title' });
   const hero = el('div', { className: 'ws-hero' }, tavernScene(), title);
   const page = el('div'), foot = el('div', { className: 'ws-foot' });
   const scroll = el('div', { className: 'ws-scroll' }, hero, page);
-  const screen = el('div', { className: 'ws-screen' }, top, scroll, foot);
+  const screen = el('div', { className: 'ws-screen' }, scroll, foot);
   screen.dataset.type = 'taverne';
 
   const tavern = () => ui.data().tavern;
@@ -207,9 +207,6 @@ export function createTavernScreen(ui) {
         if (!msg.bad) { chosen = null; reset(); view = 'voyages'; scroll.scrollTop = 0; }
       }
       const c = view === 'captains' ? captain() : null;
-      top.replaceChildren(
-        el('button', { type: 'button', onclick: ui.close }, '‹ Zum Hafen'),
-        el('span', { className: 'port-gold' }, `${fmt(ui.gold())} Gold`));
       title.replaceChildren(el('h2', {}, 'Taverne'), el('p', {}, `${ui.data().port?.name} · ${t.captains.length === 1 ? 'ein freier Kapitän' : `${t.captains.length || 'keine'} freie Kapitäne`}`));
       page.replaceChildren(
         el('div', { className: 'ws-views', role: 'tablist' }, [['captains', 'Kapitäne'], ['voyages', `Deine Fahrten${t.mine.length ? ` (${t.mine.length})` : ''}`]].map(([id, label]) => el('button', {

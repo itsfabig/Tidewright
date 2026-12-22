@@ -54,11 +54,11 @@ export function createCrewScreen(ui) {
   let choice = null;               // angetippter Perk { id, level, pick }, der noch bestätigt werden muss
   const drafts = new Map();        // Route, die noch nicht abgeschickt ist: Angestellter -> { a, b, out, back }
 
-  const top = el('div', { className: 'ws-top' }), title = el('div', { className: 'ws-title' });
+  const title = el('div', { className: 'ws-title' });
   const hero = el('div', { className: 'ws-hero' }, frameScene(deck), title);
   const page = el('div', { style: 'padding-top:12px' }), foot = el('div', { className: 'ws-foot' });
   const scroll = el('div', { className: 'ws-scroll' }, hero, page);
-  const screen = el('div', { className: 'ws-screen' }, top, scroll, foot);
+  const screen = el('div', { className: 'ws-screen' }, scroll, foot);
   screen.dataset.type = 'mannschaft';
 
   const crew = () => ui.data().crew;
@@ -296,7 +296,6 @@ export function createCrewScreen(ui) {
     open() { menu = null; hiring = null; choice = null; drafts.clear(); scroll.scrollTop = 0; },
     render() {
       const c = crew(), msg = ui.message(), max = C.CREW_RULES.slots.length;
-      top.replaceChildren(el('button', { type: 'button', onclick: ui.close }, '‹ Zum Hafen'), el('span', { className: 'port-gold' }, `${fmt(ui.gold())} Gold`));
       title.replaceChildren(el('h2', {}, 'Mannschaft'), el('p', {}, `${c.list.length} von ${max} Angestellten${c.list.length ? ` · ${c.list.length === 2 && c.list[0].role === c.list[1].role ? `zweimal ${C.ROLES[c.list[0].role].name}` : c.list.map(e => C.ROLES[e.role].name).join(' und ')}` : ''}`));
       const keep = scroll.scrollTop;
       page.replaceChildren(...[introView(), newsView(), cashView(),

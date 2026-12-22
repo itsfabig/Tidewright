@@ -6,6 +6,7 @@
 
 import { LEVELS, ORDER, saveChoice } from './quality.js';
 import { VIEWS } from './view.js';
+import { fightDisplay } from './hud.js';
 
 const HINTS = {
   auto: 'Passt sich an: Ruckelt es, wird die Grafik von selbst einfacher.',
@@ -27,10 +28,11 @@ export function createOptions(stage, { renderer, isMuted, toggleMute, note = '',
     <p class="opt-note"></p>
     <div class="opt-body">
       <section class="opt-cam"><h3>Kamera</h3><div class="opt-row">${Object.entries(VIEWS).map(([k, label]) =>
-        `<button type="button" data-view="${k}">${label}</button>`).join('')}</div><small></small></section>
+        `<button type="button" data-view="${k}">${label}</button>`).join('')}<button type="button" data-reset>Zurücksetzen</button></div><small></small></section>
       <section class="opt-gfx"><h3>Grafik</h3><div class="opt-row">${ORDER.map(k =>
         `<button type="button" data-gfx="${k}">${LEVELS[k]?.label ?? 'Auto'}</button>`).join('')}</div><small></small></section>
       <section><h3>Ton und Bild</h3><div class="opt-row"><button type="button" data-mute></button><button type="button" data-full></button></div></section>
+      <section class="opt-fight"><h3>Kampfanzeigen</h3><div class="opt-row"><button type="button" data-fight="">Nur bei Gefahr</button><button type="button" data-fight="1">Immer</button></div></section>
       <section class="opt-keys"><h3>Steuerung</h3></section>
     </div>
     <button type="button" class="opt-back" data-close>Zurück ins Spiel</button></div>`;
@@ -42,6 +44,8 @@ export function createOptions(stage, { renderer, isMuted, toggleMute, note = '',
   const mute = box.querySelector('[data-mute]'), full = box.querySelector('[data-full]'), hint = box.querySelector('.opt-gfx small'), camHint = box.querySelector('.opt-cam small');
   if (!renderer.setView) box.querySelector('.opt-cam').hidden = true;
   if (!renderer.setQuality) box.querySelector('.opt-gfx').hidden = true;      // 2D-Ansicht kennt keine Stufen
+  if (!renderer.camera) box.querySelector('[data-reset]').hidden = true;
+  if (!document.getElementById('seaStatus')) box.querySelector('.opt-fight').hidden = true;      // im Einzelspieler ist immer Gefecht
   if (!document.fullscreenEnabled) full.hidden = true;
 
   function refresh() {
@@ -59,6 +63,10 @@ export function createOptions(stage, { renderer, isMuted, toggleMute, note = '',
         b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
       }
       hint.textContent = HINTS[q.choice] + (q.auto ? ` Gerade: ${q.label}.` : '');
+    }
+    for (const b of box.querySelectorAll('[data-fight]')) {
+      const on = !!b.dataset.fight === fightDisplay();
+      b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
     }
     mute.textContent = isMuted() ? 'Ton ist aus' : 'Ton ist an';
     mute.classList.toggle('on', !isMuted()); mute.setAttribute('aria-pressed', String(!isMuted()));
@@ -88,8 +96,11 @@ export function createOptions(stage, { renderer, isMuted, toggleMute, note = '',
     if (!b) return;
     if (b.dataset.view) renderer.setView(b.dataset.view);
     else if (b.dataset.gfx) { saveChoice(b.dataset.gfx); renderer.setQuality(b.dataset.gfx); renderer.onQuality(); }
+    else if (b.dataset.fight !== undefined) fightDisplay(!!b.dataset.fight);
+    else if (b.hasAttribute('data-reset')) { renderer.camera?.reset(); return close(); }
     else if (b === mute) toggleMute();
-    else if (b === full) (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+    else if (b === full) (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+      .then(() => document.body.classList.contains('touch') && screen.orientation?.lock?.('landscape'))).catch(() => {});       // Handy: gleich quer
     refresh();
   });
   return { open, close, toggle, refresh, get isOpen() { return !box.hidden; } };

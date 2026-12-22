@@ -14,7 +14,7 @@ const KEY = 'tidewright-einfuehrung';
 
 export const STEPS = [
   { id: 'job', port: 'Öffne „Aufträge“ und nimm eine Postfahrt an. Oder kauf am Markt Ware, die woanders mehr bringt.', sea: 'Segle zurück in den gelben Ring und nimm im Hafen unter „Aufträge“ eine Postfahrt an.' },
-  { id: 'sail', port: 'Drück unten auf „Auslaufen“.', sea: '' },
+  { id: 'sail', port: 'Drück auf „Auslaufen“.', sea: '' },
   { id: 'open', port: 'Lauf aus und verlass den weißen Kreis vor dem Hafen.', sea: 'Setz mit W volle Segel und steuere mit A und D. Direkt gegen den Wind geht es nicht voran.',
     touch: 'Setz mit ▲ volle Segel und steuere mit dem Ruder. Direkt gegen den Wind geht es nicht voran.' },
   { id: 'dock', port: 'Lauf aus und segle zu einer anderen Insel.', sea: 'Segle zu einer anderen Insel, dort in den gelben Ring vor der Stadt. Die Karte zeigt dein Postziel als grünen Kreis.' },

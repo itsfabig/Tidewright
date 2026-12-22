@@ -1,0 +1,138 @@
+/* =====================================================================
+   ANZEIGEN AUF SEE: wo was steht, am PC und am Handy. Farben und Material
+   kommen aus holz.css.
+
+   Oben links Karte und Wind, oben Mitte die Statusleiste, oben rechts der
+   Gegner, unten eine Tafel mit Schiff, Kanonen und Fahrt.
+   #stage.ruhig: keine Gefahr in der Nähe (hud.js), dann sind alle
+   Kampfanzeigen weg. Die Tasten wirken trotzdem.
+   ===================================================================== */
+#stage.docked :is(#helmCard,#shipsCard,#windCard,#mapCard,#seaStatus){display:none}
+.ruhig :is(#rlPort,#rlStar,.h-aim,#ammoChips,[data-k=double],.slot.heil,#ePanel){display:none!important}
+
+/* ---- Karte und Wind als ein Block oben links ---- */
+#mapCard{top:12px;left:12px;width:158px;height:180px;padding:10px;border-radius:7px 7px 0 0}
+#mapCard canvas{display:block;width:136px;height:136px;border-radius:3px;box-shadow:0 0 0 2px var(--brass),0 0 0 3px #1b0e05}
+#mapCard .map-open{margin-top:7px;font-size:13px;line-height:1.2;font-weight:700;text-align:center;color:var(--brass)}
+#windCard{top:12px;left:12px;display:grid;grid-template-columns:46px 1fr;align-items:center;column-gap:8px;width:158px;padding:7px 10px;text-align:left}
+#mapCard~#windCard{top:191px;border-radius:0 0 7px 7px}
+#compass{grid-row:1/3;width:46px;height:46px;margin:0}
+#compass text{display:none}
+#windTxt{align-self:center;font-size:14px;line-height:1.2}
+#wxTxt{font-size:13px;line-height:1.2;font-weight:700;color:#f3cd74}
+#windTxt:has(+#wxTxt:empty){grid-row:1/3}
+
+/* ---- Statusleiste: Name klein, Wert groß ---- */
+#seaStatus{position:absolute;left:50%;top:12px;transform:translateX(-50%);display:flex;width:max-content;max-width:calc(100% - 440px);border-radius:5px;padding:5px 4px;color:var(--ink);text-shadow:0 1px 1px #000;pointer-events:none}
+#seaStatus:empty{display:none}
+#seaStatus span{padding:0 14px;line-height:1.2;white-space:nowrap}
+#seaStatus span+span{border-left:1px solid rgba(240,205,145,.25)}
+#seaStatus small{display:block;font-size:12px;color:var(--muted)}
+#seaStatus b{font-size:15px}
+#seaStatus .safe small{color:var(--ok)}
+#seaStatus .bad :is(b,small){color:var(--red)}
+#guide{position:absolute;left:50%;top:66px;transform:translateX(-50%);width:max-content;max-width:min(480px,calc(100% - 440px));padding:6px 14px;font-size:14px;line-height:1.35;text-align:center;pointer-events:none}
+#salvo:has(~#guide:not([hidden])),#guide:not([hidden])~#salvo{top:130px}
+#salvo{top:70px}
+
+/* ---- Gegner oben rechts, eigenes Schiff auf der Tafel unten ---- */
+#shipsCard{top:12px;right:12px;width:230px;padding:9px 13px 10px}
+#shipsCard:not(:has(.ship:not([hidden]))),.ruhig #shipsCard:not(:has(#pPanel)){display:none}
+.ship>b{font-size:14px}
+.ship .row{grid-template-columns:22px minmax(0,1fr);gap:9px;margin-top:3px}
+.diag{width:22px;height:52px}
+.ship .bar{margin-top:3px}
+.ship .bar:first-child{margin-top:0}
+#ePanel b{white-space:normal}
+
+/* ---- Tafel unten ---- */
+#helmCard{left:50%;bottom:12px;transform:translateX(-50%);display:grid;width:max-content;max-width:calc(100% - 24px);padding:10px 16px;gap:6px 14px;align-items:center;
+  grid-template:"ship port aim star sail" auto "ship slots slots slots sail" auto / 190px 1fr 62px 1fr 170px}
+#helmCard .ship{grid-area:ship;margin:0;padding:0 16px 0 0;border:0;border-right:1px solid rgba(240,205,145,.22);box-shadow:none}
+#rlPort{grid-area:port}#rlStar{grid-area:star}.slots{grid-area:slots}
+.h-aim{grid-area:aim;text-align:center}
+.h-sail{grid-area:sail;display:grid;gap:7px;padding-left:16px;border-left:1px solid rgba(240,205,145,.22)}
+.h-line{display:grid;grid-template-columns:62px 1fr;align-items:center;gap:8px}
+#helmCard #speedTxt{font-size:22px;color:var(--brass)}
+#helmCard .lbl{font-size:12.5px}
+.ruhig #helmCard{grid-template:"ship slots sail" auto / 190px auto 170px}
+@media(max-width:1060px){
+  #helmCard{padding:9px 12px;gap:6px 10px;grid-template-columns:140px 1fr 54px 1fr 136px}
+  .ruhig #helmCard{grid-template-columns:140px auto 136px}
+  #helmCard .ship{padding-right:10px}.h-sail{padding-left:10px}
+  .slots{gap:8px}.slots>div{gap:3px}.slot{width:54px}.slot b{font-size:10px}
+  #helmCard .reload .lbl{font-size:11px;gap:4px}
+  #helmCard #speedTxt{font-size:18px}.h-sail>div:first-child{white-space:nowrap;letter-spacing:-.02em}
+  body:not(.touch) :is(#seaStatus,#guide,#autoBar){max-width:calc(100% - 200px);left:calc(50% + 85px)}
+  body:not(.touch) #seaStatus{flex-wrap:wrap}
+  body:not(.touch) #shipsCard{top:66px}
+}
+/* Niedriges Fenster: der Hinweis bleibt oben am Rand, damit er nicht auf dem Schiff liegt */
+@media(max-height:640px){body:not(.touch) :is(#guide,#autoBar){top:60px;padding:4px 12px;font-size:13px}}
+@media(max-width:860px){
+  #helmCard{grid-template:"ship ship sail" auto "port aim star" auto "slots slots slots" auto / 1fr 62px 1fr}
+  .ruhig #helmCard{grid-template:"ship slots sail" auto / minmax(120px,190px) auto minmax(120px,170px)}
+}
+@media(max-width:700px){
+  .slots{gap:6px;justify-content:space-between}.slots>div{gap:2px;flex:3}.slots>#repChips{flex:2}.slot{width:auto;flex:1;min-width:0}.slot b{font-size:9px}
+  body:not(.touch) #helmCard{padding:8px;gap:6px}
+}
+
+/* ---- Kontozeile: nur solange das Startfenster offen ist ---- */
+body:not(.touch) header{position:fixed;right:14px;bottom:8px;z-index:6;padding:0;margin:0;pointer-events:none}
+body:not(.touch) header p{font-size:13px;line-height:1.3;text-align:right;color:var(--ink);text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.7)}
+body:has(#overlay[hidden]) header{display:none}
+
+/* =====================================================================
+   HANDY: dieselbe Ordnung. Gold gefüllt ist nur die gewählte Munition.
+   ===================================================================== */
+body.touch #mapCard{top:calc(8px + env(safe-area-inset-top));left:calc(8px + env(safe-area-inset-left));width:100px;height:112px;padding:7px}
+body.touch #mapCard canvas{width:84px;height:84px}
+body.touch #mapCard .map-open{margin-top:4px;font-size:12px}
+body.touch #windCard{left:calc(8px + env(safe-area-inset-left));top:calc(8px + env(safe-area-inset-top));grid-template-columns:30px 1fr;column-gap:6px;width:100px;padding:5px 7px}
+body.touch #mapCard~#windCard{top:calc(119px + env(safe-area-inset-top))}
+body.touch #compass{width:30px;height:30px}
+body.touch #windTxt,body.touch #wxTxt{font-size:11.5px;line-height:1.15}
+body.touch #shipsCard{top:calc(8px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));width:156px;padding:6px 9px 8px}
+body.touch .ship>b{font-size:12px;line-height:1.25}
+body.touch .ship+.ship{margin-top:6px;padding-top:5px}
+body.touch .ship .row{grid-template-columns:17px minmax(0,1fr);gap:7px}
+body.touch .diag{width:17px;height:46px}
+body.touch .ship .status{font-size:11px;margin-top:2px}
+
+#tTop{position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:12px;width:max-content}
+#touchUI #tTop button{min-height:38px;white-space:nowrap}
+#tUtil{position:absolute;top:calc(8px + env(safe-area-inset-top));right:calc(172px + env(safe-area-inset-right))}
+#tUtil button{width:42px;padding:0;font-size:17px}
+#touchUI button.wait{color:var(--muted);opacity:.8}
+#tAbility small:empty{display:none}
+.ruhig :is(#tAim,[data-ammo],[data-ability=double]){display:none}
+.ruhig [data-repair]:not(.busy):not(.noetig){display:none}
+#tInfo{position:absolute;left:50%;bottom:var(--pad-b);transform:translateX(-50%);font-weight:700;font-size:15px;line-height:1.2;white-space:nowrap;text-shadow:0 1px 3px #000;pointer-events:none}
+#tInfo span.warn{color:var(--red)}
+body.touch #seaStatus{top:calc(8px + env(safe-area-inset-top));padding:4px 0}
+body.touch #seaStatus span{padding:0 9px}
+body.touch #seaStatus small{font-size:10.5px}
+body.touch #seaStatus b{font-size:12.5px}
+body.touch :is(#guide,#autoBar){top:auto;font-size:13px;padding:5px 10px;line-height:1.25}
+body.touch #salvo{top:48%}
+
+/* Quer: Mitte oben Status, darunter bei Gefahr Munition und Reparatur */
+@media(orientation:landscape){
+  body.touch #seaStatus{left:calc(116px + env(safe-area-inset-left));right:calc(222px + env(safe-area-inset-right));transform:none;width:fit-content;max-width:none;margin:0 auto;flex-wrap:wrap;justify-content:center}
+  #tTop{top:calc(56px + env(safe-area-inset-top));left:calc(50% - 53px)}
+  body.touch :is(#guide,#autoBar){bottom:calc(40px + env(safe-area-inset-bottom));left:calc(50% + 10px);max-width:calc(100% - 510px)}
+}
+/* Hochkant: Status ganz oben über die Breite, Munition und Reparatur über den Daumen */
+@media(orientation:portrait){
+  body.touch #seaStatus{left:calc(8px + env(safe-area-inset-left));right:58px;transform:none;width:auto;max-width:none;overflow:hidden}
+  body.touch #seaStatus span{flex:0 1 auto;padding:0 6px;overflow:hidden;text-overflow:ellipsis}
+  #seaStatus:has(span:nth-child(4)) .gold,#seaStatus:has(span:nth-child(5)) .laden{display:none}      /* Aufträge gehen vor */
+  #tUtil{right:calc(8px + env(safe-area-inset-right))}
+  body.touch :is(#mapCard,#shipsCard,#windCard){margin-top:52px}
+  #tTop{bottom:calc(var(--pad-b) + 215px);flex-direction:column;align-items:center;gap:6px}
+  #tInfo{bottom:calc(var(--pad-b) + 312px)}
+  .ruhig #tInfo{bottom:calc(var(--pad-b) + 215px)}
+  body.touch :is(#guide,#autoBar){bottom:calc(345px + env(safe-area-inset-bottom));max-width:calc(100% - 20px)}
+  body.touch .ruhig :is(#guide,#autoBar){bottom:calc(250px + env(safe-area-inset-bottom))}
+}
