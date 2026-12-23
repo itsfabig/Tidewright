@@ -311,6 +311,31 @@ export const WORKSHOP = {
   },
 };
 
+/**
+ * Rum und Zigarren: Zusätzlich zur Bevölkerung (DEMAND) verbraucht jede laufende
+ * Werkstatt eines Spielers beides aus dem Lager der Insel. Wie gut der Hafen
+ * versorgt ist, macht die Stimmung der Insel (-1 bis 1), und die macht alle
+ * Werkstätten dort schneller oder langsamer. Eine Insel darf leer gekauft werden:
+ * Der Malus ist begrenzt, und der hohe Preis lockt Lieferanten an.
+ */
+export const MOOD = {
+  perShopHour: { rum: 4, zigarren: 3 },   // Verbrauch je laufender Werkstatt und Stunde
+  // Vorrat als Anteil am Normalbestand: ab good beste, bei normal keine, ab bad schlechteste Wirkung (die knappere Ware zählt)
+  good: 1, normal: 0.5, bad: 0.1,
+  bonus: 0.1, malus: 0.2,                 // Tempo der Werkstätten bei Stimmung 1 und -1
+  fallMinutes: 60, riseMinutes: 30,       // so lange dauert es von normal ganz nach unten und von ganz unten zurück
+  noMalus: ['brennerei', 'tabakstube'],   // sonst käme eine Insel schwer aus dem Mangel heraus
+};
+
+/**
+ * Rum an Bord: Auf See trinkt die Mannschaft eines Spielers Rum aus dem Laderaum
+ * und segelt dafür etwas schneller. Ohne Rum gibt es keinen Nachteil.
+ */
+export const SHIP_RUM = {
+  minutes: { schaluppe: 6, brigg: 4, fregatte: 3, schwer: 2 },   // so lange reicht 1 Rum
+  speed: 0.05,
+};
+
 /** Stadtaufträge (Bonus bei Mangel) und Postfahrten, siehe server/orders.mjs */
 export const ORDERS = {
   max: 3,                // so viele Stadtaufträge gleichzeitig, höchstens einer pro Hafen

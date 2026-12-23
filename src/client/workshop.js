@@ -9,6 +9,7 @@
 
 import { GOODS } from '../config/wirtschaft.js';
 import * as WS from '../craft/workshop.js';
+import { moodSpeed } from '../world/economy.js';
 import { levelOf as crewLevel, wage as crewWage } from '../crew/crew.js';
 import { sceneOf } from './workshopart.js';
 
@@ -414,6 +415,12 @@ export function createWorkshopScreen(ui) {
 
   // ------------------------------------------------------------ Rahmen
 
+  /** Anteil der Stimmung am Tempo, z. B. „davon Stimmung −12 %“ */
+  function moodFact(shop) {
+    const p = Math.round((moodSpeed(shop.mood ?? 0, shop.type) - 1) * 100);
+    return p ? `davon Stimmung ${p > 0 ? '+' : '−'}${Math.abs(p)}\u00a0%` : null;
+  }
+
   function drawHero(shop) {
     const [st, text] = shop ? status(shop) : [];
     const b = shop?.batch, w = ui.data().workshop;
@@ -423,7 +430,7 @@ export function createWorkshopScreen(ui) {
       bar = ui.bar(w.now - (b.total - b.left) / speed, w.now + b.left / speed);
     }
     const now = shop?.type && (b?.item ?? shop.recipe) ? WS.batchOf(shop, b?.item ?? shop.recipe) : null;
-    const facts = now ? [`Tempo ${Math.round(now.speed / WS.WORKSHOP.autoSpeed * 100)} %`, now.bonus && `Ausbeute +${pct(now.bonus / now.out)} %`, now.quality && `Meisterstücke ${pct(now.quality)} %`].filter(Boolean) : [];
+    const facts = now ? [`Tempo ${Math.round(now.speed / WS.WORKSHOP.autoSpeed * 100)} %`, now.bonus && `Ausbeute +${pct(now.bonus / now.out)} %`, now.quality && `Meisterstücke ${pct(now.quality)} %`, st === 'run' && moodFact(shop)].filter(Boolean) : [];
     const key = `${shop?.type ?? ''}:${st === 'run'}`;
     if (key !== sceneKey) { sceneKey = key; hero.replaceChildren(sceneOf(shop?.type ?? null, st === 'run'), title); }
     title.replaceChildren(

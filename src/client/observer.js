@@ -368,7 +368,7 @@ function renderPorts() {
   el.innerHTML = `<div class="pick">${pick}</div>
     <div class="head"><b>${esc(isl.name)}</b><button type="button" data-act="fly">Hinfliegen</button></div>
     <div class="muted small">${esc(isl.character)}</div>
-    <div class="kv"><span>Einwohner</span><b>${fmt(p.pop)}</b><span>Nahrung</span><b class="${p.food < 60 ? 'low' : ''}">${p.food} %</b><span>Luxus</span><b>${p.luxury} %</b></div>
+    <div class="kv"><span>Einwohner</span><b>${fmt(p.pop)}</b><span>Nahrung</span><b class="${p.food < 60 ? 'low' : ''}">${p.food} %</b><span>Luxus</span><b>${p.luxury} %</b><span title="Vorrat an Rum und Zigarren, wirkt auf das Tempo der Werkstätten">Stimmung</span><b class="${p.mood.now < -0.3 ? 'low' : ''}">${fmt(p.mood.now * 100)} %</b></div>
     <table class="otable ports">
       <thead><tr><th>Ware</th><th class="num" title="Lagerbestand und Anteil am Normalbestand">Lager</th><th class="num" title="Preis, den ein Kapitän beim Kauf zahlt">Kauf</th><th class="num" title="Preis, den ein Kapitän beim Verkauf bekommt">Verk.</th><th class="num" title="Änderung des Lagers in den letzten 10 Minuten">10 min</th><th>Verlauf${span ? ` ${span} min` : ''}</th></tr></thead>
       <tbody>${rows}</tbody>
