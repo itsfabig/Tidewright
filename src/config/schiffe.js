@@ -16,7 +16,7 @@ const ship = (hull, data) => ({ name: CONFIG.hulls[hull].label, crewMax: CONFIG.
  * price: Wert in Gold, danach richten sich Versicherung und Wiederverkauf. Was ein Neubau
  *   wirklich kostet, hängt vom Material ab (src/port/shipyard.js): am Normalbestand etwa so viel.
  * material: Bauteile für einen Neubau. Rumpfteile sind der Engpass (nur Eichenholm stellt sie her):
- *   Mit anderthalbmal so vielen waren sie in der Simulation auf Dauer zweieinhalbmal so teuer.
+ *   In der Simulation kosten sie damit gut das Doppelte des Grundpreises, mit mehr werden sie zu knapp.
  * labour: Arbeitslohn der Werft in Gold.
  * repair: Planken bzw. Segeltuch je 10 % Schaden.
  * speed: Tempo gegenüber der Fregatte.
