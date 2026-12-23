@@ -31,6 +31,11 @@
 //   shipAction(id, action, args)          -> { profile, port, message }
 //        action: buy { type, name, gold, port, take } (take: eigenes Baumaterial aus `port`, wie bei workshopApply) · sell { ship, gold } · insure { ship, gold } · switch { ship }
 //        Preise bestimmt der Server (src/config/schiffe.js).
+//   prizeShip(id, { key, type, name, port, cond, goods, gold }) -> { profile, kept, gold }
+//        Geentertes Schiff ist in `port` angekommen: kommt zur Flotte (kept), oder der Hafen zahlt `gold`,
+//        wenn kein Platz ist oder type null ist. goods landet im Hafenlager. key: eindeutige Nummer,
+//        dieselbe Prise wird nie zweimal gebucht (Migration 13, ohne sie gibt es immer Gold)
+//   setHome(id, port)                     -> Heimathafen ändern (dort gibt es die kostenlose Schaluppe)
 //   finishSortie(...)                     -> wie früher (Gefecht ohne Hafenwechsel)
 //   releaseShips()                        -> Anzahl Schiffe, die "auf See" hingen
 //   loadWorld() / saveWorld(data)         -> Wirtschaftszustand der Welt (nur Datenbank)
@@ -230,6 +235,22 @@ export async function createAccounts({ url, secret }) {
         p_id: id, p_ship: ship, p_starter: SHIP_RULES.starter, p_name: randomShipName(),
         p_wins: wins, p_gold: gold, p_insurance: insurance, p_details: details,
       });
+    },
+    async prizeShip(id, { key, type, name, port, cond, goods = {}, gold = 0 }) {
+      try {
+        return await rpc('ship_prize', {
+          p_id: id, p_key: key, p_type: type, p_name: name, p_port: port, p_hull: cond.hull, p_rig: cond.rig, p_crew: cond.crew,
+          p_goods: goods, p_gold: gold, p_max: SHIP_RULES.maxShips,
+        });
+      } catch (err) {
+        if (!err.missing) throw err;
+        const { profile } = await remoteApply(id, { port, gold: -gold, give: { store: goods } });
+        return { profile, kept: false, gold };
+      }
+    },
+    async setHome(id, port) {
+      const { error } = await db.from('players').update({ home_port: port }).eq('id', id);
+      if (error) throw new Error(`players: ${error.message}`);
     },
     async shipAction(id, action, args = {}) {
       if (!Object.hasOwn(SHIP_RPC, action)) throw playerError('Unbekannte Aktion.');
@@ -615,6 +636,17 @@ export function createMemoryAccounts(tokens = {}) {
       p.gold += Math.max(0, gold | 0) + payout;
       return { profile: profile(p), payout, replaced };
     },
+    async prizeShip(id, { key, type, name, port, cond, goods = {}, gold = 0 }) {
+      const p = get(id), old = (p.prizes ??= {})[key];
+      if (old) return { profile: profile(p), ...old };
+      const kept = !!type && p.ships.length < SHIP_RULES.maxShips;
+      if (kept) p.ships.push({ ...newShip(key, type, name, port), hull: cond.hull, rig: cond.rig, crew: Math.floor(cond.crew) });
+      else p.gold += gold;
+      for (const [item, n] of Object.entries(goods)) add(p, item, n, port, null);
+      p.prizes[key] = { kept, gold: kept ? 0 : gold };
+      return { profile: profile(p), ...p.prizes[key] };
+    },
+    async setHome(id, port) { get(id).homePort = port; },
     async shipAction(id, action, args = {}) {
       if (!Object.hasOwn(shipActions, action)) throw playerError('Unbekannte Aktion.');
       return transaction(id, p => shipActions[action](p, args));

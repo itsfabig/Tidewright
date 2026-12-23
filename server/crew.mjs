@@ -146,6 +146,7 @@ export function planCrew(all, { action, args }, { profile, port, now, timeScale 
     if (s.id === profile.activeShip) throw playerError('Dieses Schiff führst du selbst. Übernimm zuerst das Kommando auf einem anderen.');
     if (s.port !== port) throw playerError(`Die ${s.name} liegt in ${portName(s.port)}. Übergeben kannst du nur Schiffe in deinem Hafen.`);
     if (profile.items.some(i => i.ship === s.id && isCargo(i.type))) throw playerError(`Räum zuerst den Laderaum der ${s.name}.`);
+    if (all.troops.aboard[s.id]) throw playerError(`An Bord der ${s.name} sind noch Truppen. Bring sie zuerst in deinem Heimathafen von Bord.`);
     e.ship = C.shipFor(s, profile.items);
     e.on = e.role === 'krieger';
     return { ships: { assign: { ship: s.id, captain: String(e.id) } }, message: `${e.name} führt jetzt die ${s.name}.` };

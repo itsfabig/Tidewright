@@ -34,10 +34,10 @@ import { sailTo, courseTo, helm, fleeCourse, rayClear, bearingTo } from '../src/
 import { weatherAt } from '../src/world/weather.js';
 import { createMerchantHelm, segDist } from './merchant.mjs';
 
-/** Händlertypen: Mannschaft, Kanonen je Seite, Laderaum, wann die Flagge gestrichen wird */
+/** Händlertypen: Mannschaft, Kanonen je Seite, Laderaum, wann die Flagge gestrichen wird. prize: Schiffstyp, den ein Spieler nach dem Entern bekommt */
 export const TRADER_TYPES = {
-  klein: { label: 'Schoner', crew: 90, guns: 3, cap: 80, speed: 0.95, strikeHull: 0.5, strikeCrew: 0.5, fights: false },
-  gross: { label: 'Ostindienfahrer', crew: 180, guns: 8, cap: 140, speed: 0.88, strikeHull: 0.25, strikeCrew: 0.3, fights: true },
+  klein: { label: 'Schoner', crew: 90, guns: 3, cap: 80, speed: 0.95, strikeHull: 0.5, strikeCrew: 0.5, fights: false, prize: 'schaluppe' },
+  gross: { label: 'Ostindienfahrer', crew: 180, guns: 8, cap: 140, speed: 0.88, strikeHull: 0.25, strikeCrew: 0.3, fights: true, prize: 'brigg' },
 };
 
 /**
@@ -196,6 +196,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
     const s = ctx.spawnShip({ id: `h${++serial}`, team: 'haendler', kind: 'trader', name: npc.name,
       x: sp.x, y: sp.y, heading: sp.heading, crew: t.crew, guns: t.guns, cap: t.cap, speedMul: t.speed });
     npc.shipId = s.id;
+    s.prize = { type: t.prize };
     const h = ctx.hold(s.id);
     const items = {};
     let gold = 0;

@@ -88,6 +88,8 @@ export function createObserver({ world, now = () => Date.now() }) {
           : `${shipName(e.ship)} läuft leer in ${portName(e.port)} ein`, { port: e.port, ...at });
       } else if (e.type === 'struck') note('kampf', `${shipName(e.ship)} streicht die Flagge`, { ship: e.ship, ...at });
       else if (e.type === 'sunk') note('kampf', `${shipName(e.ship)} sinkt`, { ship: e.ship, ...at });
+      else if (e.type === 'captured') note('kampf', `${shipName(e.by)} entert ${e.name}${e.fell ? `, ${e.fell} Mann gefallen` : ''}`, { ship: e.by, ...at });
+      else if (e.type === 'repelled') note('kampf', `${e.name} schlägt die Enterer von ${shipName(e.by)} zurück`, { ship: e.by, ...at });
       else if (e.type === 'victory') note('kampf', `${shipName(e.ship)} besiegt ${e.victim}${e.bounty ? ` (${e.bounty} Gold Kopfgeld)` : ''}`, { ship: e.ship, ...at });
       else if (e.type === 'loot') note('kampf', `${shipName(e.ship)} sammelt Beute: ${goodsText(e.items)}`, { ship: e.ship, ...at });
       else if (e.type === 'mastFall' && e.storm) note('wetter', `${shipName(e.ship)} verliert im Sturm den ${e.name}`, { ship: e.ship, ...at });

@@ -59,6 +59,7 @@ export function createFleet(ctx, { presence = () => null, shipOf = () => null, o
       name: `${o.ship.name} (${o.name})`, x: sp.x, y: sp.y, heading: sp.heading, hull: o.ship.type, cap: o.cap, speedMul: speed,
       loadout: { ...o.ship.cond, ammo: { round: o.ship.ammo.rundkugel, chain: o.ship.ammo.kettenkugel, grape: o.ship.ammo.kartaetsche } },
     });
+    s.prize = { ransom: !!o.ship.insured };
     if (b.reload) s.reloadMul = 1 + b.reload;
     if (b.board) s.crewMul = 1 + b.board;
     if (b.repair) s.repairMul = 1 + b.repair;
