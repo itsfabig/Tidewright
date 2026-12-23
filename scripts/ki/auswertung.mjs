@@ -5,6 +5,7 @@
 // =====================================================================
 
 import { GOODS, ISLANDS, WORKSHOP_TYPES } from '../../src/config/wirtschaft.js';
+import { EMPIRE_SHIPS } from '../../src/config/reich.js';
 import * as Eco from '../../src/world/economy.js';
 import { unitPrice } from '../../src/port/rules.js';
 import { ROLES } from '../../src/config/mannschaft.js';
@@ -101,7 +102,7 @@ export function createMeter({ server, accounts, crew }) {
         return { ...l, owner: stats.name, style: stats.style, hours, profit, perHour: hours > 0 ? profit / hours : 0, invest: l.build + l.upgradeGold + l.upgradeGoods };
       });
     });
-    return { samples, lines, halts, jam, players, shops };
+    return { samples, lines, halts, jam, players, shops, empire: server.world.empire?.stats ?? null };
   }
   return { sample, finish };
 }
@@ -149,7 +150,7 @@ export function summarize(r) {
 const f = (n, d = 0) => n.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 const pct = n => `${f(n * 100)} %`;
 const FLOWS = {
-  verkauf: 'Verkauf', stadtauftrag: 'Bonus aus Stadtaufträgen', kopfgeld: 'Kopfgeld', tagesauftrag: 'Tagesaufträge (Gold)', tagesware: 'Tagesaufträge (Ware verkauft)', post: 'Postfahrten', einkauf: 'Einkauf',
+  verkauf: 'Verkauf', stadtauftrag: 'Bonus aus Stadt- und Reichsaufträgen', kopfgeld: 'Kopfgeld', tagesauftrag: 'Tagesaufträge (Gold)', tagesware: 'Tagesaufträge (Ware verkauft)', post: 'Postfahrten', einkauf: 'Einkauf',
   ausruestung: 'Mannschaft, Proviant, Munition', reparatur: 'Reparatur', werkstatt: 'Werkstattbau', ausbau: 'Ausbau', ausbaumaterial: 'Material für Ausbau',
   schiffe: 'Schiffskauf', versicherung: 'Versicherung (Saldo)', blockade: 'Proviant und Munition weggekauft', notration: 'Notrationen', handgeld: 'Angestellte eingestellt', mannschaft: 'Mannschaftskasse (Saldo)', kasse: 'Werkstattkassen (Saldo)',
 };
@@ -223,6 +224,11 @@ export function printReport(r) {
     }
     const all = sum(r.halts);
     out(`Zustand: ${Object.entries(r.halts).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${WS.HALT[k] ?? 'läuft'} ${pct(n / all)}`).join(' · ')}`);
+  }
+  if (r.empire) {
+    const e = r.empire, list = o => Object.entries(o).map(([t, n]) => `${f(n)} ${EMPIRE_SHIPS[t].name}`).join(', ') || 'nichts';
+    out(`\nDas Reich: bestellt ${list(e.lost)} · gebaut ${list(e.built)} · Bauzeit ${f(median(e.minutes))} Minuten (Median)`);
+    out(`Material: ${Object.entries(e.used).map(([i, n]) => `${f(n)} ${GOODS[i].name}${e.delivered[i] ? ` (${pct(e.delivered[i] / n)} von Spielern)` : ''}`).join(', ')}`);
   }
   out('\nWare         Preisniveau  Lager (Normalbestand = 100 %)  Hafen leer');
   for (const i in GOODS) out(`${GOODS[i].name.padEnd(12)} ${pct(z.level[i]).padStart(11)} ${pct(z.stock[i]).padStart(30)} ${pct(z.empty[i]).padStart(11)}`);

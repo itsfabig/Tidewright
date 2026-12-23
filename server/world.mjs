@@ -22,7 +22,8 @@ import * as Sim from '../src/sim/index.js';
 import { MAP, DOCK_RADIUS, islandById, isBlocked, safeZoneAt } from '../src/world/map.js';
 import * as Eco from '../src/world/economy.js';
 import { createWeather, updateWeather, spawnCell, stormDamage, prudentSail, WEATHER_TYPES, JURY_RIG } from '../src/world/weather.js';
-import { createNpcs } from './npc.mjs';
+import { createNpcs, NPC_RULES } from './npc.mjs';
+import { createEmpire } from './empire.mjs';
 import { createCaptains } from './captains.mjs';
 import { createFleet } from './fleet.mjs';
 import { createConvoys } from './convoys.mjs';
@@ -110,6 +111,8 @@ const emptyInput = () => ({ rudder: 0, aim: null, sailSet: null, fire: null, amm
  *   weather       true (Standard), false (immer schön) oder eine Wetterart (WEATHER_TYPES), die sofort vor Port Royal liegt
  *   captains      Freie Kapitäne: Optionen für createCaptains (captains.mjs) oder false (Standard)
  *   fleet         Schiffe der angestellten Kapitäne: Optionen für createFleet (fleet.mjs) oder false (Standard)
+ *   empire        true: Das Reich baut verlorene Händler neu und hat Kriegsschiffe (empire.mjs), false (Standard): nichts davon
+ *   onEmpire(text, port) Neues von den Baustellen des Reichs, für den Beobachter
  *   onConvoy      Geleitschutz vorbei, siehe onEnd in convoys.mjs
  *   onVoyageEnd({ playerId, voyage, ship, port, outcome, cargo })
  *       Eine Fahrt ist vorbei: 'angelegt' (in einen Hafen gesegelt),
@@ -119,7 +122,7 @@ const emptyInput = () => ({ rudder: 0, aim: null, sailSet: null, fire: null, amm
  *   onEvents(list) alle Ereignisse der Welt, etwa zehnmal pro Sekunde
  *       (für den Beobachter-Modus, server/observer.mjs)
  */
-export function createWorld({ random = Math.random, economy = null, economySpeed = 1, npcs = {}, captains: freeCaptains = false, fleet = false, weather = true, discoveries = true, onVoyageEnd = null, onEvents = null, onConvoy = () => {} } = {}) {
+export function createWorld({ random = Math.random, economy = null, economySpeed = 1, npcs = {}, captains: freeCaptains = false, fleet = false, weather = true, discoveries = true, empire = false, onEmpire = () => {}, onVoyageEnd = null, onEvents = null, onConvoy = () => {} } = {}) {
   const map = MAP;
   const state = Sim.createState((random() * 2 ** 31) | 0);
   Object.assign(state, { ships: [], map: map.id, openWorld: true, crates: [], nextCrateId: 1 });
@@ -166,7 +169,11 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     state, map, eco, random, spawnShip, removeShip, addCrate, dangerZones, updateLoad,
     hold: id => holds.get(id),
   };
-  const npcCtl = npcs === false ? null : createNpcs(npcCtx, npcs);
+  const empireCtl = empire && npcs !== false ? createEmpire(npcCtx, {
+    traders: (npcs.traders ?? NPC_RULES.traders).length, onEvent: onEmpire, onBuilt: (slot, port) => npcCtl.built(slot, port),
+  }) : null;
+  const npcCtl = npcs === false ? null : createNpcs({ ...npcCtx, empire: empireCtl }, npcs);
+  if (empireCtl) npcCtl.markLost(empireCtl.missing);
   const captainCtl = freeCaptains ? createCaptains(npcCtx, freeCaptains) : null;
   const sites = createDiscoveries(npcCtx);
   /** Wem gehört eine Schatzkarte? Mit Konto dem Kapitän, sonst der Verbindung */
@@ -385,6 +392,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
       fleetCtl?.defeated(s.id);
       convoyCtl.defeated(s.id);
       if (s.kind === 'trader' || s.kind === 'pirate') { npcCtl?.defeated(s.id); captainCtl?.defeated(s.id); }
+      if (s.kind === 'navy') empireCtl?.defeated(s.id);
     }
   }
 
@@ -456,7 +464,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
   /** Ein Simulationstakt. Rückgabe: true, wenn ein Snapshot fällig ist */
   function tick() {
     const extra = [];
-    const commands = { ...npcCtl?.think(TICK, extra), ...captainCtl?.think(TICK, extra), ...fleetCtl?.think(TICK, extra), ...convoyCtl.think(TICK, extra) };
+    const commands = { ...npcCtl?.think(TICK, extra), ...empireCtl?.think(TICK), ...captainCtl?.think(TICK, extra), ...fleetCtl?.think(TICK, extra), ...convoyCtl.think(TICK, extra) };
     for (const [, c] of captains) {
       if (!c.shipId) continue;
       const inp = c.input;
@@ -490,7 +498,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     tickCount++;
     if (tickCount % 10 === 0) collectCrates();
     if (tickCount % 6 === 0) housekeeping();
-    if (tickCount % 60 === 0) Eco.stepEconomy(eco, economySpeed / 60, captains.size);
+    if (tickCount % 60 === 0) { Eco.stepEconomy(eco, economySpeed / 60, captains.size); empireCtl?.update(); }
     if (tickCount % SNAPSHOT_EVERY === 0) { distributeEvents(); return true; }
     return false;
   }
@@ -626,6 +634,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
       if (c) { c.auto = null; c.shipId = null; c.voyage = null; }
     },
     npcs: npcCtl,
+    empire: empireCtl,
     captains: captainCtl,
     fleet: fleetCtl,
     convoys: convoyCtl,

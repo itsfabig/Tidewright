@@ -260,15 +260,16 @@ export function createCharters({ eco, captains, orders, onNews = () => {}, note 
   function arrived({ captain, job: ch, port, cargo }) {
     const lost = total(ch.cargo) - total(cargo);
     const short = lost > 0 ? ` ${lost} Stück gingen auf der Flucht über Bord.` : '';
-    let gold = 0, bonus = 0, text;
+    let gold = 0, bonus = 0, bonusFor = '', text;
     if (!total(ch.cargo)) text = `${captain.name} ist in ${portName(port)} angekommen.`;
     else if (ch.sell || !ch.owner) {                            // ohne Besitzer (Gast ist weg) bleibt die Ware auf der Insel
       for (const [item, n] of Object.entries(cargo)) {
-        bonus += ch.owner ? orders.deliver(port, item, n).gold : 0;
+        const extra = ch.owner ? orders.deliver(port, item, n) : null;
+        if (extra?.gold) { bonus += extra.gold; bonusFor = extra.text; }
         gold += Eco.sell(eco(), port, item, n);
       }
       gold += bonus;
-      text = `${captain.name} hat in ${portName(port)} ${goodsText(cargo) || 'nichts'} für ${gold} Gold verkauft${bonus ? `, davon ${bonus} Gold Bonus für den Stadtauftrag` : ''}.${short}`;
+      text = `${captain.name} hat in ${portName(port)} ${goodsText(cargo) || 'nichts'} für ${gold} Gold verkauft${bonus ? `, davon ${bonus} Gold Bonus für ${bonusFor}` : ''}.${short}`;
     } else text = `${captain.name} ist in ${portName(port)} angekommen. ${goodsText(cargo) || 'Nichts'} liegt in deinem Hafenlager.${short}`;
     note(`${captain.name} bringt ${goodsText(cargo) || 'nichts'} für ${ch.ownerName} nach ${portName(port)}${ch.sell ? ` und verkauft es für ${gold} Gold` : ''}`, port);
     ch.result = { outcome: 'angekommen', port, gold, goods: ch.sell ? {} : cargo, text, bad: lost > 0 };

@@ -36,7 +36,7 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
   const canvas = el('canvas');
   canvas.setAttribute('aria-label', 'Seekarte: Hafen oder Punkt auf dem Meer antippen');
   const ports = el('div', 'chart-ports'), info = el('p', 'chart-info'), acts = el('div', 'chart-acts'), legend = el('div', 'chart-legend');
-  for (const [cls, text] of [['haendler', 'Händler'], ['piraten', 'Piraten'], ['enemy', 'Spieler'], ['mine', 'Deine Leute'], ['kiste', 'Treibgut'], ['wrack', 'Wrack'], ['schatz', 'Dein Schatz'], ['riff', 'Riff'], ['zone', 'Schutzzone'], ['rand', 'Dahinter: starke Piraten']]) {
+  for (const [cls, text] of [['haendler', 'Händler'], ['reich', 'Kriegsschiffe des Reichs'], ['piraten', 'Piraten'], ['enemy', 'Spieler'], ['mine', 'Deine Leute'], ['kiste', 'Treibgut'], ['wrack', 'Wrack'], ['schatz', 'Dein Schatz'], ['riff', 'Riff'], ['zone', 'Schutzzone'], ['rand', 'Dahinter: starke Piraten']]) {
     const item = el('span', '', text);
     item.prepend(el('i', cls)); legend.append(item);
   }

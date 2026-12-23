@@ -139,7 +139,7 @@ export function toView(state, myId) {
  *    vollständigen Schiffen ergänzt (aus dem letzten Stand oder frisch),
  *    damit Renderer und Vorhersage überall dieselben Felder finden.
  *  * Das eigene Schiff heißt 'player', sein Team 'player'. Andere Spieler
- *    bekommen das Team 'enemy', Händler und Piraten behalten ihres. Schiffe der
+ *    bekommen das Team 'enemy', Händler und Piraten behalten ihres, Kriegsschiffe des Reichs bekommen 'reich'. Schiffe der
  *    eigenen Kapitäne (mine) gehören zum Team 'player' und sind nie der Gegner.
  *  * Liegt man im Hafen, steht ein unsichtbares Kamera-Schiff (ghost) vor
  *    der Einfahrt, damit Renderer und HUD weiter ein 'player' finden.
@@ -163,7 +163,7 @@ export function toWorldView(msg, cache, createShip) {
   cache.clear();
   for (const [k, v] of next) cache.set(k, v);
 
-  const teamOf = s => (s.id === myId || s.mine ? 'player' : s.kind === 'trader' || s.kind === 'pirate' ? s.team : 'enemy');
+  const teamOf = s => (s.id === myId || s.mine ? 'player' : s.kind === 'navy' ? 'reich' : s.kind === 'trader' || s.kind === 'pirate' ? s.team : 'enemy');
   const ids = { [myId]: 'player' };
   for (const s of state.ships) { s.team = teamOf(s); if (s.id === myId) s.id = 'player'; }
   if (!myId) {

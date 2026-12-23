@@ -33,7 +33,7 @@
 //   { type: 'resumed', ok, port, sea, ... }                  Antwort auf resume (ok: false = Fahrt gibt es nicht mehr)
 //   { type: 'snapshot', you, focus, hold, auto, state, events }     5-10-mal pro Sekunde, nur die Umgebung
 //        mit ?delta in der Adresse: ships statt state.ships, nur Änderungen (src/net/snapshot.js)
-//   { type: 'port', profile, port, home, towns, market, board, orders, mail, forecast, message?, error? }
+//   { type: 'port', profile, port, home, towns, market, board, orders, empire, mail, forecast, message?, error? }
 //   { type: 'sailed', profile, mail } oder { type: 'sailed', error }
 //   { type: 'autopilot', error }           Kurs abgelehnt (sonst steht er im nächsten Snapshot unter auto)
 //   { type: 'docked', port, outcome, wins, gold, mail, mailLost, cargo, profile, lost? }   (mail: Lohn der Postfahrt)
@@ -60,6 +60,7 @@ import { sanitizeCharterRequest, createCharters } from './charters.mjs';
 import { sanitizeDailyRequest, createDaily } from './daily.mjs';
 import { createOrders, mailOffers } from './orders.mjs';
 import { SHIP_TYPES, insuranceCost, insurancePays, resaleValue, builtIn, insurable, freeCover, sellable, randomShipName } from '../src/config/schiffe.js';
+import { EMPIRE } from '../src/config/reich.js';
 import { loadEnv } from './env.mjs';
 import { createAccounts, createMemoryAccounts, supabaseConfigFromEnv } from './accounts.mjs';
 import { MAP, islandById } from '../src/world/map.js';
@@ -135,7 +136,8 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     try { saved = await accounts.loadWorld(); } catch (err) { log(`Wirtschaft nicht geladen (${err.message}), starte frisch.`); }
   }
   const world = createWorld({
-    economy: saved, onVoyageEnd, onEvents: list => { observer.worldEvents(list); daily.worldEvents(list); }, onConvoy: e => daily.convoyEnd(e), ...worldOpts,
+    economy: saved, onVoyageEnd, onEvents: list => { observer.worldEvents(list); daily.worldEvents(list); }, onConvoy: e => daily.convoyEnd(e),
+    empire: worldOpts.npcs === undefined, onEmpire: (text, port) => observer.note('reich', text, { port }), ...worldOpts,
     captains: worldOpts.captains === false ? { pool: [] } : { ...worldOpts.captains, onArrive: e => charters.arrived(e), onLost: e => charters.lost(e), onShelter: e => charters.shelter(e) },
     fleet: { presence, onDock: (u, r) => crew.onDock(u, r), onLost: u => crew.onLost(u), onWin: (u, w) => crew.onWin(u, w) },
   });
@@ -146,7 +148,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
   }
   const observer = createObserver({ world });
   const orders = createOrders({
-    eco: () => world.economy, now: () => world.state.time,
+    eco: () => world.economy, now: () => world.state.time, empire: () => world.empire,
     onEvent: (text, port) => observer.note('auftrag', text, { port }),
   });
   const workshops = createWorkshops({
@@ -446,8 +448,11 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       port: { id: isl.id, remote, name: isl.name, character: isl.character, ...Eco.islandInfo(world.economy, isl.id) },
       market: Eco.marketView(world.economy, port).map(m => {
         const o = orders.find(port, m.item);
-        return o ? { ...m, order: { left: o.left, bonus: o.bonus } } : m;
+        if (o) return { ...m, order: { left: o.left, bonus: o.bonus } };
+        const left = world.empire?.seeks(port, m.item);
+        return left ? { ...m, empire: { left, bonus: EMPIRE.bonus } } : m;
       }),
+      empire: world.empire?.view() ?? null,
       orders: orders.view(),
       forecast: forecast(world.state, MAP),
       mail: { current: orders.mailOf(conn.captain), offers: remote ? [] : mailOffers(port) },
@@ -507,8 +512,8 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     world.economy.ports[port].stock[item] += n;                   // die Ware kommt auf der Insel an
     observer.note('handel', `${who(conn)} verkauft in ${islandById(port).name}: ${goodsText({ [item]: n })} für ${gold} Gold`, { port });
     if (!bonus.n) return res;
-    observer.note('auftrag', `${who(conn)} liefert ${goodsText({ [item]: bonus.n })} für den Stadtauftrag in ${islandById(port).name}, ${bonus.gold} Gold Bonus`, { port });
-    return { ...res, message: `${res.message ?? 'Verkauft.'} Davon ${bonus.gold} Gold Bonus für den Stadtauftrag.` };
+    observer.note('auftrag', `${who(conn)} liefert ${goodsText({ [item]: bonus.n })} für ${bonus.text} in ${islandById(port).name}, ${bonus.gold} Gold Bonus`, { port });
+    return { ...res, message: `${res.message ?? 'Verkauft.'} Davon ${bonus.gold} Gold Bonus für ${bonus.text}.` };
   }
 
   /**

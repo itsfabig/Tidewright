@@ -140,12 +140,13 @@ export const WORKSHOP_TYPES = {
 /**
  * Grundbedarf jeder Insel pro 1000 Einwohner und Minute. food: Fisch und
  * Getreide zusammen, gegenseitig austauschbar. Dazu kommen die Eingänge
- * der eigenen Produktion.
+ * der eigenen Produktion. Holz, Eisen, Segeltuch und andere Schiffbauwaren
+ * fehlen mit Absicht: Sie verbraucht nur, wer wirklich baut oder repariert,
+ * also Spieler und das Reich (src/config/reich.js).
  */
 export const DEMAND = {
   food: 4,
-  holz: 1.2, holzkohle: 0.3, planken: 0.3, tauwerk: 0.2, segeltuch: 0.25, tuch: 0.1,
-  eisen: 0.1, hanf: 0.2, werkzeug: 0.15, rumpfteile: 0.08, kanone: 0.03,
+  tuch: 0.1, werkzeug: 0.15,
   proviant: 0.4, rundkugel: 2, kettenkugel: 0.5, kartaetsche: 0.5,
   zucker: 0.5, rum: 0.5, tabak: 0.5, zigarren: 0.3, kleidung: 0.25,
 };

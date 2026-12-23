@@ -10,7 +10,7 @@
 
 import { GOODS } from '../config/wirtschaft.js';
 import { dangerLabel, purseFor } from '../config/kapitaene.js';
-import { buyTotal, sellTotal } from '../port/rules.js';
+import { buyTotal, sellTotal, yardBonus } from '../port/rules.js';
 import { tavernScene, portrait } from './tavernart.js';
 
 const SAIL_TEXT = ['segelt schlecht am Wind und macht Umwege', 'kommt an, nimmt aber nicht den besten Kurs', 'segelt ordentlich', 'nutzt den Wind gut', 'holt aus jedem Wind das Beste heraus'];
@@ -72,6 +72,8 @@ export function createTavernScreen(ui) {
   // ------------------------------------------------------------ Auftrag
 
   const orderFor = (port, item) => ui.data().orders.find(o => o.port === port && o.item === item);
+  /** Sucht die Werft des Reichs dort diese Ware? Dann gibt es einen Aufschlag */
+  const yardAt = (port, item) => { const e = ui.data().empire, s = e?.sites.find(x => x.port === port); return s && { left: s.left[item] ?? 0, bonus: e.bonus }; };
   /** Marktzeile einer Ware in einem anderen Hafen, nach der Preistafel */
   function marketAt(port, item) {
     const p = ui.data().board?.[port]?.prices[item];
@@ -89,7 +91,7 @@ export function createTavernScreen(ui) {
   /** Erlös am Ziel, geschätzt mit den Preisen von jetzt */
   function proceeds(dest, item, n) {
     const m = marketAt(dest, item), o = m?.order;
-    return m && n ? sellTotal(m, n) + (o ? Math.min(n, o.left) * o.bonus : 0) : 0;
+    return m && n ? sellTotal(m, n) + (o ? Math.min(n, o.left) * o.bonus : yardBonus(m, n, yardAt(dest, item))) : 0;
   }
   const income = leg => Object.entries(allOf(leg.cargo)).reduce((a, [i, n]) => a + proceeds(leg.to, i, n), 0);
   const purchase = leg => Object.entries(leg.cargo.market).reduce((a, [i, n]) => a + buyTotal(leg.market(i), n), 0);

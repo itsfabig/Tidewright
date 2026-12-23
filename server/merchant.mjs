@@ -43,6 +43,7 @@ export function createMerchantHelm(ctx, R) {
     let best = null, bd = Infinity;
     for (const o of ctx.state.ships) {
       if (!o.alive || o.id === s.id || o.team === s.team) continue;
+      if (o.kind === 'navy' && s.lastHitBy !== o.id) continue;       // Kriegsschiffe des Reichs sind keine Gefahr
       const d = dist(o, s);
       if (d > R.threatRange * sight * 1.3) continue;
       // Wie schnell kommt das andere Schiff näher?

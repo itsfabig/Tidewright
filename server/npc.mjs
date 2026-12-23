@@ -94,6 +94,7 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
  *   hold(shipId) -> { items, cap } (Laderaum)
  *   addCrate(x, y, items)
  *   dangerZones: [{ x, y, until }]
+ *   empire: Das Reich (empire.mjs) baut verlorene Händler neu, oder null: Sie kommen von selbst wieder
  */
 export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {}) {
   const { map, random } = ctx;
@@ -370,6 +371,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
         } else spawnPirate(npc);
         continue;
       }
+      if (npc.state === 'lost') continue;
       const s = ship(npc);
       if (!s || !s.alive) continue;
       if (npc.role === 'trader') {
@@ -399,6 +401,8 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
     if (!npc) return;
     npc.shipId = null;
     if (npc.role === 'trader') {
+      const slot = list.indexOf(npc);
+      if (ctx.empire?.traderLost(slot, npc.type, TRADER_NAMES[slot % TRADER_NAMES.length])) { npc.state = 'lost'; return; }
       npc.state = 'docked'; npc.port = pick(map.islands).id; npc.timer = R.traderRespawn;
     } else {
       npc.state = 'dead'; npc.timer = PIRATE_TYPES[npc.type].respawn;
@@ -407,6 +411,10 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
 
   return {
     list, think, defeated,
+    /** Schiffe, die das Reich beim Speichern gerade baute, fehlen auch nach dem Neustart */
+    markLost(missing) { list.forEach((n, slot) => { if (n.role === 'trader' && missing('trader', slot)) n.state = 'lost'; }); },
+    /** Das Reich hat einen Händler neu gebaut, er liegt in diesem Hafen */
+    built(slot, port) { Object.assign(list[slot], { state: 'docked', port, timer: 10 }); },
     /** Kurzer Überblick für Tests und Logs */
     describe: () => list.map(n => ({ name: n.name, role: n.role, type: n.type ?? null, state: n.state, port: n.port, dest: n.dest, ship: n.shipId, threat: n.threat ?? null, target: n.target ?? null })),
   };
