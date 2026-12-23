@@ -32,7 +32,7 @@ import { createDiscoveries } from './discoveries.mjs';
 import { createNests } from './nests.mjs';
 import { createBoarding } from './boarding.mjs';
 import { SALVAGE } from '../src/config/pve.js';
-import { NESTS } from '../src/config/truppen.js';
+import { NESTS, FORT } from '../src/config/truppen.js';
 import { SHIP_RUM } from '../src/config/wirtschaft.js';
 import { setCourse, steer } from './autopilot.mjs';
 
@@ -116,7 +116,10 @@ const emptyInput = () => ({ rudder: 0, aim: null, sailSet: null, fire: null, amm
  *   weather       true (Standard), false (immer schön) oder eine Wetterart (WEATHER_TYPES), die sofort vor Port Royal liegt
  *   captains      Freie Kapitäne: Optionen für createCaptains (captains.mjs) oder false (Standard)
  *   fleet         Schiffe der angestellten Kapitäne: Optionen für createFleet (fleet.mjs) oder false (Standard)
- *   nests         Piratennester (Standard an, false: keine, für Tests)
+ *   nests         Piratennester und Piratenfestung (Standard an, false: keine, für Tests)
+ *   clock()       Uhrzeit in ms für die Pausen verborgener Orte (Standard: Weltzeit)
+ *   onPlace(Kapitän, Ort, eintrag)  verborgener Ort entdeckt oder besucht (discoveries.mjs)
+ *   onFort(besetzt) Piratenfestung erobert (false) oder wieder besetzt (true)
  *   army          Anschluss an die Armee der Spieler: createTroops (troops.mjs). Truppen an Bord stehen in voyage.troops
  *   empire        true: Die Reiche bauen verlorene Händler neu und haben Kriegsschiffe (empire.mjs), false (Standard): nichts davon
  *   onEmpire(text, port) Neues von den Baustellen der Reiche, für den Beobachter
@@ -129,7 +132,7 @@ const emptyInput = () => ({ rudder: 0, aim: null, sailSet: null, fire: null, amm
  *   onEvents(list) alle Ereignisse der Welt, etwa zehnmal pro Sekunde
  *       (für den Beobachter-Modus, server/observer.mjs)
  */
-export function createWorld({ random = Math.random, economy = null, economySpeed = 1, npcs = {}, captains: freeCaptains = false, fleet = false, weather = true, discoveries = true, nests: withNests = true, army = undefined, empire = false, onEmpire = () => {}, onVoyageEnd = null, onEvents = null, onConvoy = () => {} } = {}) {
+export function createWorld({ random = Math.random, economy = null, economySpeed = 1, npcs = {}, captains: freeCaptains = false, fleet = false, weather = true, discoveries = true, nests: withNests = true, clock = undefined, onPlace = undefined, onFort = () => {}, army = undefined, empire = false, onEmpire = () => {}, onVoyageEnd = null, onEvents = null, onConvoy = () => {} } = {}) {
   const map = MAP;
   const state = Sim.createState((random() * 2 ** 31) | 0);
   Object.assign(state, { ships: [], map: map.id, openWorld: true, crates: [], nextCrateId: 1 });
@@ -185,13 +188,16 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
   const npcCtl = npcs === false ? null : createNpcs({ ...npcCtx, empire: empireCtl }, npcs);
   if (empireCtl) npcCtl.markLost(empireCtl.missing);
   const captainCtl = freeCaptains ? createCaptains(npcCtx, freeCaptains) : null;
-  const sites = createDiscoveries(npcCtx);
+  const sites = createDiscoveries(npcCtx, { clock, onPlace });
   /** Wem gehört eine Schatzkarte? Mit Konto dem Kapitän, sonst der Verbindung */
   const ownerKey = (playerId, voyage) => voyage?.captain ?? playerId;
   const convoyCtl = createConvoys(npcCtx, { shipOf: id => captains.get(id)?.shipId ?? null, joined: id => captains.has(id), onEnd: e => onConvoy(e) });
   const fleetCtl = fleet ? createFleet(npcCtx, { shipOf: id => captains.get(id)?.shipId ?? null, ...fleet }) : null;
 
-  const nests = withNests ? createNests(npcCtx, { busy: () => army?.islets() ?? new Set() }) : null;
+  const nests = withNests ? createNests(npcCtx, {
+    busy: () => army?.islets() ?? new Set(),
+    onFort(held) { for (const [, c] of captains) c.pending.push({ type: 'fort', held, minutes: held ? 0 : FORT.calmMinutes }); onFort(held); },
+  }) : null;
   const boarding = createBoarding(npcCtx, {
     nests, army,
     crewOf(playerId) { const c = captains.get(playerId), ship = c?.shipId && Sim.getShip(state, c.shipId); return ship ? { ship, voyage: c.voyage } : null; },
@@ -238,7 +244,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     holds.get(s.id).items = { ...(voyage.cargo ?? {}) };
     if (voyage.prize) s.prize = voyage.prize;
     c.shipId = s.id; c.input = emptyInput();
-    c.voyage = { ...voyage, origin: portId, since: state.time, wins: 0, gold: 0 };
+    c.voyage = { ...voyage, places: voyage.places ?? {}, origin: portId, since: state.time, wins: 0, gold: 0 };
     updateLoad(s);
     return s.id;
   }
@@ -544,7 +550,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     takePlanks(all);
     if (discoveries) {
       const crews = [];
-      for (const [playerId, c] of captains) { const s = c.shipId && Sim.getShip(state, c.shipId); if (s) crews.push({ key: ownerKey(playerId, c.voyage), ship: s }); }
+      for (const [playerId, c] of captains) { const s = c.shipId && Sim.getShip(state, c.shipId); if (s) crews.push({ key: ownerKey(playerId, c.voyage), ship: s, places: c.voyage.places }); }
       sites.update(TICK, crews, all);
     }
     runWeather(all);
@@ -642,7 +648,8 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
         result: null, winner: null, resultTime: 0,
         ships, balls: state.balls.filter(near),
         crates: state.crates.filter(o => dist(o, f) < W.far).map(o => ({ id: o.id, x: Math.round(o.x), y: Math.round(o.y), n: total(o.items) })),
-        sites: sites.seenFrom(f, ownerKey(playerId, c.voyage)),
+        sites: sites.seenFrom(f, ownerKey(playerId, c.voyage), c.voyage?.places),
+        fort: nests?.fortView() ?? null,
         nests: nests?.seenBy(c.voyage && army ? army.raidOf(c.voyage.captain) : null) ?? [],
       },
       events: c.pending,
@@ -664,7 +671,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
         result: null, winner: null, resultTime: 0,
         ships: state.ships.map(fullShip), balls: state.balls,
         crates: state.crates.map(o => ({ id: o.id, x: Math.round(o.x), y: Math.round(o.y), n: total(o.items), items: { ...o.items } })),
-        sites: sites.all(), nests: nests?.all() ?? [],
+        sites: sites.all(), nests: nests?.all() ?? [], fort: nests?.fortView() ?? null,
       },
       holds: Object.fromEntries([...holds].map(([id, h]) => [id, { items: { ...h.items }, cap: h.cap }])),
       captains: [...captains].filter(([, c]) => c.shipId).map(([playerId, c]) => ({

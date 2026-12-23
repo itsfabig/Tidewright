@@ -50,4 +50,5 @@
   body.touch .ruhig #troopBar,body.touch .ruhig~#troopBar{bottom:calc(250px + env(safe-area-inset-bottom))}
   body.touch #seaStatus .truppen{display:none}
 }
+.chart-legend .ort{background:none;border:2px solid #d8c2ff}
 .chart-legend .nest{height:8px;border-radius:0;background:#16110d;border:1px solid #ff8a70}

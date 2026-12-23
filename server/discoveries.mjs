@@ -10,12 +10,16 @@
 // Schatz hebt oder sein Schiff verliert. Sie liegt im Speicher des Servers
 // und ist nach einem Neustart weg, wie die Post.
 //
+// Verborgene Orte (MAP.hidden) kennt ein Kapitän erst, wenn er selbst dort
+// war. Vorher schickt der Server nichts davon. Was er kennt, steht in
+// voyage.places und wird mit seinen Werkstätten gespeichert (src/pve/places.js).
+//
 // Zahlen: src/config/entdeckungen.js. Bergen können nur Spieler.
 // =====================================================================
 
 import { isBlocked, dangerAt, coveById, safeZoneAt } from '../src/world/map.js';
 import { GOODS } from '../src/world/economy.js';
-import { SALVAGE_WORK as WORK, WRECK, TREASURE } from '../src/config/entdeckungen.js';
+import { SALVAGE_WORK as WORK, WRECK, TREASURE, PLACES } from '../src/config/entdeckungen.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -27,12 +31,17 @@ export function lootOf(goods, value, random) {
   return items;
 }
 
-/** ctx: { state, map, random(), addCrate(x, y, items, life) } wie bei createNpcs (npc.mjs) */
-export function createDiscoveries(ctx) {
+/**
+ * ctx: { state, map, random(), addCrate(x, y, items, life) } wie bei createNpcs (npc.mjs).
+ * clock(): Uhrzeit in ms für die Pausen der verborgenen Orte. onPlace(Kapitän, Ort, { at, next }): entdeckt oder besucht
+ */
+export function createDiscoveries(ctx, { clock = () => ctx.state.time * 1000, onPlace = () => {} } = {}) {
   const { map, random, state } = ctx;
   const between = ([a, b]) => a + random() * (b - a);
   const slots = WRECK.slots.map(outer => ({ outer, wreck: null, at: 0 }));
   const treasures = new Map();         // Kapitän -> { id, islet, x, y, progress }
+  const works = new Map(), lamps = new Map();       // Kapitän -> { id, p } Arbeit an einem verborgenen Ort, Kapitän -> bis dahin brennt sein Leuchtfeuer
+  const ghost = { ship: null, at: between(PLACES.geist.away) / 2 };
   let serial = 0;
 
   const isOuter = p => !!dangerAt(map, p);
@@ -53,6 +62,53 @@ export function createDiscoveries(ctx) {
     return null;
   }
 
+  /** Das Geisterschiff kommt und geht, nie vor den Augen eines Spielers */
+  function haunt() {
+    if (state.time < ghost.at) return;
+    const seen = p => state.ships.some(s => s.kind === 'player' && dist(s, p) < PLACES.geist.find * 1.5);
+    ghost.at = state.time + 10;
+    if (ghost.ship) {
+      if (seen(ghost.ship)) return;
+      ghost.ship = null; ghost.at = state.time + between(PLACES.geist.away);
+      return;
+    }
+    const cape = map.land.find(l => l.id === map.hidden.find(h => h.id === 'geist').land);
+    const a = random() * Math.PI * 2, r = cape.reach + 200 + random() * 350, x = Math.round(cape.x + Math.sin(a) * r), y = Math.round(cape.y - Math.cos(a) * r), edge = map.margin + 200;
+    if (x < edge || y < edge || x > map.w - edge || y > map.h - edge || isBlocked(map, x, y, 100) || seen({ x, y })) return;
+    ghost.ship = { id: `g${++serial}`, x, y, rot: +(random() * 6.28).toFixed(2) };
+    ghost.at = state.time + between(PLACES.geist.life);
+  }
+
+  /** Verborgene Orte: entdecken und dort arbeiten. c: { key, ship, places } */
+  function explore(c, dt, events) {
+    const s = c.ship;
+    if (!s.alive) return;
+    for (const { id, name, landing } of map.hidden) {
+      const P = PLACES[id], at = id === 'geist' ? ghost.ship : landing;
+      if (!at || dist(s, at) > P.find) continue;
+      let rec = c.places[id];
+      if (!rec) {
+        rec = c.places[id] = { at: clock(), next: 0 };
+        onPlace(c.key, id, rec);
+        events.push({ type: 'found', ship: s.id, place: id, name, x: s.x, y: s.y });
+      }
+      if (rec.next > clock() || !working(s, at)) continue;
+      let w = works.get(c.key);
+      if (w?.id !== id) works.set(c.key, w = { id, p: 0 });
+      if ((w.p += dt / P.seconds) < 1) continue;
+      works.delete(c.key);
+      const first = !rec.next;
+      if (id === 'leuchtturm') {
+        lamps.set(c.key, state.time + P.lampMinutes * 60);
+        const islet = first && !treasures.has(c.key) ? giveMap(c.key).islet : undefined;
+        events.push({ type: 'lamp', ship: s.id, x: s.x, y: s.y, minutes: P.lampMinutes, islet });
+      } else finish(s, id, lootOf(P.goods, first && P.first ? P.first : P.value, random), events);
+      if (id === 'geist') { ghost.ship = null; ghost.at = state.time + between(P.away); continue; }
+      c.places[id] = { ...rec, next: clock() + P.again * 3600000 };
+      onPlace(c.key, id, c.places[id]);
+    }
+  }
+
   /** Kann dieses Schiff hier gerade arbeiten? */
   const working = (s, site) => s.alive && dist(s, site) < WORK.radius && Math.abs(s.speed) < WORK.speed && state.time - s.lastHitAt > WORK.underFire;
 
@@ -62,7 +118,7 @@ export function createDiscoveries(ctx) {
   }
 
   /**
-   * Einmal je Takt. crews: [{ key, ship }] der Spieler auf See (key: Kapitän).
+   * Einmal je Takt. crews: [{ key, ship, places }] der Spieler auf See (key: Kapitän, places: entdeckte Orte).
    * Neue Ereignisse landen in `events`.
    */
   function update(dt, crews, events) {
@@ -92,6 +148,8 @@ export function createDiscoveries(ctx) {
       treasures.delete(key);
       finish(ship, 'schatz', lootOf(TREASURE.goods, TREASURE.value, random), events, { islet: t.islet });
     }
+    haunt();
+    for (const c of crews) explore(c, dt, events);
   }
 
   /** Schatzkarte geben (zu einer bestimmten oder zufälligen Insel) */
@@ -104,18 +162,30 @@ export function createDiscoveries(ctx) {
 
   const view = w => ({ id: w.id, kind: w.kind, x: w.x, y: w.y, rot: w.rot, p: +w.progress.toFixed(2) });
 
+  const viewGhost = p => ({ ...ghost.ship, kind: 'geist', p });
+  /** Entdeckter Ort. wait: Minuten, bis dort wieder etwas zu holen ist */
+  const viewPlace = ({ id, landing: l }, p, wait) => ({ id, kind: id, islet: id, x: l.x, y: l.y, p, wait });
+
   return {
-    slots, treasures, update, giveMap,
+    slots, treasures, update, giveMap, ghost,
     /** Schiff verloren oder Gast weg: Die Karte ist es auch */
-    forget: key => treasures.delete(key),
-    /** Was ein Spieler sieht: Wracks in Sichtweite und seinen eigenen Schatz */
-    seenFrom(p, key) {
-      const list = slots.filter(s => s.wreck && dist(s.wreck, p) < WORK.sight).map(s => view(s.wreck));
+    forget(key) { treasures.delete(key); works.delete(key); lamps.delete(key); },
+    /** Was ein Spieler sieht: Wracks in Sichtweite (mit Leuchtfeuer alle), seinen eigenen Schatz und Orte, die er entdeckt hat */
+    seenFrom(p, key, places = {}) {
+      const lit = lamps.get(key) > state.time, w = works.get(key);
+      const list = slots.filter(s => s.wreck && (lit || dist(s.wreck, p) < WORK.sight)).map(s => view(s.wreck));
+      for (const h of map.hidden) {
+        const rec = places[h.id], done = w?.id === h.id ? +w.p.toFixed(2) : 0;
+        if (!rec) continue;
+        if (h.id !== 'geist') list.push(viewPlace(h, done, Math.ceil(Math.max(0, rec.next - clock()) / 60000)));
+        else if (ghost.ship && dist(ghost.ship, p) < PLACES.geist.find) list.push(viewGhost(done));
+        else list.push({ id: 'geist', kind: 'geist', away: true, x: h.landing.x, y: h.landing.y, p: 0 });
+      }
       const t = treasures.get(key);
       if (t) list.push({ id: t.id, kind: 'schatz', islet: t.islet, x: t.x, y: t.y, p: +t.progress.toFixed(2) });
       return list;
     },
-    /** Alle Wracks für den Beobachter */
-    all: () => slots.filter(s => s.wreck).map(s => view(s.wreck)),
+    /** Alle Wracks und verborgenen Orte für den Beobachter */
+    all: () => [...slots.filter(s => s.wreck).map(s => view(s.wreck)), ...map.hidden.filter(h => h.id !== 'geist').map(h => viewPlace(h, 0, 0)), ...(ghost.ship ? [viewGhost(0)] : [])],
   };
 }

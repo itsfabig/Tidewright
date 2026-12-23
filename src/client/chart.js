@@ -13,7 +13,8 @@ import { NESTS } from '../config/truppen.js';
 import { COURSE_RULES, checkCourse, planRoute, courseSeconds } from '../world/course.js';
 import { sailTrim } from '../world/nav.js';
 import { PARTIES, REALMS } from './parties.js';
-import { drawSea, drawWeather, drawSites, drawNests, drawShips, drawRoute, drawTarget } from './minimap.js';
+import { siteName, waitText } from './discovery.js';
+import { drawSea, drawWeather, drawSites, drawNests, drawFort, drawShips, drawRoute, drawTarget } from './minimap.js';
 
 const PICK = 24;                        // so nah (in Pixeln) muss man einen Hafen oder Punkt treffen
 const DIRS = ['Norden', 'Nordosten', 'Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten'];
@@ -43,7 +44,7 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
     dot.style.background = p.color;
     item.prepend(dot); legend.append(item);
   }
-  for (const [cls, text] of [['kiste', 'Treibgut'], ['wrack', 'Wrack'], ['schatz', 'Dein Schatz'], ['nest', 'Piratennest'], ['riff', 'Riff'], ['zone', 'Schutzzone'], ['rand', 'Starke Piraten']]) {
+  for (const [cls, text] of [['kiste', 'Treibgut'], ['wrack', 'Wrack'], ['schatz', 'Dein Schatz'], ['nest', 'Piratennest'], ['ort', 'Entdeckter Ort'], ['riff', 'Riff'], ['zone', 'Schutzzone'], ['rand', 'Starke Piraten']]) {
     const item = el('span', '', text);
     item.prepend(el('i', cls)); legend.append(item);
   }
@@ -104,7 +105,7 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
     const isl = map.islands.find(i => near(i.port));
     if (isl) return pickPort(isl.id);
     // Wrack, Schatz oder Piratennest angetippt: genau dorthin
-    const site = [...(state?.sites ?? []), ...(state?.nests ?? []).map(n => n.land)].find(near);
+    const site = [...(state?.sites ?? []), ...(state?.nests ?? []).map(n => n.land), map.fort.landing].find(near);
     if (site) { p.x = site.x; p.y = site.y; }
     // Punkte unterwegs kommen vor den Zielhafen
     const port = lastPort();
@@ -123,6 +124,14 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
     return !n ? null : n.kind === 'lager' ? `deine Truppen auf ${coveById(n.islet).name}` : `${L.name} auf ${coveById(n.islet).name} (Kraft ${L.strength})`;
   }
 
+  /** Wrack, Schatz oder entdeckter Ort an diesem Punkt, mit Wartezeit */
+  function placeName(p) {
+    const s = (state?.sites ?? []).find(o => Math.hypot(o.x - p.x, o.y - p.y) < 5);
+    if (s) return `${siteName(s)}${s.away ? ' (hier taucht es manchmal auf)' : s.wait ? ` (wieder etwas zu holen in ${waitText(s.wait)})` : ''}`;
+    const { landing } = map.fort;
+    return state?.fort && Math.hypot(landing.x - p.x, landing.y - p.y) < 5 ? `Piratenfestung (${state.fort.calm ? `erobert, noch ${waitText(state.fort.calm)} ruhig` : 'wird gerade angegriffen'})` : null;
+  }
+
   function refresh() {
     lastDraw = 0;
     const me = player(), port = lastPort();
@@ -139,7 +148,7 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
     let text = 'Wähl einen Hafen oder tippe aufs Meer. Mehrere Punkte fährt der Steuermann nacheinander ab.';
     if (draft.length && me) {
       const path = planRoute(map, me, draft.map(place)), n = draft.filter(p => !p.port).length;
-      const goal = port ? islandById(port).name : nestName(draft.at(-1)) ?? 'Punkt auf See';
+      const goal = port ? islandById(port).name : nestName(draft.at(-1)) ?? placeName(draft.at(-1)) ?? 'Punkt auf See';
       text = `Ziel: ${goal}${n > (port ? 0 : 1) ? `, ${port ? n : n - 1} ${(port ? n : n - 1) > 1 ? 'Punkte' : 'Punkt'} unterwegs` : ''}. Fahrt ${duration(seconds(me, path))}. ${mate ? `${mate.name} steuert.` : 'Selbst gesegelt bist du schneller.'}`;
     }
     info.textContent = note || text;
@@ -165,7 +174,7 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
     }
     if (mail) drawTarget(ctx, k, islandById(mail).port, 12);
     if (me && draft.length) drawRoute(ctx, k, me, planRoute(map, me, draft.map(place)), { dots: 5 });
-    if (state) { drawNests(ctx, k, state, 1.8); drawSites(ctx, k, state, 1.6); }
+    if (state) { drawFort(ctx, k, state, 1.8); drawNests(ctx, k, state, 1.8); drawSites(ctx, k, state, 1.6, size > 300 ? base.taken : null); }
     drawShips(ctx, k, state, 1.5);
   }
 

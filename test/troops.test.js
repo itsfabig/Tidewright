@@ -6,10 +6,11 @@ import assert from 'node:assert/strict';
 import * as Sim from '../src/sim/index.js';
 import * as Eco from '../src/world/economy.js';
 import * as Army from '../src/army/troops.js';
-import { TROOPS, BARRACKS, ARMY_RULES, BOARDING, NESTS, PRIZE } from '../src/config/truppen.js';
+import { createWorld } from '../server/world.mjs';
+import { TROOPS, BARRACKS, ARMY_RULES, BOARDING, NESTS, PRIZE, FORT } from '../src/config/truppen.js';
 import { properName } from '../server/troops.mjs';
 import { SHIP_RULES, SHIP_TYPES } from '../src/config/schiffe.js';
-import { MAP, coveById } from '../src/world/map.js';
+import { MAP, coveById, dangerAt } from '../src/world/map.js';
 import { restoreWorkshops, canMake } from '../src/craft/workshop.js';
 import { startServer, sanitizePortRequest } from '../server/index.mjs';
 
@@ -329,8 +330,8 @@ test('Piratennest: landen, die Landung sichern, Beute und Truppen abholen', asyn
   const g = await atSea({ 1: 30 });
   await g.wait(1);
   const nests = g.server.world.nests;
-  assert.equal(nests.all().length, NESTS.slots.length);
-  assert.equal(new Set(nests.all().map(n => n.islet)).size, NESTS.slots.length, 'auf jeder Insel höchstens eines');
+  assert.equal(nests.all().length, NESTS.slots.length + 1, 'dazu die Piratenfestung');
+  assert.equal(new Set(nests.all().map(n => n.islet)).size, NESTS.slots.length + 1, 'auf jeder Insel höchstens eines');
   const nest = nests.slots.find(s => s.level === 1).nest, land = coveById(nest.islet).landing;
   Object.assign(g.ship(), { x: land.x, y: land.y, speed: 0 });
   const a = g.snap().troops.action;
@@ -346,6 +347,71 @@ test('Piratennest: landen, die Landung sichern, Beute und Truppen abholen', asyn
   assert.equal(g.army().raid, null);
   assert.ok(Army.sizeOf(g.army().aboard[g.shipId]) > 20);
   assert.ok(total(g.server.world.holdOf(g.id).items) > 3);
+});
+
+test('Piratenfestung: erobern beruhigt das Nadelöhr, danach ist sie wieder besetzt', async () => {
+  const g = await atSea({ 3: 30 }), { world } = g.server, { nests, economy: eco } = world, at = MAP.fort.landing;
+  await g.wait(1);
+  assert.equal(nests.fort.nest.level, FORT.level);
+  assert.equal(g.snap().state.fort, null);
+  g.server.world.nests.fort.nest.goods = { rum: 20 };
+  // Mehr Leute, als auf eine Fregatte passen: Es geht um den Ablauf, nicht um das Glück im Kampf
+  world.boarding.view(g.id).men[3] = 80;
+  Object.assign(g.ship(), { x: at.x, y: at.y, speed: 0 });
+  assert.match(g.snap().troops.action.name, /^Piratenfestung/);
+  await g.say({ type: 'troops' });
+  assert.deepEqual(g.snap().state.fort, { fight: true });
+  assert.ok(!nests.all().some(n => n.islet === MAP.fort.id), 'niemand sonst kann jetzt landen');
+  await g.wait(NESTS.levels[4].minutes * 60 / NESTS.guard.pace + 20);
+  assert.equal(g.army().raid.state, 'sieg');
+  assert.ok(g.snap().state.fort.calm > FORT.calmMinutes - 5);
+  assert.ok(g.inbox.some(m => m.type === 'troops' && m.title === 'Festung erobert!'));
+  g.army().raid.men = { 3: 20 };
+  Object.assign(g.ship(), { x: at.x, y: at.y, speed: 0 });
+  await g.say({ type: 'troops' });
+  assert.equal(g.army().raid, null);
+  // Die Ruhe übersteht einen Neustart, Unsinn nicht
+  assert.deepEqual(Eco.restoreEconomy(JSON.parse(JSON.stringify(eco))).fort, eco.fort);
+  assert.equal(Eco.restoreEconomy({ ports: {}, fort: { calmUntil: 'x' } }).fort, undefined);
+  assert.equal(Eco.restoreEconomy({ ports: {}, time: 10, fort: { calmUntil: 1e9 } }).fort.calmUntil, 10 + FORT.calmMinutes);
+  eco.fort.calmUntil = eco.time;
+  await g.wait(10);
+  assert.ok(nests.fort.nest && !eco.fort, 'wieder besetzt');
+  assert.ok(g.snap().events.some(e => e.type === 'fort' && e.held));
+});
+
+test('Piratenfestung: ein gescheiterter Angriff ändert nichts', async () => {
+  const g = await atSea({ 1: 5 }), { nests, economy } = g.server.world, at = MAP.fort.landing;
+  await g.wait(1);
+  Object.assign(g.ship(), { x: at.x, y: at.y, speed: 0 });
+  await g.say({ type: 'troops' });
+  await g.wait(NESTS.levels[4].minutes * 60 / NESTS.guard.pace + 20);
+  assert.equal(economy.fort, undefined);
+  g.army().raid = null;                    // Überlebende abgeholt
+  await g.wait(10);
+  assert.ok(nests.fort.nest);
+});
+
+test('Nadelöhr: Piraten der Festung bleiben dort, nach der Eroberung ziehen sie und die starken Piraten ab', () => {
+  const w = createWorld({ random: seeded(4), npcs: { traders: [] }, discoveries: false, weather: false }), run = s => { for (let i = 0; i < s * 60; i++) w.tick(); };
+  const raiders = w.npcs.list.filter(n => n.fort), water = dangerAt(MAP, MAP.fort.landing), ships = () => w.state.ships.filter(s => s.kind === 'pirate');
+  run(200);
+  assert.equal(raiders.filter(n => n.shipId).length, FORT.raiders.length);
+  for (const n of raiders) { const s = Sim.getShip(w.state, n.shipId); assert.ok(Math.hypot(s.x - MAP.narrows.x, s.y - MAP.narrows.y) < MAP.narrows.r + 300); }
+  // Ein Spieler sieht zu: Niemand löst sich vor seinen Augen in Luft auf
+  w.join(1); const me = Sim.getShip(w.state, w.launch(1, 'port_royal')), one = Sim.getShip(w.state, raiders[0].shipId);
+  Object.assign(me, { x: one.x + 300, y: one.y });
+  w.nests.raidOver(MAP.fort.id, true);
+  run(0.1);
+  assert.ok(Sim.getShip(w.state, one.id));
+  w.dropShip(1);
+  run(30);
+  assert.equal(raiders.filter(n => n.shipId).length, 0);
+  assert.ok(!w.npcs.list.some(n => n.shipId && n.waters === water), 'auch die starken sind weg');
+  assert.equal(ships().length, w.npcs.list.length - raiders.length, 'sie kreuzen jetzt woanders');
+  w.economy.fort.calmUntil = w.economy.time;
+  run(30);
+  assert.equal(raiders.filter(n => n.shipId).length, FORT.raiders.length);
 });
 
 test('Landung ohne Schiff: läuft auch nach dem Laden weiter, dauert länger und kostet mehr', () => {

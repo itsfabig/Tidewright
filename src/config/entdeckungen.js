@@ -1,6 +1,6 @@
 // =====================================================================
-// ENTDECKUNGEN AUF SEE (zum Nachbalancieren): Riffe, Wracks zum Bergen und
-// Schätze auf den kleinen Inseln. Wo Inseln und Riffe liegen, steht in
+// ENTDECKUNGEN AUF SEE (zum Nachbalancieren): Riffe, Wracks zum Bergen,
+// Schätze auf den kleinen Inseln und verborgene Orte. Wo Inseln und Riffe liegen, steht in
 // src/world/map.js, den Ablauf rechnet server/discoveries.mjs.
 //
 // Zwei Regeln:
@@ -43,4 +43,20 @@ export const TREASURE = {
   seconds: 25,
   value: 260,
   goods: ['kleidung', 'zigarren', 'rum', 'werkzeug', 'tabak'],
+};
+
+/**
+ * Verborgene Orte (MAP.hidden). find: So nah muss ein Schiff kommen, damit der Kapitän den Ort entdeckt.
+ * seconds: Dauer der Arbeit vor Ort. again: Stunden, bis dort für denselben Kapitän wieder etwas zu holen ist.
+ */
+export const PLACES = {
+  /** Versteck der Schmuggler. first: Warenwert beim ersten Mal, value: später */
+  bucht: { find: 380, seconds: 25, again: 12, first: 350, value: 160, goods: ['rum', 'zigarren', 'tabak', 'kleidung'],
+    about: 'Schmuggler lagern hier ihre Ware. Alle zwölf Stunden findest du etwas Neues.' },
+  /** Wer das Feuer anzündet, sieht so viele Minuten lang jedes Wrack auf der Seekarte. Beim ersten Mal liegt oben eine Schatzkarte */
+  leuchtturm: { find: 450, seconds: 20, again: 1, lampMinutes: 20,
+    about: 'Zünde das Feuer an, dann siehst du für 20 Minuten jedes Wrack auf der Seekarte.' },
+  /** Liegt manchmal am Nebelkap. Wer zuerst fertig ist, bekommt die Ladung, dann ist es weg. life, away: Sekunden */
+  geist: { find: 800, seconds: 30, again: 0, value: 420, goods: ['rum', 'zigarren', 'kleidung', 'werkzeug'], life: [600, 900], away: [2700, 5400],
+    about: 'Kein Mensch an Bord, aber der Laderaum ist voll. Es taucht nur manchmal hier auf.' },
 };

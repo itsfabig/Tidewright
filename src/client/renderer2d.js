@@ -210,6 +210,10 @@ export function createRenderer2D(canvas, { banner, vignette }) {
     }
     ctx.fillStyle = '#8a5a2b';
     for (const c of state.crates ?? []) ctx.fillRect(c.x - 4, c.y - 4, 8, 8);
+    if (map.fort) {                                                     // Mauern der Piratenfestung
+      ctx.fillStyle = '#8b8171'; ctx.strokeStyle = '#4a4238'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.arc(map.fort.x, map.fort.y, 34, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
     for (const n of state.nests ?? []) {
       const own = n.kind === 'lager';
       ctx.strokeStyle = own ? 'rgba(124,224,163,.8)' : 'rgba(255,110,85,.8)'; ctx.lineWidth = 2;
@@ -217,10 +221,12 @@ export function createRenderer2D(canvas, { banner, vignette }) {
       ctx.fillStyle = own ? '#7ce0a3' : '#16110d'; ctx.fillRect(n.x, n.y - 60, 44, 28); ctx.fillRect(n.x - 4, n.y - 60, 4, 70);
     }
     for (const s of state.sites ?? []) {
+      if (s.away) continue;
       ctx.save(); ctx.translate(s.x, s.y);
       ctx.strokeStyle = 'rgba(255,216,115,.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, SALVAGE_WORK.radius, 0, Math.PI * 2); ctx.stroke();
       ctx.rotate(s.rot ?? 0);
-      if (s.kind === 'wrack') { ctx.fillStyle = '#4d3a28'; ctx.beginPath(); ctx.ellipse(0, 0, 7, 21, 0, 0, Math.PI * 2); ctx.fill(); }
+      if (s.kind === 'wrack' || s.kind === 'geist') { ctx.fillStyle = s.kind === 'geist' ? 'rgba(205,240,232,.7)' : '#4d3a28'; ctx.beginPath(); ctx.ellipse(0, 0, 7, 21, 0, 0, Math.PI * 2); ctx.fill(); }
+      if (s.kind !== 'wrack' && s.kind !== 'schatz') { ctx.restore(); continue; }
       ctx.strokeStyle = s.kind === 'wrack' ? '#c9b48a' : '#e0382b'; ctx.lineWidth = s.kind === 'wrack' ? 2 : 6;
       ctx.beginPath(); ctx.moveTo(-12, -12); ctx.lineTo(12, 12); ctx.moveTo(12, -12); ctx.lineTo(-12, 12); ctx.stroke();
       ctx.restore();
