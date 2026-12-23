@@ -76,6 +76,7 @@ export const NPC_RULES = {
   calmAfter: 15,               // Sekunden ohne Gefahr bis zur Weiterfahrt
   dangerMemory: 600,           // Sekunden, die eine Überfallstelle gemieden wird
   dangerRadius: 900,
+  fearTime: 240, fearRadius: 900, fearWeight: 3,     // nach einer Flucht: so lange und so weit meidet ein Händler die Stelle, an der er den Feind zuletzt sah
   jettisonEvery: 25, jettisonShare: 0.3,
   pirateGiveUp: 2200,
   leaveSight: 1800,            // Festung erobert: So weit muss jeder Spieler weg sein, damit ein Pirat abzieht

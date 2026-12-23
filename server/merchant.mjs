@@ -11,14 +11,17 @@
 //     combat      Geschick im Gefecht (0..1, siehe sim/ai.js)
 //     seamanship  Segelkunst (0..1, siehe sailorCourse in nav.js), ohne Angabe normaler Kurs
 //     sight       wie weit Gefahr erkannt wird (1 = normal)
+//   avoid() bekannte Gefahren, um die der Weg einen Bogen macht (lanes.mjs), ohne Angabe fährt er den kürzesten
 // Das Modul rechnet nur Kommandos aus. Wer im Hafen ankommt, entscheidet der Aufrufer.
 // =====================================================================
 
 import * as Sim from '../src/sim/index.js';
 import { islandById } from '../src/world/map.js';
+import { noteRaid } from './lanes.mjs';
 import { courseTo, sailorCourse, helm, fleeCourse, bearingTo, wayTo, nearestHaven } from '../src/world/nav.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const NONE = [];
 const holdTotal = items => Object.values(items).reduce((a, n) => a + n, 0);
 
 /** Abstand eines Punktes zur Strecke a-b */
@@ -37,8 +40,17 @@ export function createMerchantHelm(ctx, R) {
 
   /** Neue Fahrt: Gedächtnis leeren */
   function start(npc, s) {
-    npc.state = 'sailing'; npc.mem = {}; npc.threat = null; npc.attackers = new Set();
+    npc.state = 'sailing'; npc.mem = {}; npc.threat = null; npc.attackers = new Set(); npc.fear = null;
     npc.lastJettison = -1e9; npc.lastHitSeen = s.lastHitAt;
+  }
+
+  /** Orte, um die dieses Schiff einen Bogen macht. Dieselbe Liste, solange sich nichts ändert */
+  function dangers(npc) {
+    const known = npc.avoid?.() ?? NONE;
+    if (npc.fear?.until < ctx.state.time) npc.fear = null;
+    if (!npc.fear) return known;
+    if (npc.dreadOf !== npc.fear || npc.dreadWith !== known) Object.assign(npc, { dreadOf: npc.fear, dreadWith: known, dread: [...known, npc.fear] });
+    return npc.dread;
   }
 
   /** Wer bedroht dieses Schiff? Rückgabe: Schiff oder null */
@@ -90,7 +102,7 @@ export function createMerchantHelm(ctx, R) {
     if (s.lastHitAt !== npc.lastHitSeen) {
       npc.lastHitSeen = s.lastHitAt;
       npc.attackers.add(s.lastHitBy);
-      ctx.dangerZones.push({ x: s.x, y: s.y, until: now + R.dangerMemory });
+      noteRaid(ctx.dangerZones, s, now + R.dangerMemory);
     }
     // Aufgeben, bevor das Schiff sinkt
     if (s.structure < s.structureMax * t.strikeHull || s.crew < s.crewMax * t.strikeCrew) { strike(s, events); return null; }
@@ -98,7 +110,11 @@ export function createMerchantHelm(ctx, R) {
     if ((npc.scanT = (npc.scanT || 0) - dt) <= 0) {
       npc.scanT = 0.5;
       const threat = findThreat(npc, s);
-      if (threat) { npc.threat = threat.id; npc.state = 'fleeing'; npc.calm = 0; }
+      if (threat) {
+        npc.threat = threat.id; npc.state = 'fleeing'; npc.calm = 0;
+        // Nach der Flucht fährt er nicht gleich wieder dorthin, wo der Feind lauert
+        npc.fear = { x: threat.x, y: threat.y, r: R.fearRadius, w: R.fearWeight, until: now + R.fearTime };
+      }
       else if (npc.state === 'fleeing' && (npc.calm += 0.5) >= R.calmAfter) { npc.state = 'sailing'; npc.threat = null; npc.mem = {}; npc.attackers.clear(); }
     }
 
@@ -106,7 +122,9 @@ export function createMerchantHelm(ctx, R) {
     if (npc.state === 'sailing') {
       if ((npc.mem.courseT = (npc.mem.courseT || 0) - dt) <= 0) {
         npc.mem.courseT = 0.25;
-        const next = wayTo(map, s, dest.port, npc.mem);
+        const avoid = dangers(npc);
+        if (npc.mem.dangers !== avoid) { npc.mem.dangers = avoid; npc.mem.way = null; }
+        const next = wayTo(map, s, dest.port, npc.mem, avoid);
         npc.mem.course = t.seamanship == null ? courseTo(map, s, next, ctx.state.wind, npc.mem)
           : sailorCourse(map, s, next, ctx.state.wind, t.seamanship, now, npc.mem);
       }

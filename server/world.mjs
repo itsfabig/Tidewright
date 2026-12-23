@@ -26,6 +26,7 @@ import { createWeather, updateWeather, spawnCell, stormDamage, prudentSail, WEAT
 import { createNpcs, traderRealm, NPC_RULES } from './npc.mjs';
 import { createEmpire } from './empire.mjs';
 import { createCaptains } from './captains.mjs';
+import { createLanes } from './lanes.mjs';
 import { createFleet } from './fleet.mjs';
 import { createConvoys } from './convoys.mjs';
 import { createDiscoveries } from './discoveries.mjs';
@@ -180,7 +181,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
 
   const npcCtx = {
     state, map, eco, random, spawnShip, removeShip, addCrate, dangerZones, updateLoad,
-    hold: id => holds.get(id),
+    hold: id => holds.get(id), lanes: createLanes({ state, map, eco, dangerZones }),
   };
   const empireCtl = empire && npcs !== false ? createEmpire(npcCtx, {
     traders: (npcs.traders ?? NPC_RULES.traders).map((_, slot) => traderRealm(slot)), onEvent: onEmpire, onBuilt: (slot, port) => npcCtl.built(slot, port),

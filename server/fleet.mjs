@@ -33,7 +33,7 @@ const ahead = (s, d) => ({ x: s.x + Math.sin(s.heading) * d, y: s.y - Math.cos(s
  * onDock(unit, { port, cond, ammo, cargo }), onLost(unit), onWin(unit, { gold, name })
  */
 export function createFleet(ctx, { presence = () => null, shipOf = () => null, onDock = () => {}, onLost = () => {}, onWin = () => {} } = {}) {
-  const { map, state } = ctx;
+  const { map, state, lanes } = ctx;
   const merchant = createMerchantHelm(ctx, NPC_RULES);
   const units = new Map();         // Schiffs-ID -> Fahrt { owner, id, role, ... }
   let serial = 0;
@@ -68,6 +68,7 @@ export function createFleet(ctx, { presence = () => null, shipOf = () => null, o
     const u = { owner: o.owner, id: o.id, role: o.role, name: o.name, board: !!b.board, shipId: s.id, dest: o.to, from: isl.id, speed, skill, mem: {}, scanT: 0, target: null, seen: false };
     if (!war) {
       u.traits = traitsOf(Math.min(5, 1 + (b.fight ?? 0)), skill);
+      u.avoid = () => lanes.hazards(s.gunsFitted);
       merchant.start(u, s);
     }
     units.set(s.id, u);
@@ -187,6 +188,8 @@ export function createFleet(ctx, { presence = () => null, shipOf = () => null, o
 
   return {
     units, launch, think,
+    /** Seeweg eines Handelskapitäns zwischen zwei Häfen */
+    lane: (from, to, guns) => lanes.route(from, to, guns),
     of: (owner, id) => [...units.values()].find(u => u.owner === owner && u.id === id) ?? null,
     get: shipId => units.get(shipId) ?? null,
     /** Gehört dieses Schiff zur Flotte des Spielers? */

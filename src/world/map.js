@@ -252,6 +252,9 @@ export function isLand(map, x, y, pad = 0) {
   return false;
 }
 
+/** Abstand zur nächsten Küste, an Land negativ */
+export const coastGap = (map, x, y) => Math.min(...map.land.map(l => (Math.hypot(x - l.x, y - l.y) > l.reach + 500 ? Infinity : Math.min(...l.blobs.map(b => Math.hypot(x - b.x, y - b.y) - b.r)))));
+
 /** Abstand zum Rand eines Riffs, drinnen negativ */
 export const reefGap = (reef, x, y) => Math.min(...reef.patches.map(p => Math.hypot(x - p.x, y - p.y) - p.r));
 

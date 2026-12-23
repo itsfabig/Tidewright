@@ -9,7 +9,7 @@
 
 import { CONFIG } from '../sim/config.js';
 import { polar } from '../sim/ship.js';
-import { isLand, isBlocked, reefAt, reefGap } from './map.js';
+import { isLand, isBlocked, coastGap, reefAt, reefGap } from './map.js';
 
 const DEG = Math.PI / 180;
 const wrap = a => { a = (a + Math.PI) % (2 * Math.PI); if (a < 0) a += 2 * Math.PI; return a - Math.PI; };
@@ -24,11 +24,12 @@ const TACK_LOOK = 340;
 /** Ist der Weg in Richtung `heading` auf `dist` Einheiten frei von Land und Riffen? */
 export function rayClear(map, x, y, heading, dist, pad = 55) {
   const sx = Math.sin(heading), sy = -Math.cos(heading);
-  // Dicht am Riff genügt es, nicht näher heranzukommen. Wer schon drin ist, darf hinaus.
+  // Dicht an der Küste oder am Riff genügt es, nicht näher heranzukommen. Wer schon drin ist, darf hinaus.
+  const shore = isLand(map, x, y, pad) ? Math.max(0, coastGap(map, x, y)) : pad;
   const near = reefAt(map, x, y, pad), gap = near && reefGap(near, x, y);
   for (let d = 40; d <= dist; d += 40) {
     const px = x + sx * d, py = y + sy * d;
-    if (isLand(map, px, py, pad)) return false;
+    if (isLand(map, px, py, pad) && (shore === pad || coastGap(map, px, py) < shore - 1)) return false;
     const reef = reefAt(map, px, py, pad);
     if (reef && (reef !== near || (gap > 0 && reefGap(reef, px, py) < gap - 1))) return false;
   }
@@ -124,7 +125,7 @@ export const cruiseSpeed = (bearing, wind, skill, speedMul = 1) =>
 // ---------------------------------------------------------------------
 
 const ROUTE_PAD = 90, ROUTE_NODES = 12, ROUTE_NODES_SMALL = 8;
-const nodesOf = new WeakMap(), portRoutes = new WeakMap();
+const nodesOf = new WeakMap(), portNodes = new WeakMap(), portRoutes = new WeakMap();
 
 /** Abstand der Strecke a-b vom Punkt p */
 function legDist(a, b, p) {
@@ -159,45 +160,105 @@ export function legClear(map, a, b) {
   return true;
 }
 
-/** Punkte rund um jede Küste und jedes Riff, zwischen denen freie Fahrt ist (einmal je Karte berechnet) */
-function routeNodes(map) {
-  if (nodesOf.has(map)) return nodesOf.get(map);
-  const nodes = [], edge = map.margin + 120;
-  // Große Inseln bestehen aus vielen Kreisen: Jeder bekommt eigene Punkte, sonst lägen sie weit draußen auf See
-  for (const o of [...map.land.flatMap(l => l.blobs.filter(b => !b.quay)), ...map.reefs]) {
-    const size = o.reach ?? o.r, r = size + 160, n = size > 350 ? ROUTE_NODES : ROUTE_NODES_SMALL;
-    for (let i = 0; i < n; i++) {
-      const a = i / n * 2 * Math.PI, x = o.x + Math.sin(a) * r, y = o.y - Math.cos(a) * r;
-      if (x > edge && y > edge && x < map.w - edge && y < map.h - edge && !isBlocked(map, x, y, ROUTE_PAD)) nodes.push({ x, y, links: [] });
-    }
+/** Warteschlange der Wegsuche: pop() liefert den Eintrag mit dem kleinsten key */
+class Heap {
+  list = [];
+  push(n, key, c) {
+    const l = this.list;
+    let i = l.push(null) - 1;
+    for (let up; i && l[up = (i - 1) >> 1].key > key; i = up) l[i] = l[up];
+    l[i] = { n, key, c };
   }
-  nodes.forEach((a, i) => { for (const b of nodes.slice(i + 1)) if (legClear(map, a, b)) { a.links.push(b); b.links.push(a); } });
-  nodesOf.set(map, nodes);
-  return nodes;
+  pop() {
+    const l = this.list, top = l[0], last = l.pop();
+    if (!l.length) return top;
+    let i = 0;
+    for (let k; (k = 2 * i + 1) < l.length; i = k) {
+      if (k + 1 < l.length && l[k + 1].key < l[k].key) k++;
+      if (l[k].key >= last.key) break;
+      l[i] = l[k];
+    }
+    l[i] = last;
+    return top;
+  }
 }
 
-/** Kürzester Weg übers Wasser von `from` nach `to`: Liste von Punkten, der letzte ist `to` */
-export function seaRoute(map, from, to) {
-  if (legClear(map, from, to)) return [to];
-  const nodes = routeNodes(map), cost = new Map(), back = new Map(), open = new Set();
-  const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-  for (const n of nodes) if (legClear(map, from, n)) { cost.set(n, far(from, n)); open.add(n); }
-  const toEnd = new Map(nodes.filter(n => legClear(map, n, to)).map(n => [n, far(n, to)]));
-  let best = null, bestCost = Infinity;
-  while (open.size) {
-    let n = null;
-    for (const o of open) if (!n || cost.get(o) < cost.get(n)) n = o;
-    open.delete(n);
-    const c = cost.get(n);
-    if (c >= bestCost) break;
-    if (toEnd.has(n) && c + toEnd.get(n) < bestCost) { best = n; bestCost = c + toEnd.get(n); }
-    for (const m of n.links) {
-      const d = c + far(n, m);
-      if (d < (cost.get(m) ?? Infinity)) { cost.set(m, d); back.set(m, n); open.add(m); }
+/** Länge der Strecke a-b, die in diesem Kreis liegt */
+function chord(a, b, { x, y, r }) {
+  const dx = b.x - a.x, dy = b.y - a.y, l = Math.sqrt(dx * dx + dy * dy);
+  if (!l) return 0;
+  const t = ((x - a.x) * dx + (y - a.y) * dy) / l, ox = a.x + dx * t / l - x, oy = a.y + dy * t / l - y, h2 = r * r - ox * ox - oy * oy;
+  if (h2 <= 0) return 0;
+  const h = Math.sqrt(h2);
+  return Math.max(0, Math.min(l, t + h) - Math.max(0, t - h));
+}
+/** Umweg in Einheiten, den ein Kapitän in Kauf nimmt, um die Gefahren auf der Strecke a-b zu meiden. hazards: [{ x, y, r, w }], w: Gewicht je Einheit */
+export function legRisk(a, b, hazards) {
+  let sum = 0;
+  for (const h of hazards) sum += h.w * chord(a, b, h);
+  return sum;
+}
+
+/**
+ * Punkte rund um jede Küste und jedes Riff, zwischen denen freie Fahrt ist (einmal je Karte berechnet).
+ * wide: dazu Punkte rund um die Piratengewässer, damit ein Weg außen herum führen kann
+ */
+function routeNodes(map, wide = false) {
+  const known = nodesOf.get(map) ?? nodesOf.set(map, {}).get(map);
+  if (known[wide]) return known[wide];
+  const nodes = [], edge = map.margin + 120;
+  const ring = (o, r, n) => {
+    for (let i = 0; i < n; i++) {
+      const a = i / n * 2 * Math.PI, x = o.x + Math.sin(a) * r, y = o.y - Math.cos(a) * r;
+      if (x > edge && y > edge && x < map.w - edge && y < map.h - edge && !isBlocked(map, x, y, ROUTE_PAD)) nodes.push({ id: nodes.length, x, y, links: [] });
+    }
+  };
+  // Große Inseln bestehen aus vielen Kreisen: Jeder bekommt eigene Punkte, sonst lägen sie weit draußen auf See
+  for (const o of [...map.land.flatMap(l => l.blobs.filter(b => !b.quay)), ...map.reefs]) {
+    const size = o.reach ?? o.r;
+    ring(o, size + 160, size > 350 ? ROUTE_NODES : ROUTE_NODES_SMALL);
+  }
+  if (wide) for (const o of [...map.dangerWaters, map.narrows, ...map.pirateWaters]) ring(o, o.r * 1.05 + 40, ROUTE_NODES);
+  nodes.forEach((a, i) => { for (const b of nodes.slice(i + 1)) if (legClear(map, a, b)) { const d = Math.hypot(a.x - b.x, a.y - b.y); a.links.push({ to: b, d }); b.links.push({ to: a, d }); } });
+  return known[wide] = nodes;
+}
+
+/** Punkte des Netzes, die von p aus frei zu erreichen sind. Für die Hafeneinfahrten wird das nur einmal berechnet */
+function reachable(map, nodes, p) {
+  const seen = portNodes.get(nodes) ?? portNodes.set(nodes, new Map()).get(nodes);
+  if (seen.has(p)) return seen.get(p);
+  const list = nodes.filter(n => legClear(map, p, n));
+  if (map.islands.some(i => i.port === p)) seen.set(p, list);
+  return list;
+}
+
+/**
+ * Kürzester Weg übers Wasser von `from` nach `to`: Liste von Punkten, der letzte ist `to`.
+ * hazards: gefährliche Orte (siehe legRisk). Um sie macht der Weg einen Bogen, solange der Umweg nicht zu groß wird.
+ */
+export function seaRoute(map, from, to, hazards = null) {
+  const careful = !!hazards?.length;
+  if (legClear(map, from, to) && (!careful || !legRisk(from, to, hazards))) return [to];
+  const nodes = routeNodes(map, careful), line = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const price = (a, b) => line(a, b) + (careful ? legRisk(a, b, hazards) : 0);
+  // A*: zuerst dort weitersuchen, wo der bisherige Weg plus Luftlinie zum Ziel am kürzesten ist
+  const cost = new Float64Array(nodes.length).fill(Infinity), back = new Array(nodes.length).fill(null), end = new Float64Array(nodes.length).fill(Infinity), open = new Heap();
+  const reach = (n, c, from) => { cost[n.id] = c; back[n.id] = from; open.push(n, c + line(n, to), c); };
+  for (const n of reachable(map, nodes, to)) end[n.id] = price(n, to);
+  for (const n of reachable(map, nodes, from)) reach(n, price(from, n), null);
+  let best = null, bestCost = careful && legClear(map, from, to) ? price(from, to) : Infinity;
+  for (let o = open.pop(); o && o.key < bestCost; o = open.pop()) {
+    const { n, c } = o;
+    if (c > cost[n.id]) continue;                          // inzwischen gibt es einen besseren Weg hierher
+    if (c + end[n.id] < bestCost) { best = n; bestCost = c + end[n.id]; }
+    for (const { to: m, d } of n.links) {
+      if (c + d >= cost[m.id]) continue;                   // schon ohne Gefahr zu weit
+      const next = careful ? c + d + legRisk(n, m, hazards) : c + d;
+      if (next < cost[m.id]) reach(m, next, n);
     }
   }
   const path = [to];
-  for (let n = best; n; n = back.get(n)) path.unshift({ x: n.x, y: n.y });
+  for (let n = best; n; n = back[n.id]) path.unshift({ x: n.x, y: n.y });
   return path;
 }
 
@@ -228,8 +289,9 @@ const WAY_REACH = 200, WAY_LOST = 900, WAY_CLOSE = 70, WAY_CHECK = 150;
  * Nächster Punkt auf dem Weg zu `target`, um Inseln herum. Ohne Land dazwischen ist das `target` selbst.
  * Der Weg liegt in mem.way und wird nur neu gesucht, wenn das Ziel wandert, das Schiff weit abkommt oder
  * beim Kreuzen so versetzt wird, dass Land zwischen ihm und dem nächsten Punkt liegt.
+ * hazards: Orte, um die der Weg einen Bogen macht (siehe seaRoute). Ändern sie sich, löscht der Aufrufer mem.way.
  */
-export function wayTo(map, ship, target, mem = {}) {
+export function wayTo(map, ship, target, mem = {}, hazards = null) {
   const far = Math.hypot(target.x - ship.x, target.y - ship.y);
   let w = mem.way;
   if (far < 500) return target;
@@ -243,7 +305,7 @@ export function wayTo(map, ship, target, mem = {}) {
       if (!legClear(map, ship, n)) w = null;
     }
   }
-  if (!w) w = mem.way = { to: { x: target.x, y: target.y }, at: { x: ship.x, y: ship.y }, path: seaRoute(map, ship, target).slice(0, -1), best: Infinity };
+  if (!w) w = mem.way = { to: { x: target.x, y: target.y }, at: { x: ship.x, y: ship.y }, path: seaRoute(map, ship, target, hazards).slice(0, -1), best: Infinity };
   // Ein Punkt ist erst erreicht, wenn der nächste frei vor dem Bug liegt: Sonst dreht das Schiff vor der Ecke ab
   while (w.path.length) {
     const d = Math.hypot(w.path[0].x - ship.x, w.path[0].y - ship.y);
