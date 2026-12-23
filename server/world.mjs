@@ -477,7 +477,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     tickCount++;
     if (tickCount % 10 === 0) collectCrates();
     if (tickCount % 6 === 0) housekeeping();
-    if (tickCount % 60 === 0) Eco.stepEconomy(eco, economySpeed / 60);
+    if (tickCount % 60 === 0) Eco.stepEconomy(eco, economySpeed / 60, captains.size);
     if (tickCount % SNAPSHOT_EVERY === 0) { distributeEvents(); return true; }
     return false;
   }

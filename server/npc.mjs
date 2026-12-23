@@ -58,8 +58,10 @@ export const PIRATE_TYPES = {
 const PIRATE_GOODS = ['rum', 'zigarren', 'tuch', 'kleidung', 'werkzeug'];
 
 export const NPC_RULES = {
-  traders: ['klein', 'klein', 'klein', 'klein', 'klein', 'gross', 'gross', 'gross', 'klein', 'klein', 'gross', 'gross'],
+  traders: ['klein', 'klein', 'klein', 'klein', 'klein', 'gross', 'gross', 'gross', 'klein', 'klein', 'gross', 'gross',
+    'klein', 'klein', 'gross', 'klein', 'klein', 'gross'],
   pirates: ['schaluppe', 'brigg', 'schaluppe', 'fregatte', 'schwer'],
+  slots: { munition: 0.05, proviant: 0.25 },   // Plätze je Stück im Laderaum der Händler, alles andere braucht einen ganzen
   dockTime: [20, 40],          // Sekunden im Hafen zwischen zwei Fahrten
   threatRange: 700,            // so weit sehen Händler Piraten
   playerThreat: 450,           // Spieler gelten erst nah und auf Kollisionskurs als Gefahr
@@ -76,7 +78,8 @@ export const NPC_RULES = {
 };
 const R = NPC_RULES;
 
-const TRADER_NAMES = ['Gute Hoffnung', 'Maria Elena', 'Seestern', 'Fortuna', 'Kaufmann von Lübeck', 'Goldene Gans', 'Santa Clara', 'Nordlicht', 'Wohlstand', 'Delfin', 'Albatros', 'Abendstern'];
+const TRADER_NAMES = ['Gute Hoffnung', 'Maria Elena', 'Seestern', 'Fortuna', 'Kaufmann von Lübeck', 'Goldene Gans', 'Santa Clara', 'Nordlicht', 'Wohlstand', 'Delfin', 'Albatros', 'Abendstern',
+  'Morgenröte', 'Hansestern', 'Silberlachs', 'Treue Seele', 'Windrose', 'Salzperle'];
 const PIRATE_NAMES = ['Schwarze Witwe', 'Blutiger Hai', 'Rache der Anne', 'Totenkopf', 'Seeteufel', 'Kraken'];
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -130,6 +133,9 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
     return n;
   }
 
+  /** Platz im Laderaum: Kugeln und Proviant kommen in Kisten und Fässer, viele passen auf einen Platz */
+  const slot = item => R.slots[Eco.GOODS[item].category] ?? 1;
+
   /** Anteile der größtmöglichen Menge, die planRoute durchprobiert */
   const QTY_STEPS = [0.1, 0.2, 0.35, 0.5, 0.75, 1];
 
@@ -152,25 +158,26 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
         if (spare < 5) continue;
         const there = Eco.marketRow(eco, isl.id, item);
         there.stock += incoming(isl.id, item);
-        const most = Math.min(spare, cap);
+        const most = Math.min(spare, Math.floor(cap / slot(item)));
         let bestOffer = null;
         for (const f of QTY_STEPS) {
           const qty = Math.max(5, Math.round(most * f));
           if (qty > most) continue;
           const buy = Eco.quoteBuy(eco, portId, item, qty), sell = sellTotal(there, qty);
-          if (buy == null || sell - buy <= qty * 0.5) continue;
+          if (buy == null || sell - buy <= qty * slot(item) * 0.5) continue;
           if (!bestOffer || sell - buy > bestOffer.profit) bestOffer = { item, qty, profit: sell - buy, per: (sell - buy) / qty };
         }
         if (bestOffer) offers.push(bestOffer);
       }
-      offers.sort((a, b) => b.profit - a.profit);
+      offers.sort((a, b) => b.profit / b.qty / slot(b.item) - a.profit / a.qty / slot(a.item));
       let room = cap, profit = 0;
       const cargo = [];
       for (const o of offers) {
         if (room <= 0) break;
-        const qty = Math.min(o.qty, room);
+        const qty = Math.min(o.qty, Math.floor(room / slot(o.item)));
+        if (qty < 1) continue;
         cargo.push({ item: o.item, qty });
-        profit += o.per * qty; room -= qty;
+        profit += o.per * qty; room -= qty * slot(o.item);
       }
       const score = profit / travel * (danger ? 0.35 : 1) * (0.8 + 0.4 * random());
       if (!best || score > best.score) best = { dest: isl.id, cargo, score };
