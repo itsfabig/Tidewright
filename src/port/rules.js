@@ -62,6 +62,16 @@ export function buyTotal(m, qty) {
   return Math.ceil(unit * qty / 100);
 }
 
+/** Preis des letzten Stücks, wenn man qty Stück kauft. Jedes Stück macht das nächste etwas teurer */
+export const lastPrice = (m, qty) => buyTotal({ ...m, stock: m.stock - qty + 1 }, 1);
+
+/** So viele von qty Stück bekommt man, ohne für eines mehr als limit zu zahlen */
+export function countBelow(m, qty, limit) {
+  let n = Math.max(0, Math.min(qty, Math.floor(m.stock)));
+  while (n > 0 && lastPrice(m, n) > limit) n--;
+  return n;
+}
+
 /** Erlös für den Verkauf von qty Stück */
 export function sellTotal(m, qty) {
   const unit = Math.round(cents(averagePrice(m, m.stock, m.stock + qty)) * Math.round(R.sellMarkdown * 100) / 100);

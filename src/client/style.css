@@ -235,9 +235,18 @@ body.touch #touchUI{display:block;position:absolute;inset:0;pointer-events:none;
 .port-board table{border-collapse:collapse;font-size:13px;width:100%;min-width:480px}
 .port-board th,.port-board td{padding:5px 4px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
 .port-board thead th{color:var(--muted);font-weight:600;border-top:0}
-.port-board tbody th,.port-board th:first-child{text-align:left;font-weight:600;position:sticky;left:0;background:var(--board,#0b2f38)}
+.port-board tbody th,.port-board th:first-child{text-align:left;font-weight:600;position:sticky;left:0;z-index:1;background:var(--board,#0b2f38)}
 .port-board thead th{font-size:12px;white-space:normal;vertical-align:bottom;line-height:1.15}
 .port-board thead tr:first-child th{border-top:0;text-align:left;padding-bottom:0;font-weight:700;color:var(--ink)}
+.port-board thead small{display:block;font-weight:400;font-size:11px;white-space:nowrap}
+.port-board .old{opacity:.78}
+.port-board .older{opacity:.58}
+.port-board .unknown{opacity:.6}
+.port-board td{position:relative}
+.port-board td.made::after,.made-key::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+.port-board td.made::after{position:absolute;top:4px;right:-1px}
+.made-key{white-space:nowrap}
+.made-key::before{display:inline-block;margin:0 5px 2px 2px}
 .port-board .realm-start{border-left:1px solid var(--line)}
 .port-board .here{background:rgba(233,245,242,.06)}
 .port-board td.cheap{color:var(--ok);font-weight:700}

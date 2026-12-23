@@ -154,7 +154,7 @@ const pct = n => `${f(n * 100)} %`;
 const FLOWS = {
   verkauf: 'Verkauf', stadtauftrag: 'Bonus aus Stadt- und Reichsaufträgen', kopfgeld: 'Kopfgeld', tagesauftrag: 'Tagesaufträge (Gold)', tagesware: 'Tagesaufträge (Ware verkauft)', post: 'Postfahrten', einkauf: 'Einkauf',
   ausruestung: 'Mannschaft, Proviant, Munition', reparatur: 'Reparatur', werkstatt: 'Werkstattbau', ausbau: 'Ausbau', ausbaumaterial: 'Material für Ausbau',
-  schiffe: 'Schiffskauf', versicherung: 'Versicherung (Saldo)', rum: 'Rum für die Mannschaft', blockade: 'Ware weggekauft (Gilde)', notration: 'Notrationen', handgeld: 'Angestellte eingestellt', mannschaft: 'Mannschaftskasse (Saldo)', kasse: 'Werkstattkassen (Saldo)',
+  schiffe: 'Schiffskauf', versicherung: 'Versicherung (Saldo)', rum: 'Rum für die Mannschaft', geruecht: 'Gerüchte in der Taverne', blockade: 'Ware weggekauft (Gilde)', notration: 'Notrationen', handgeld: 'Angestellte eingestellt', mannschaft: 'Mannschaftskasse (Saldo)', kasse: 'Werkstattkassen (Saldo)',
 };
 
 /**

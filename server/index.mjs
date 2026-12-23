@@ -23,6 +23,7 @@
 //   See    -> Autopilot                  { type: 'autopilot', points: [{ x, y } | { port }] } (aus: points null)
 //   See    -> in eine Hafeneinfahrt segeln: der Server meldet { type: 'docked', port, outcome, ... }
 //             mit town: <Hafen> in einer Stadt, in der ein Verwalter arbeitet (view, trade, cap_, ws_)
+//   Hafen  -> Gerücht kaufen              { type: 'port', action: 'book_rumor', port }   aktuelle Preise dieses Hafens (tradebook.mjs)
 //   Hafen  -> Postfahrt annehmen          { type: 'port', action: 'mail', to } (zurückgeben: 'mail_drop')
 //   Neu    -> Fahrt nach einem Abbruch fortsetzen  { type: 'resume', token }
 //   See    -> Truppen einsetzen         { type: 'troops' } (Entern, Landen, Abholen: was der Snapshot unter troops.action anbietet)
@@ -35,6 +36,7 @@
 //   { type: 'snapshot', you, focus, hold, auto, troops, state, events }     5-10-mal pro Sekunde, nur die Umgebung
 //        mit ?delta in der Adresse: ships statt state.ships, nur Änderungen (src/net/snapshot.js)
 //   { type: 'port', profile, port, home, towns, market, board, orders, empire, mail, forecast, message?, error? }
+//        board: nur Häfen, deren Preise der Spieler kennt: { [Hafen]: { name, at, by, live?, prices } } (src/trade/book.js)
 //   { type: 'sailed', profile, mail } oder { type: 'sailed', error }
 //   { type: 'autopilot', error }           Kurs abgelehnt (sonst steht er im nächsten Snapshot unter auto)
 //   { type: 'docked', port, outcome, wins, gold, mail, mailLost, cargo, profile, lost? }   (mail: Lohn der Postfahrt)
@@ -62,6 +64,7 @@ import { sanitizeCharterRequest, createCharters } from './charters.mjs';
 import { sanitizeTroopRequest, createTroops, islandOf } from './troops.mjs';
 import { sanitizeDailyRequest, createDaily } from './daily.mjs';
 import { createOrders, mailOffers } from './orders.mjs';
+import { sanitizeBookRequest, createNotice } from './tradebook.mjs';
 import { SHIP_TYPES, insuranceCost, insurancePays, resaleValue, builtIn, insurable, freeCover, sellable, randomShipName } from '../src/config/schiffe.js';
 import { EMPIRE } from '../src/config/reich.js';
 import { loadEnv } from './env.mjs';
@@ -117,6 +120,7 @@ export function sanitizePortRequest(msg) {
   if (typeof a === 'string' && a.startsWith('crew_')) return sanitizeCrewRequest(msg);
   if (typeof a === 'string' && a.startsWith('troop_')) return sanitizeTroopRequest(msg);
   if (typeof a === 'string' && a.startsWith('daily_')) return sanitizeDailyRequest(msg);
+  if (typeof a === 'string' && a.startsWith('book_')) return sanitizeBookRequest(msg);
   if (typeof a === 'string' && a.startsWith('cap_')) return sanitizeCharterRequest(msg);
   if (typeof a === 'string' && a.startsWith('ws_')) return sanitizeWorkshopRequest(msg);
   return null;
@@ -165,7 +169,10 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     eco: () => world.economy, now: () => world.state.time, empire: () => world.empire,
     onEvent: (text, port) => observer.note('auftrag', text, { port }),
   });
+  const notice = createNotice({ eco: () => world.economy, now: manual ? () => Math.round(world.state.time * 1000) : Date.now });
+  notice.update();
   const workshops = createWorkshops({
+    notice: notice.view,
     eco: () => world.economy, timeScale: worldOpts.economySpeed ?? 1, log,
     ...(manual ? { now: () => Math.round(world.state.time * 1000) } : {}),
     blocked: (port, item) => !!orders.find(port, item),
@@ -200,6 +207,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
   if (accounts?.workshopsAll) await workshops.loadAll(accounts);
   const charters = createCharters({
     eco: () => world.economy, captains: () => world.captains, orders, log,
+    learn: (owner, port) => workshops.learn(owner, port, 'kapitaen'),
     ...(manual ? { now: () => world.state.time } : {}),
     note: (text, port) => observer.note('auftrag', text, { port }),
     onNews(owner, { text, bad, profile }) {
@@ -454,14 +462,15 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
 
   // ------------------------------------------------------------ Hafen
 
-  /** Alles, was das Hafenfenster braucht: Profil, Hafen, Markt aus dem echten Lager, Preistafel */
+  /** Alles, was das Hafenfenster braucht: Profil, Hafen, Markt aus dem echten Lager, Handelsbuch */
   async function portView(conn, extra = {}, port = conn.port) {
     const st = extra.profile ? extra : await conn.store.portState(conn.captain);
     const isl = islandById(port), remote = port !== conn.port;
-    const board = Eco.priceBoard(world.economy);
     const workshop = await workshops.view(conn.store, conn.captain, {
       name: who(conn), withReport: conn.report, ship: { port: conn.port, hull: activeShip(st.profile)?.type },
     });
+    // Fremde Preise nur, so weit der Spieler sie kennt. Was hier gilt, sieht er selbst.
+    const board = workshops.board(conn.captain, conn.port), market = Eco.marketView(world.economy, port);
     return {
       profile: st.profile,
       workshop,
@@ -470,7 +479,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       towns: workshops.townsOf(conn.captain),             // Städte mit Verwalter, auch aus der Ferne offen
       army: armyMarket(conn, workshop),
       port: { id: isl.id, remote, name: isl.name, character: isl.character, ...Eco.islandInfo(world.economy, isl.id) },
-      market: Eco.marketView(world.economy, port).map(m => {
+      market: market.map(m => {
         const o = orders.find(port, m.item);
         if (o) return { ...m, order: { left: o.left, bonus: o.bonus } };
         const left = world.empire?.seeks(port, m.item);
@@ -480,7 +489,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       orders: orders.view(),
       forecast: forecast(world.state, MAP),
       mail: { current: orders.mailOf(conn.captain), offers: remote ? [] : mailOffers(port) },
-      board: Object.fromEntries(MAP.islands.map(i => [i.id, { name: i.name, prices: board[i.id] }])),
+      board: { ...board, [port]: { name: isl.name, at: workshop.now, by: remote ? 'leute' : 'besuch', live: true, prices: Object.fromEntries(market.map(m => [m.item, Eco.quotesOf(m)])) } },
       message: extra.message,
     };
   }
@@ -629,7 +638,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     // town: Stadt, in der ein Verwalter den Spieler vertritt. Sein Schiff bleibt, wo es ist.
     const remote = msg.town != null && msg.town !== conn.port, port = remote ? msg.town : conn.port;
     if (remote && !workshops.townsOf(captain).some(t => t.port === port)) return reply({ error: 'In dieser Stadt arbeitet gerade kein Verwalter für dich.', left: true });
-    if (remote && !/^(view|trade|cap_.+|ws_.+|crew_.+)$/.test(req.action)) return reply({ error: 'Das geht nur in dem Hafen, in dem dein Schiff liegt.' });
+    if (remote && !/^(view|trade|cap_.+|ws_.+|crew_.+|book_.+)$/.test(req.action)) return reply({ error: 'Das geht nur in dem Hafen, in dem dein Schiff liegt.' });
     conn.busy = true;
     try {
       let res;
@@ -638,9 +647,9 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       else if (req.action.startsWith('ship_')) res = await shipAction(conn, req);
       else if (req.action === 'mail' || req.action === 'mail_drop') res = mailAction(conn, req);
       else if (req.action.startsWith('cap_')) res = await charters.action(conn.store, captain, req, { port, name: who(conn), remote });
-      else if (/^(ws|crew|daily|troop)_/.test(req.action)) {
+      else if (/^(ws|crew|daily|troop|book)_/.test(req.action)) {
         // Mannschaft, Tagesaufträge und Armee hängen am eigenen Schiff, nicht an der gezeigten Stadt
-        const here = req.action.startsWith('ws_') ? { port, remote } : { port: conn.port };
+        const here = /^(ws|book)_/.test(req.action) ? { port, remote } : { port: conn.port };
         res = await workshops.action(conn.store, captain, req, { ...here, name: who(conn) });
         if (req.action === 'ws_seen') conn.report = false;
         if (/^ws_(build|type|set|upgrade|close)$/.test(req.action)) {
@@ -729,6 +738,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       observer.note('hafen', `${who(conn)} läuft aus ${islandById(conn.port).name} aus${goodsText(cargo) ? ` mit ${goodsText(cargo)}` : ' (leer)'}`, { port: conn.port, ship: world.shipOf(id) });
       const convoy = daily.convoyFrom(captain, conn.port);
       if (convoy) world.convoys.launch(id, convoy);
+      workshops.learn(captain, conn.port, 'besuch');         // die letzten Preise vor dem Ablegen
       conn.port = null;
       conn.report = false;
       workshops.startReport(captain);
@@ -840,7 +850,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       advance(seconds) {
         for (let n = Math.round(seconds / TICK); n > 0; n--) {
           if (world.tick()) orders.update();
-          if (++ticks % Math.round(1 / TICK) === 0) { workshops.tick(); crew.tick(); troops.tick(); charters.tick(); daily.tick(); }
+          if (++ticks % Math.round(1 / TICK) === 0) { workshops.tick(); crew.tick(); troops.tick(); charters.tick(); daily.tick(); notice.update(); }
         }
       },
     };
@@ -862,7 +872,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
   const saveWorld = () => accounts?.saveWorld?.(world.economy).catch(err => log(`Wirtschaft nicht gespeichert: ${err.message}`));
   const saveAll = () => Promise.all([saveWorld(), workshops.save()]);
   const saver = accounts ? setInterval(saveAll, SAVE_EVERY * 1000) : null;
-  const crafting = setInterval(() => { workshops.tick(); crew.tick(); troops.tick(); charters.tick(); daily.tick(); dropLost(); }, 1000);
+  const crafting = setInterval(() => { workshops.tick(); crew.tick(); troops.tick(); charters.tick(); daily.tick(); notice.update(); dropLost(); }, 1000);
   const pinger = setInterval(() => {
     for (const ws of wss.clients) {
       if (!ws.alive) { ws.terminate(); continue; }

@@ -38,7 +38,7 @@ export const CAPTAIN_RULES = {
   dangerWage: 0.2,             // Aufschlag je Überfall auf der Strecke in letzter Zeit ...
   dangerMax: 3,                // ... höchstens so viele zählen
   backWage: 0.8,               // Rückfahrt im selben Auftrag: so viel von der Heuer der Hinfahrt, denn er muss keine Fracht suchen
-  purseReserve: 0.2,           // Einkaufsgeld für die Rückfahrt: Preis von jetzt plus so viel Reserve. Was übrig bleibt, kommt zurück.
+  limitReserve: 0.2,           // Vorschlag für den Höchstpreis beim Einkauf am Ziel: bekannter oder üblicher Preis plus so viel Reserve
   advance: 0.5,                // Anzahlung. Der Rest liegt beim Wirt, bis das Schiff ankommt.
   // Ausrüstung aus dem echten Lager des Hafens
   provisionMinutes: 3,         // 1 Proviant je 50 Mann und angefangene 3 Minuten Fahrt
@@ -73,8 +73,10 @@ export const skillShare = level => (level - 1) / 4;
 export const wageFor = ({ sail, guns, cap }, km, danger = 0) => Math.round(
   (R.baseWage + km * (cap * R.perKmSlot + guns * R.perKmGun)) * R.skillWage[sail - 1] * (1 + R.dangerWage * Math.min(R.dangerMax, danger)));
 
-/** Einkaufsgeld für Ware, die am Ziel gekauft werden soll und dort jetzt `gold` kostet */
-export const purseFor = gold => Math.ceil(gold * (1 + R.purseReserve));
+/** Vorschlag für den Höchstpreis einer Ware, die `price` je Stück kostet */
+export const suggestLimit = price => Math.ceil(price * (1 + R.limitReserve));
+/** Einkaufsgeld für die Rückfahrt: genug für jedes Stück zum Höchstpreis. Was übrig bleibt, kommt zurück */
+export const purseFor = (market, limits) => Object.entries(market).reduce((a, [item, n]) => a + n * limits[item], 0);
 
 /** Proviant für eine Fahrt: Wer länger braucht, isst mehr */
 export const provisionsFor = (crew, seconds) => Math.ceil(crew / 50 * Math.ceil(seconds / 60 / R.provisionMinutes));

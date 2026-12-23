@@ -21,8 +21,8 @@ const CARGO = Object.keys(GOODS).filter(isCargo);
 const PERK = { verwalter3: 'b', verwalter5: 'a', haendler3: 'b', haendler5: 'a', krieger3: 'a', krieger5: 'a', steuermann3: 'b', steuermann5: 'a' };
 const PURSE = { haendler: 900, krieger: 700, steuermann: 40 };       // so viel Gold liegt je Angestelltem in der Kasse
 
-/** Lohnendste Route laut Preistafel */
-export const pickRoute = (board, e, others = []) => C.bestRoute((port, item) => rowAt(board, port, item), CARGO, C.capOf(e), C.haggleOf(e), others);
+/** Lohnendste Route laut Handelsbuch */
+export const pickRoute = (board, e, others = []) => C.bestRoute((port, item) => rowAt(board, port, item), CARGO, C.capOf(e), C.haggleOf(e), others, Object.keys(board));
 
 /**
  * Nur zum Messen: Mannschaft, die schon da ist und Erfahrung hat.

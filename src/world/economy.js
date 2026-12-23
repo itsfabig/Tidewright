@@ -126,6 +126,7 @@ export function restoreEconomy(saved, map = MAP) {
   if (!saved || typeof saved !== 'object' || !saved.ports) return eco;
   eco.time = Number(saved.time) || 0;
   if (saved.empire) eco.empire = saved.empire;             // Baustellen des Reichs, geprüft in server/empire.mjs
+  if (saved.notice) eco.notice = saved.notice;             // Aushang in Windrose, geprüft in server/tradebook.mjs
   for (const id in eco.ports) {
     const s = saved.ports[id];
     if (!s) continue;
@@ -248,14 +249,16 @@ export function sell(eco, id, item, qty) {
   return gold;
 }
 
-/** Stückpreise aller Häfen (Preistafel im Hafen, Routenwahl der Händler und Bots) */
+/** Stückpreise zu einer Marktzeile */
+export const quotesOf = m => ({ buy: m.stock > 0 ? buyTotal(m, 1) : null, sell: sellTotal(m, 1), stock: m.stock, target: m.target });
+
+/** Stückpreise aller Häfen von jetzt (Beobachter, Simulation). Spieler sehen nur ihr Handelsbuch, src/trade/book.js */
 export function priceBoard(eco) {
   const board = {};
   for (const id in eco.ports) {
     board[id] = {};
     for (const item in GOODS) {
-      const m = marketRow(eco, id, item);
-      board[id][item] = { buy: m.stock > 0 ? buyTotal(m, 1) : null, sell: sellTotal(m, 1), stock: m.stock, target: m.target };
+      board[id][item] = quotesOf(marketRow(eco, id, item));
     }
   }
   return board;

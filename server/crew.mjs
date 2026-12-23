@@ -207,6 +207,7 @@ export function createCrew({ workshops, fleet, eco, wind, presence, blocked = ()
       const s = e.ship;
       Object.assign(s, { at: 'port', port, cond, ammo, cargo, timer: Math.round(F.dwell * (1 - (C.boost(e).load ?? 0))), care: 5, why: null });
       en.dirty = true;
+      workshops.learn(u.owner, port, 'leute');
       if (e.role === 'krieger') { s.to = null; unload(u.owner, en, e); return; }
       if (port !== s.to) { s.timer = F.fled; s.food += Math.floor(s.stores / 2); s.stores = 0; news(u.owner, en, `${e.name} ist vor einem Angriff nach ${portName(port)} geflohen und fährt bald weiter.`, true); return; }
       sellCargo(en, e);
@@ -308,6 +309,7 @@ export function createCrew({ workshops, fleet, eco, wind, presence, blocked = ()
     }
     s.food = Math.max(0, s.food - food);
     s.stores = food;
+    workshops.learn(owner, s.port, 'leute');               // die letzten Preise vor dem Ablegen
     fleet().launch({ owner, id: e.id, role: e.role, name: e.name, ship: s, to, cargo: s.cargo, cap: C.capOf(e), boost: C.boost(e) });
     Object.assign(s, { at: 'sea', to, why: null });
     en.dirty = true;

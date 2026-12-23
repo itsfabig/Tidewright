@@ -232,7 +232,7 @@ test('Gast im Netzwerk: handeln, auslaufen, in einem anderen Hafen anlegen und v
     p.send({ type: 'port', action: 'view' });
     let r = await waitFor(p.inbox, m => m.type === 'port');
     assert.equal(r.port.name, 'Port Royal');
-    assert.equal(Object.keys(r.board).length, MAP.islands.length, 'Preistafel aller Häfen');
+    assert.deepEqual(Object.keys(r.board), MAP.islands.filter(i => i.realm === 'krone').map(i => i.id), 'zum Start nur die Preise des eigenen Reichs');
     const stock0 = server.world.economy.ports.port_royal.stock.tuch;
     p.send({ type: 'port', action: 'trade', item: 'tuch', qty: 20 });
     r = await waitFor(p.inbox, m => m.type === 'port');

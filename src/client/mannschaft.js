@@ -66,7 +66,8 @@ export function createCrewScreen(ui) {
   const now = () => ui.data().workshop.now;
   const here = () => ui.data().port?.id;
   const ships = () => ui.data().profile.ships;
-  const portName = id => ISLANDS[id]?.name ?? ui.data().board?.[id]?.name ?? id;
+  const { portName } = ui;
+  const known = id => ui.data().board?.[id] ?? null;
   const good = i => GOODS[i]?.name ?? i;
   const shopName = s => `${WS.WORKSHOP_TYPES[s.type]?.name ?? 'Werkstatt'} in ${s.portName}`;
   const change = fn => () => { fn(); ui.clearMessage(); ui.render(); };
@@ -157,15 +158,15 @@ export function createCrewScreen(ui) {
   const marketRow = (port, item) => { const p = ui.data().board[port].prices[item]; return { base: GOODS[item].base, stock: p.stock, target: p.target }; };
   const holdOf = e => (e.ship ? C.capOf(e) : SHIP_TYPES.brigg.cargoCapacity);
 
-  /** Was eine Route gerade einbringt: { out, back } */
+  /** Was eine Route nach dem Handelsbuch einbringt: { out, back }. Nur, wenn der Spieler beide Häfen kennt */
   function routeCheck(e, r) {
     const leg = (item, from, to) => (item ? C.bestLoad(marketRow(from, item), marketRow(to, item), holdOf(e), Infinity, C.haggleOf(e)) : null);
     return { out: leg(r.out, r.a, r.b), back: leg(r.back, r.b, r.a) };
   }
 
-  /** Beste Route zu den Preisen von jetzt */
+  /** Beste Route zwischen den Häfen, die im Handelsbuch stehen */
   function suggest(e) {
-    const { gain, ...route } = C.bestRoute(marketRow, Object.keys(GOODS).filter(ui.isCargo), holdOf(e), C.haggleOf(e), crew().list.filter(o => o !== e && o.route).map(o => o.route));
+    const { gain, ...route } = C.bestRoute(marketRow, Object.keys(GOODS).filter(ui.isCargo), holdOf(e), C.haggleOf(e), crew().list.filter(o => o !== e && o.route).map(o => o.route), Object.keys(ISLANDS).filter(known));
     return route;
   }
 
@@ -174,7 +175,8 @@ export function createCrewScreen(ui) {
     const r = drafts.get(e.id) ?? e.route ?? { a: here(), b: ids.find(i => i !== here()), out: null, back: null };
     const set = k => v => { drafts.set(e.id, { ...r, [k]: v }); ui.clearMessage(); ui.render(); };
     const ports = ids.map(i => [i, portName(i)]), goods = [['', 'leer'], ...items.map(i => [i, good(i)])];
-    const valid = r.a !== r.b && (r.out || r.back), check = valid ? routeCheck(e, r) : null;
+    const valid = r.a !== r.b && (r.out || r.back), blind = valid ? [r.a, r.b].filter(id => !known(id)) : [], check = valid && !blind.length ? routeCheck(e, r) : null;
+    const stale = [r.a, r.b].filter(id => known(id) && !known(id).live).map(id => `${portName(id)} ${ui.since(known(id))}`);
     const dirty = drafts.has(e.id) && JSON.stringify(r) !== JSON.stringify(e.route);
     const leg = (o, item, from) => (!item ? null : el('small', { className: o.gain ? 'good' : 'poor' }, o.gain ? `${good(item)}: ${fmt(o.qty)} Stück, etwa ${fmt(o.gain)} G Gewinn` : `${good(item)}: ${o.why === 'markt' ? `in ${portName(from)} gerade zu wenig da` : 'lohnt sich gerade nicht'}`));
     return el('div', { className: 'mn-route' },
@@ -182,11 +184,12 @@ export function createCrewScreen(ui) {
       el('div', { className: 'mn-legs' },
         select('Erster Hafen', ports, r.a, set('a')), select('Ware auf dem Hinweg', goods, r.out, set('out')), el('span', {}, '→'),
         select('Zweiter Hafen', ports, r.b, set('b')), select('Ware auf dem Rückweg', goods, r.back, set('back')), el('span', {}, '→ zurück')),
-      check ? el('p', { className: 'mn-check' }, leg(check.out, r.out, r.a), leg(check.back, r.back, r.b)) : el('p', { className: 'hint' }, r.a === r.b ? 'Wähle zwei verschiedene Häfen.' : 'Wähle mindestens eine Ware.'),
+      check ? el('p', { className: 'mn-check' }, leg(check.out, r.out, r.a), leg(check.back, r.back, r.b), stale.length ? el('small', {}, `Preise aus deinem Handelsbuch: ${stale.join(', ')}`) : null)
+        : blind.length ? el('p', { className: 'hint' }, `Die Preise in ${blind.map(portName).join(' und ')} kennst du nicht. Ob sich die Route lohnt, merkst du erst, wenn er sie fährt.`) : el('p', { className: 'hint' }, r.a === r.b ? 'Wähle zwei verschiedene Häfen.' : 'Wähle mindestens eine Ware.'),
       el('div', { className: 'ws-acts' },
         dirty || !e.route ? btn('Route übernehmen', () => { drafts.delete(e.id); act({ action: 'crew_route', id: e.id, ...r }); }, { disabled: !valid }) : null,
         dirty ? btn('Verwerfen', change(() => drafts.delete(e.id)), { cls: 'plain' }) : null,
-        btn('Beste Route von heute', change(() => drafts.set(e.id, suggest(e))), { cls: 'plain' })),
+        btn('Beste Route laut Handelsbuch', change(() => drafts.set(e.id, suggest(e))), { cls: 'plain', disabled: Object.keys(ISLANDS).filter(known).length < 2 })),
       el('p', { className: 'hint' }, 'Ohne Lohn und Proviant gerechnet. Er handelt etwas schlechter als du, mit jeder Stufe besser, und fährt nur, wenn es sich zu den Preisen beim Ablegen lohnt.'));
   }
 

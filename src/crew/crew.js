@@ -230,9 +230,10 @@ export function bestLoad(from, to, cap, cash = Infinity, haggle = 0) {
  * row(port, item): Marktlage { base, stock, target }, items: Waren für den Laderaum
  * Lohnt sich gerade gar nichts, kommt die Route, der am wenigsten fehlt, mit gain 0.
  * others: Routen anderer Kapitäne. Dieselbe Ware in denselben Hafen drückt nur den Preis.
+ * ids: Häfen, deren Preise bekannt sind. Bei weniger als zwei ist das Ergebnis null.
  */
-export function bestRoute(row, items, cap, haggle = 0, others = []) {
-  const ids = Object.keys(ISLANDS);
+export function bestRoute(row, items, cap, haggle = 0, others = [], ids = Object.keys(ISLANDS)) {
+  if (ids.length < 2) return null;
   const taken = (to, item) => others.some(r => (r.b === to && r.out === item) || (r.a === to && r.back === item));
   const top = (from, to) => items.map(item => ({ item, gain: taken(to, item) ? 0 : bestLoad(row(from, item), row(to, item), cap, Infinity, haggle).gain ?? 0 })).sort((x, y) => y.gain - x.gain)[0];
   let best = null, score = -1;
@@ -243,7 +244,7 @@ export function bestRoute(row, items, cap, haggle = 0, others = []) {
     if (s > score) { score = s; best = { a, b, out: out.gain > 0 ? out.item : null, back: back.gain > 0 ? back.item : null, gain }; }
   }
   if (best.gain > 0 || haggle > 0.3) return best;
-  return { ...bestRoute(row, items, cap, haggle + 0.08, others), gain: 0 };
+  return { ...bestRoute(row, items, cap, haggle + 0.08, others, ids), gain: 0 };
 }
 
 /** Warum ein Kapitän im Hafen wartet */
