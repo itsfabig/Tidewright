@@ -64,7 +64,7 @@ export function createBarracksScreen(ui) {
       el('div', { className: 'ws-paper' },
         el('h3', {}, `Kaserne in ${portName(here())} bauen`),
         el('p', {}, 'In der Kaserne bildest du Truppen aus. Sie fahren auf deinen Schiffen mit und können zwei Dinge: ',
-          el('b', {}, 'angeschlagene Schiffe entern'), ', dann gehört dir das Schiff mit der ganzen Ladung, und ', el('b', {}, 'Piratennester auf den kleinen Inseln plündern'), '.'),
+          el('b', {}, 'angeschlagene Schiffe entern'), ', dann gehört dir die ganze Ladung und das beschädigte Schiff, und ', el('b', {}, 'Piratennester auf den kleinen Inseln plündern'), '.'),
         el('p', {}, `${portName(here())} wird damit dein Heimathafen. Die Insel hat ${fmt(Math.round(isl.pop))} Einwohner, es melden sich etwa ${fmt(Math.round(A.recruitRate(isl)))} Rekruten je Stunde. Umziehen kannst du später, das kostet aber ${fmt(ARMY_RULES.move.gold)} Gold und ${ARMY_RULES.move.hours} Stunden.`),
         costView(b.goods, q), el('p', { className: 'hint' }, `${buyHint(q)} Die Kaserne belegt keinen Werkstattplatz und steht sofort.`),
         el('div', { className: 'ws-acts' }, payBtn('Kaserne bauen', q, { action: 'troop_build' }))),
@@ -187,7 +187,7 @@ export function createBarracksScreen(ui) {
   function useView() {
     return el('div', { className: 'ws-paper' }, el('h3', {}, 'Was machen Truppen?'),
       el('div', { className: 'ws-cols' },
-        el('section', {}, el('p', {}, el('b', {}, 'Entern. '), 'Zerschieß zuerst Segel, Rumpf oder Mannschaft des Gegners, geh dann längsseits und gleich seine Fahrt an. Gewinnen deine Leute, segelt das Schiff mit der ganzen Ladung in den nächsten Hafen und gehört dir.')),
+        el('section', {}, el('p', {}, el('b', {}, 'Entern. '), 'Zerschieß zuerst Rumpf oder Mannschaft des Gegners auf unter die Hälfte, geh dann längsseits und gleich seine Fahrt an. Landratten reichen für Schaluppen und Händler, für Briggs brauchst du Musketiere, für Fregatten Seesoldaten. Die Ladung gehört danach dir. Das Schiff kommt schwer beschädigt in den nächsten Hafen, dort kannst du es in der Werft herrichten oder zerlegen.')),
         el('section', {}, el('p', {}, el('b', {}, 'Plündern. '), 'Auf der Seekarte zeigt eine schwarze Flagge jedes Piratennest. Halte im roten Ring davor an und schick deine Leute an Land. Wer gewinnt, wartet mit der Beute am Strand, bis du sie abholst.'))),
       el('p', { className: 'hint' }, 'Beides geht auf See mit dem Knopf, der dann erscheint, am PC auch mit der Taste T.'));
   }

@@ -242,7 +242,7 @@ Die Migration bringt die neue Ware Waffen in die Datenbank und bucht geenterte S
 4. Unten sollte **Success. No rows returned** stehen.
 5. Den Spielserver neu starten.
 
-Ohne sie laufen Kaserne, Landratten, Musketiere und Piratennester trotzdem. Waffen lassen sich dann aber nicht lagern, und für ein geentertes Schiff gibt es immer Gold statt des Schiffs. Gäste haben alles sofort.
+Ohne sie laufen Kaserne, Landratten, Musketiere und Piratennester trotzdem. Waffen lassen sich dann aber nicht lagern, und eine hergerichtete Prise kommt nicht in die Flotte, die Werft kauft sie dann zum üblichen Preis ab. Gäste haben alles sofort.
 
 ### So spielt sich die offene Welt
 

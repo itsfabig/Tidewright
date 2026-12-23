@@ -24,7 +24,7 @@ import { createWorkshopScreen, newsView } from './workshop.js';
 import { createCrewScreen, crewNews } from './mannschaft.js';
 import { createBarracksScreen, troopNews } from './kaserne.js';
 import { createTavernScreen, tavernNews } from './tavern.js';
-import { armySize } from '../army/troops.js';
+import { armySize, refitGoods, refitQuote, scrapGoods } from '../army/troops.js';
 import { titleOf, hintOf } from '../pve/daily.js';
 import { moodSpeed } from '../world/economy.js';
 
@@ -420,8 +420,29 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     };
     return [
       el('div', { className: 'port-cols' }, part('hull', 'Rumpf', 'planken', 'Planke(n)'), part('rig', 'Takelage', 'segeltuch', 'Segeltuch')),
-      s.insured == null ? el('p', { className: 'port-why' }, 'Neue Schiffe und Versicherung brauchen die Datenbank-Migration 6 (docs/supabase.md).') : [insuranceView(s), fleetView(s), shopView()],
+      s.insured == null ? el('p', { className: 'port-why' }, 'Neue Schiffe und Versicherung brauchen die Datenbank-Migration 6 (docs/supabase.md).') : [wreckView(), insuranceView(s), fleetView(s), shopView()],
     ];
+  }
+
+  /** Geenterte Schiffe: erst herrichten, dann gehören sie zur Flotte */
+  function wreckView() {
+    const list = data.barracks?.wrecks ?? [], full = data.profile.ships.length >= SHIP_RULES.maxShips;
+    if (!list.length) return null;
+    return el('section', { className: 'port-group' },
+      el('h3', {}, 'Deine Prisen'),
+      help('prisen', 'Geenterte Schiffe sind so zerschossen, dass sie nicht mehr auslaufen können. Zum Herrichten braucht die Werft gut die Hälfte von Material und Lohn eines Neubaus. Oder du lässt sie zerlegen und behältst ein paar Bauteile.'),
+      list.map(w => {
+        const t = SHIP_TYPES[w.type], here = w.port === data.port?.id, goods = refitGoods(w.type);
+        const q = refitQuote(w.type, item => count(item, 'port') + count(item, 'ship'), market), gone = !canBuild(q);
+        const why = full ? 'zu viele Schiffe' : gone ? 'Material fehlt' : q.gold > gold() ? `Herrichten kostet ${fmt(q.gold)} G` : null;
+        return el('div', { className: 'port-row' },
+          el('div', { className: 'port-name' }, el('b', {}, `${t.name} ${w.name}`),
+            el('small', {}, w.paid ? 'Die Werft macht sie gerade seetüchtig.' : here ? `Zerlegen bringt ${Object.entries(scrapGoods(w.type)).map(([i, n]) => `${fmt(n)} ${partName(i, n)}`).join(', ')}.` : `Liegt in ${portName(w.port)}. Segle dorthin, um sie herzurichten.`),
+            w.paid ? null : materialView({ material: goods }, q, here)),
+          here && !w.paid ? el('div', { className: 'port-btns' },
+            btn(why ?? `Herrichten ${fmt(q.gold)} G`, () => act({ action: 'troop_refit', id: w.id, max: Math.ceil(q.gold * 1.05) }), { disabled: !!why, cls: 'buy' }),
+            btn('Zerlegen', () => act({ action: 'troop_scrap', id: w.id }), { cls: 'sell' })) : null);
+      }));
   }
 
   function insuranceView(s) {
@@ -616,7 +637,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       jobs: data.workshop?.daily?.list.some(j => j.done && !j.paid) && 'Belohnung abholen',
       yard: why.length > 0 && broken > 0 && 'Reparieren', equip: why.length > broken && 'Fehlt zum Auslaufen',
     };
-    const number = { workshop: data.workshop?.shops?.length, crew: data.crew?.list.length, barracks: data.barracks && armySize(data.barracks), tavern: data.tavern?.captains.length };
+    const number = { workshop: data.workshop?.shops?.length, crew: data.crew?.list.length, barracks: data.barracks && armySize(data.barracks), yard: data.barracks?.wrecks.length, tavern: data.tavern?.captains.length };
     const active = away ? place : tab;
     nav.replaceChildren(
       ...NAV.filter(([id]) => !(remote() && NAV_AWAY.has(id)) && (!screens[id] || id === 'workshop' || data[id])).map(([id, label, icon]) => {
