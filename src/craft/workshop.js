@@ -30,6 +30,8 @@
 //             ohne Lohn, aber auch ohne Einkauf und Verkauf) | { by: null } (niemand, sie steht).
 //             Setzt der Server vor jedem Takt (crew.js, staffShops), gespeichert wird es nicht.
 //             Fehlt es, gilt ein Verwalter ohne Boni.
+//   mood      Stimmung der Insel (-1 bis 1), macht die Arbeit schneller oder langsamer (economy.js,
+//             moodSpeed). Setzt der Server vor jedem Takt. Fehlt sie, gilt normales Tempo.
 //
 // Der Verwalter handelt mit dem Markt der Insel über ein kleines
 // Schnittstellen-Objekt, damit die Regeln ohne Server testbar bleiben:
@@ -41,6 +43,7 @@ import { GOODS, RECIPES, WORKSHOP, WORKSHOP_TYPES } from '../config/wirtschaft.j
 import { BONUS_CAPS } from '../config/mannschaft.js';
 import { emptyCrew, restoreCrew, crewForOldShops } from '../crew/crew.js';
 import { unitPrice, buyTotal, sellTotal } from '../port/rules.js';
+import { moodSpeed } from '../world/economy.js';
 import { restoreDaily } from '../pve/daily.js';
 
 export { RECIPES, WORKSHOP, WORKSHOP_TYPES };
@@ -255,7 +258,7 @@ export function effects(shop) {
 export function batchOf(shop, item) {
   const r = RECIPES[item], fx = effects(shop), craft = craftOf(shop.type, item);
   const lvl = craft ? craftLevel(shop, craft) * fx.craft : 0, each = WORKSHOP.craft.each;
-  const speed = (fx.speed + lvl * each.speed) * WORKSHOP.autoSpeed;
+  const speed = (fx.speed + lvl * each.speed) * WORKSHOP.autoSpeed * moodSpeed(shop.mood ?? 0, shop.type);
   return {
     item, in: r.in, use: Object.fromEntries(Object.entries(r.in).map(([i, n]) => [i, n * (1 - fx.thrift)])),
     out: r.out, bonus: r.out * (fx.yield + lvl * each.yield), wage: r.wage * (1 - fx.wage),

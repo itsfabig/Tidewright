@@ -31,7 +31,7 @@ test('Übersicht: alle Schiffe, jeder Laderaum, Rollen der NPCs und Spieler', ()
   let ev = [];
   const world = createWorld({ random: seeded(3), onEvents: list => ev.push(...list) });
   world.join(1, 'Fabi');
-  world.launch(1, 'port_royal', { name: 'Fabi', cargo: { rum: 12 }, cargoCap: 100 });
+  world.launch(1, 'port_royal', { name: 'Fabi', cargo: { tuch: 12 }, cargoCap: 100 });
   runTicks(world, 60 * 40);                  // 40 Sekunden: Händler und Piraten laufen aus
   const obs = createObserver({ world });
   const god = obs.godView(c => ({ role: 'spieler', captain: c.name }));
@@ -43,7 +43,7 @@ test('Übersicht: alle Schiffe, jeder Laderaum, Rollen der NPCs und Spieler', ()
     assert.equal(s.ai, null, 'kein KI-Gedächtnis im Bild');
   }
   const mine = god.state.ships.find(s => s.kind === 'player');
-  assert.deepEqual(god.holds[mine.id].items, { rum: 12 });
+  assert.deepEqual(god.holds[mine.id].items, { tuch: 12 });
   assert.equal(god.info[mine.id].role, 'spieler');
   const trader = god.state.ships.find(s => s.kind === 'trader');
   assert.equal(god.info[trader.id].role, 'haendler');

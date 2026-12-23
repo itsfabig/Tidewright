@@ -13,6 +13,7 @@
 // nichts gespeichert.
 // =====================================================================
 
+import { SHIP_RUM } from '../config/wirtschaft.js';
 import * as Sim from '../sim/index.js';
 import { MAP, nearestPort, safeZoneAt, islandById } from '../world/map.js';
 import { GOODS } from '../world/economy.js';
@@ -375,6 +376,7 @@ function updateSea(player) {
     if (goal) parts.push(['Post', `${goal.name}, ${km(Math.hypot(goal.port.x - player.x, goal.port.y - player.y))}`]);
     parts.push(...dailyParts());
     if (hold) parts.push(['Laderaum', `${Object.values(hold.items).reduce((a, n) => a + n, 0)} / ${hold.cap}`, 'laden']);
+    if (player.rumUntil > state.time) parts.push(['Rum', `+${SHIP_RUM.speed * 100} % Tempo`, 'rum']);
     if (gold != null) parts.push(['Gold', fmt(gold), 'gold']);
   } else parts.length = 0;
   const key = JSON.stringify(parts);

@@ -34,6 +34,7 @@ export const GOODS = CFG.GOODS;
 export const RECIPES = CFG.RECIPES;
 export const DEMAND = CFG.DEMAND;
 export const ECONOMY_RULES = CFG.ECONOMY_RULES;
+export const MOOD = CFG.MOOD;
 
 /** Diese Kategorien kommen in den Laderaum (Munition und Proviant haben eigene Räume) */
 export const CARGO_CATEGORIES = new Set(['nahrung', 'rohstoff', 'bauteil', 'handelsware']);
@@ -67,8 +68,24 @@ function demandPerMin(id, port, item) {
   if (LUXURY.includes(item)) d *= def.luxury ?? 1;
   // Rohstoffe der eigenen Produktion zählen mit
   for (const r of def.produce) if (r.needs?.[item]) d += r.rate * r.needs[item];
-  return d * k(port);
+  return d * k(port) + shopDemand(port, item);
 }
+
+/** Rum und Zigarren für die laufenden Werkstätten der Spieler, pro Minute */
+const shopDemand = (port, item) => (MOOD.perShopHour[item] ?? 0) / 60 * port.shops;
+
+/** Stimmung, auf die ein Hafen mit seinem heutigen Vorrat zusteuert (-1 bis 1). Es zählt die knappere Ware: Rum ersetzt keine Zigarren */
+export function moodGoal(eco, id) {
+  return Math.min(...Object.keys(MOOD.perShopHour).map(item => {
+    const s = eco.ports[id].stock[item] / targetStock(eco, id, item);
+    const m = s >= MOOD.normal ? (s - MOOD.normal) / (MOOD.good - MOOD.normal) : (s - MOOD.normal) / (MOOD.normal - MOOD.bad);
+    return Math.min(1, Math.max(-1, m));
+  }));
+}
+
+/** Tempo einer Werkstatt bei dieser Stimmung (1 = normal). type: Handwerk */
+export const moodSpeed = (mood, type) =>
+  1 + (mood > 0 ? mood * MOOD.bonus : MOOD.noMalus.includes(type) ? 0 : mood * MOOD.malus);
 
 function productionPerMin(id, port, item) {
   let p = 0;
@@ -89,7 +106,7 @@ export function createEconomy(map = MAP) {
   const eco = { version: 1, time: 0, ports: {} };
   for (const isl of map.islands) {
     const def = ISLAND_ECONOMY[isl.id];
-    eco.ports[isl.id] = { pop: def.pop, foodSat: 1, luxSat: 1, stock: {} };
+    eco.ports[isl.id] = { pop: def.pop, foodSat: 1, luxSat: 1, mood: 0, shops: 0, stock: {} };       // shops: laufende Werkstätten, meldet der Server
   }
   for (const id in eco.ports) {
     for (const item in GOODS) {
@@ -110,6 +127,7 @@ export function restoreEconomy(saved, map = MAP) {
     if (!s) continue;
     const def = ISLAND_ECONOMY[id], port = eco.ports[id];
     if (Number.isFinite(s.pop)) port.pop = Math.min(def.popMax, Math.max(def.popMin, s.pop));
+    if (Number.isFinite(s.mood)) port.mood = Math.min(1, Math.max(-1, s.mood));
     for (const item in GOODS) {
       const v = s.stock?.[item];
       if (Number.isFinite(v) && v >= 0) port.stock[item] = v;
@@ -158,7 +176,7 @@ export function stepEconomy(eco, dtMin, players = 0) {
     let lux = 0;
     for (const [item, rate] of Object.entries(DEMAND)) {
       if (item === 'food') continue;
-      const want = rate * kk * (LUXURY.includes(item) ? def.luxury ?? 1 : 1);
+      const want = rate * kk * (LUXURY.includes(item) ? def.luxury ?? 1 : 1) + shopDemand(port, item) * dtMin;
       const got = consume(port, item, want);
       if (LUXURY.includes(item)) lux += want > 0 ? got / want : 1;
     }
@@ -166,6 +184,10 @@ export function stepEconomy(eco, dtMin, players = 0) {
     const a = Math.min(1, dtMin / 2);
     port.foodSat += (foodSat - port.foodSat) * a;
     port.luxSat += (lux / LUXURY.length - port.luxSat) * a;
+
+    // Die Stimmung folgt dem Vorrat langsam: Kurze Lücken schaden nicht, Lieferungen helfen schneller
+    const goal = moodGoal(eco, id);
+    port.mood = goal < port.mood ? Math.max(goal, port.mood - dtMin / MOOD.fallMinutes) : Math.min(goal, port.mood + dtMin / MOOD.riseMinutes);
 
     // 4) Bevölkerung
     if (port.foodSat >= ER.fedAt) port.pop *= 1 + ER.growth * (0.3 + 0.7 * port.luxSat) * dtMin;
@@ -238,7 +260,14 @@ export function priceBoard(eco) {
 /** Kurzinfo über eine Insel für die Oberfläche */
 export function islandInfo(eco, id) {
   const p = eco.ports[id];
-  return { pop: Math.round(p.pop), food: Math.round(p.foodSat * 100), luxury: Math.round(p.luxSat * 100) };
+  // Stimmung: Tempo der Werkstätten jetzt und wohin es geht, dazu Vorrat und Verbrauch pro Stunde
+  const mood = {
+    now: +p.mood.toFixed(3), goal: +moodGoal(eco, id).toFixed(3), shops: p.shops,
+    goods: Object.keys(MOOD.perShopHour).map(item => ({
+      item, stock: Math.floor(p.stock[item]), target: targetStock(eco, id, item), perHour: Math.round(demandPerMin(id, p, item) * 60),
+    })),
+  };
+  return { pop: Math.round(p.pop), food: Math.round(p.foodSat * 100), luxury: Math.round(p.luxSat * 100), mood };
 }
 
 export { unitPrice };

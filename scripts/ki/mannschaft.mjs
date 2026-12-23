@@ -52,7 +52,7 @@ export async function manageCrew({ roles, view, act, hulls, reserve = 300 }) {
     for (const level of C.openPerks(e)) await act({ action: 'crew_perk', id, level, pick: PERK[e.role + level] }, 'kasse');
     if (e.role === 'verwalter') {
       const shop = view().workshop.shops.find(s => !crew().list.some(m => m.shop === s.id));
-      if (e.shop == null && shop) await act({ action: 'crew_shop', id, shop: shop.id }, 'kasse');
+      if (shop && !view().workshop.shops.some(s => s.id === e.shop)) await act({ action: 'crew_shop', id, shop: shop.id }, 'kasse');
       continue;
     }
     if (C.ROLES[e.role].place !== 'ship' || e.hurtUntil > view().workshop.now) continue;

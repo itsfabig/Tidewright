@@ -35,7 +35,7 @@ export function createMeter({ server, accounts, crew }) {
         price[item] = +(unitPrice(m.base, m.stock, m.target) / m.base).toFixed(3);
         stock[item] = +(m.stock / m.target).toFixed(3);
       }
-      ports[id] = { pop: Math.round(p.pop), food: +p.foodSat.toFixed(2), lux: +p.luxSat.toFixed(2), price, stock };
+      ports[id] = { pop: Math.round(p.pop), food: +p.foodSat.toFixed(2), lux: +p.luxSat.toFixed(2), mood: +p.mood.toFixed(2), shops: p.shops, price, stock };
       // Fehlen einer Insel Rohstoffe, liegt fast nichts davon im Lager
       for (const r of Eco.ISLAND_ECONOMY[id].produce) {
         const l = lines[`${id}:${r.item}`] ??= { n: 0, starved: 0, full: 0 };
@@ -140,6 +140,8 @@ export function summarize(r) {
     gold: { start: r.players.reduce((a, p) => a + 500 + (p.flow.startgeld ?? 0), 0), end: r.samples.at(-1).gold },
     pop: Object.fromEntries(ids.map(p => [p, r.samples.at(-1).ports[p].pop])),
     lux: Object.fromEntries(ids.map(p => [p, mean(late.map(s => s.ports[p].lux))])),
+    mood: Object.fromEntries(ids.map(p => [p, mean(late.map(s => s.ports[p].mood))])),
+    working: Object.fromEntries(ids.map(p => [p, mean(late.map(s => s.ports[p].shops))])),
     food: Object.fromEntries(ids.map(p => [p, mean(late.map(s => s.ports[p].food))])),
   };
 }
@@ -151,7 +153,7 @@ const pct = n => `${f(n * 100)} %`;
 const FLOWS = {
   verkauf: 'Verkauf', stadtauftrag: 'Bonus aus Stadtaufträgen', kopfgeld: 'Kopfgeld', tagesauftrag: 'Tagesaufträge (Gold)', tagesware: 'Tagesaufträge (Ware verkauft)', post: 'Postfahrten', einkauf: 'Einkauf',
   ausruestung: 'Mannschaft, Proviant, Munition', reparatur: 'Reparatur', werkstatt: 'Werkstattbau', ausbau: 'Ausbau', ausbaumaterial: 'Material für Ausbau',
-  schiffe: 'Schiffskauf', versicherung: 'Versicherung (Saldo)', blockade: 'Proviant und Munition weggekauft', notration: 'Notrationen', handgeld: 'Angestellte eingestellt', mannschaft: 'Mannschaftskasse (Saldo)', kasse: 'Werkstattkassen (Saldo)',
+  schiffe: 'Schiffskauf', versicherung: 'Versicherung (Saldo)', rum: 'Rum für die Mannschaft', blockade: 'Ware weggekauft (Gilde)', notration: 'Notrationen', handgeld: 'Angestellte eingestellt', mannschaft: 'Mannschaftskasse (Saldo)', kasse: 'Werkstattkassen (Saldo)',
 };
 
 /**
@@ -227,8 +229,8 @@ export function printReport(r) {
   out('\nWare         Preisniveau  Lager (Normalbestand = 100 %)  Hafen leer');
   for (const i in GOODS) out(`${GOODS[i].name.padEnd(12)} ${pct(z.level[i]).padStart(11)} ${pct(z.stock[i]).padStart(30)} ${pct(z.empty[i]).padStart(11)}`);
   out(`Preisabstand zwischen billigster und teuerster Insel: ${f(z.spread, 2)} Grundpreise`);
-  out('\nInsel          Einwohner Start -> Ende   Nahrung  Luxus');
-  for (const p in ISLANDS) out(`${p.padEnd(12)} ${`${f(ISLANDS[p].pop)} -> ${f(z.pop[p])}`.padStart(24)} ${pct(z.food[p]).padStart(9)} ${pct(z.lux[p]).padStart(6)}`);
+  out('\nInsel          Einwohner Start -> Ende   Nahrung  Luxus  Stimmung  laufende Werkstätten');
+  for (const p in ISLANDS) out(`${p.padEnd(12)} ${`${f(ISLANDS[p].pop)} -> ${f(z.pop[p])}`.padStart(24)} ${pct(z.food[p]).padStart(9)} ${pct(z.lux[p]).padStart(6)} ${pct(z.mood[p]).padStart(9)} ${f(z.working[p], 1).padStart(21)}`);
   const dead = Object.entries(r.lines).filter(([, l]) => l.starved / l.n > 0.25).sort((a, b) => b[1].starved / b[1].n - a[1].starved / a[1].n);
   out(`\nInselproduktion ohne Rohstoff: ${dead.map(([k, l]) => `${k.split(':')[0]} ${GOODS[k.split(':')[1]].name} ${pct(l.starved / l.n)}`).join(', ') || 'keine Linie steht mehr als ein Viertel der Zeit'}`);
   const stuck = r.players.reduce((a, p) => a + p.stuckSeconds, 0), online = r.players.reduce((a, p) => a + p.online, 0);

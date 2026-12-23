@@ -14,6 +14,7 @@ import * as Sim from '../../src/sim/index.js';
 import { MAP, islandById, nearestPort, safeZoneAt, isLand } from '../../src/world/map.js';
 import { prudentSail } from '../../src/world/weather.js';
 import { GOODS, isCargo } from '../../src/world/economy.js';
+import { SHIP_RUM } from '../../src/config/wirtschaft.js';
 import { sailTo, courseTo, helm, fleeCourse } from '../../src/world/nav.js';
 import { SHIP_TYPES, insuranceCost, insurable, builtIn } from '../../src/config/schiffe.js';
 import { provisionsNeeded } from '../../src/port/rules.js';
@@ -263,6 +264,17 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
     return keep;
   }
 
+  /** Lohnt sich ein anderes Handwerk viel mehr (etwa Rum, wenn er überall fehlt), gibt er eine kaum ausgebaute Werkstatt hier auf und baut neu */
+  async function rethink() {
+    if (view.workshop.shops.length < S.shops || prebuilt || view.profile.gold < 1500) return;
+    const now = s => (s.type ? Math.max(0, Plan.bestRecipe(s, view.board, S.local).perHour) : 0);
+    const shop = shopsHere().filter(s => !s.upgrade && WS.levelsUsed(s) <= 3).sort((a, b) => now(a) - now(b))[0];
+    if (!shop) return;
+    const best = Plan.bestSite(view.board, { local: S.local, ports: S.local ? [home] : undefined });
+    if (best.type === shop.type || best.perHour < now(shop) * 2 + 150) return;
+    if (await act({ action: 'ws_close', shop: shop.id }, 'kasse') != null) delete plannedLine[shop.id];
+  }
+
   async function build() {
     const { shops, buildGold } = view.workshop, gold = view.profile.gold;
     if (shops.length >= S.shops || buildGold == null) return null;
@@ -435,6 +447,9 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
       await fitOut();
       return castOff();
     }
+    // Was die Mannschaft unterwegs getrunken hat, liegt nicht mehr auf Lager
+    const drunk = (basis.rum?.n ?? 0) - view.profile.items.reduce((a, i) => a + (i.type === 'rum' ? i.quantity : 0), 0);
+    if (drunk > 0) takeBasis('rum', drunk);
     clockEarly();
     const here = view.port.id;
     fresh.clear();
@@ -448,12 +463,13 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
     for (const [item, n] of Object.entries(hold())) if (!keep.has(item)) await sellSmart(item, n);
     await fitOut();
     if (guild?.blocks) await blockade();
-    if (guild?.post === here && await trapMarket()) {
+    if (guild?.post === here && await (guild.denies ? denyMarket() : trapMarket())) {
       if (now() > sessionEnd) return disconnect();
       wakeAt = now() + 45; stats.seated += 45;           // bleibt im Hafen sitzen und schaut gleich wieder nach
       return;
     }
     if (now() > sessionEnd) { harvest(); return disconnect(); }
+    await rethink();
     const wantPort = await build();
     for (const s of shopsHere()) if (s.halt === 'rezept') await tend(s);
     if (S.crew.length && !total(hold())) {
@@ -479,6 +495,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
       if (view.mail.current) await act({ action: 'mail_drop' });
       await act({ action: 'mail', to: route.dest });
     }
+    await stockRum();
     return castOff();
   }
 
@@ -487,6 +504,14 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
     for (const m of blockadeMoves({ board: view.board, port: view.port.id, gold: view.profile.gold - 400 })) {
       stats.blocked += await buy(m.item, m.n, 'store', 'blockade');
     }
+  }
+  /** Gilde: Rum und Zigarren auf dem Posten wegkaufen und behalten. Rückgabe: false, solange dafür das Gold fehlt */
+  async function denyMarket() {
+    seated = view.profile.gold >= (seated ? 500 : SEAT_GOLD);
+    if (!seated) return false;
+    const items = guild.denies.filter(i => !view.orders.some(o => o.port === view.port.id && o.item === i));     // gesuchte Ware gibt die Stadt nicht her
+    for (const m of blockadeMoves({ board: view.board, port: view.port.id, gold: view.profile.gold - 400, items })) stats.blocked += await buy(m.item, m.n, 'store', 'blockade');
+    return true;
   }
   /** Gilde: Markt leer kaufen und teuer zurückverkaufen. Rückgabe: false, solange dafür das Gold fehlt */
   async function trapMarket() {
@@ -499,6 +524,15 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
     for (const m of sells) await sell(m.item, m.n, 'store');
     for (const m of buys) await buy(m.item, m.n, 'store');
     return true;
+  }
+
+  /** Rum für die Mannschaft, solange er bezahlbar ist. Den Rest verkauft er im nächsten Hafen. */
+  async function stockRum() {
+    const minutes = S.hunts && armed ? 12 : 8, m = view.market.find(x => x.item === 'rum');
+    const n = Math.min(Math.ceil(minutes / SHIP_RUM.minutes[ship().type]) - count('rum', 'hold'), room());
+    if (n < 1 || m.order || view.profile.gold < 600) return;
+    const cost = Plan.quoteBuy(view.board, view.port.id, 'rum', n);
+    if (cost != null && cost / n < GOODS.rum.base * 1.6) await act({ action: 'trade', item: 'rum', qty: n, place: 'hold' }, 'rum');
   }
 
   async function castOff() {

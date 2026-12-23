@@ -29,7 +29,7 @@
 #seaStatus span+span{border-left:1px solid rgba(240,205,145,.25)}
 #seaStatus small{display:block;font-size:12px;color:var(--muted)}
 #seaStatus b{font-size:15px}
-#seaStatus .safe small{color:var(--ok)}
+#seaStatus :is(.safe,.rum) small{color:var(--ok)}
 #seaStatus .bad :is(b,small){color:var(--red)}
 #guide{position:absolute;left:50%;top:66px;transform:translateX(-50%);width:max-content;max-width:min(480px,calc(100% - 440px));padding:6px 14px;font-size:14px;line-height:1.35;text-align:center;pointer-events:none}
 #salvo:has(~#guide:not([hidden])),#guide:not([hidden])~#salvo{top:130px}
@@ -130,7 +130,7 @@ body.touch #banner{width:max-content;white-space:normal;text-wrap:balance}
 @media(orientation:portrait){
   body.touch #seaStatus{left:calc(8px + env(safe-area-inset-left));right:58px;transform:none;width:auto;max-width:none;overflow:hidden}
   body.touch #seaStatus span{flex:0 1 auto;padding:0 6px;overflow:hidden;text-overflow:ellipsis}
-  #seaStatus:has(span:nth-child(4)) .gold,#seaStatus:has(span:nth-child(5)) .laden{display:none}      /* Aufträge gehen vor */
+  #seaStatus:has(span:nth-child(4)) .gold,#seaStatus:has(span:nth-child(5)) .rum,#seaStatus:has(span:nth-child(5)):not(:has(.rum)) .laden,#seaStatus:has(span:nth-child(6)) .laden{display:none}      /* Aufträge gehen vor */
   #tUtil{right:calc(8px + env(safe-area-inset-right))}
   body.touch :is(#mapCard,#shipsCard,#windCard){margin-top:52px}
   body.touch #banner{top:calc(300px + env(safe-area-inset-top));max-width:calc(100% - 24px)}      /* unter Karte, Wind und Schiffen */
