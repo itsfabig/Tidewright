@@ -249,7 +249,7 @@ Auf Touch-Geräten blendet das Spiel eigene Bedienelemente ein und füllt den ga
 | Element | Aktion |
 | --- | --- |
 | Ruder-Feld unten links | Finger nach links oder rechts ziehen, loslassen = Ruder mittschiffs |
-| Runde Knöpfe *Backbord* / *Steuerbord* | Breitseite feuern, der Ring zeigt das Nachladen |
+| Runde Knöpfe *Backbord* / *Steuerbord* | Breitseite feuern, der Ring zeigt das Nachladen (7 s je Seite mit voller Mannschaft) |
 | *Sprint* / *Wende* / *Doppel* | Fähigkeiten: Vollzeug, Hartruder, Doppelladung |
 | ▲ / ▼ | Segel setzen / reffen |
 | Visier-Regler | nach oben schieben = weiter schießen |
