@@ -656,19 +656,27 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
       }
       drawSights(player, state);
       ctx.font = '600 12px Barlow, sans-serif';
-      for (const s of state.ships) {
+      // Das nächste Schiff zuerst: Sein Name bleibt am Platz, verdeckte Namen dahinter rücken nach oben
+      const range = s => Math.hypot(s.x - player.x, s.y - player.y), taken = [];
+      for (const s of observer ? state.ships : [...state.ships].sort((a, b) => range(a) - range(b))) {
         if (s.id === 'player' || s.ghost || (!s.alive && !s.struck)) continue;
         const p = toScreen(s.x, 48, s.y);
         if (p.behind || p.x < 0 || p.x > W || p.y < 0 || p.y > H) continue;
-        const far = Math.hypot(s.x - player.x, s.y - player.y);
+        const far = range(s);
         if (blend > 0.5 && far > 1600) continue;             // am Horizont stünden sonst alle Namen übereinander
         if (observer) drawMarker(s, p);
         const label = (s.struck ? `${s.name} · ergeben` : s.name) + (blend > 0.5 && s === enemy && s.alive ? ` · ${Math.round(far)} m` : '');
+        const what = s.what && (observer ? cam.dist < 3000 : blend <= 0.5 || far < 900) ? s.what : '';      // darunter klein, was es für ein Schiff ist
+        if (!observer) {
+          const half = Math.max(ctx.measureText(label).width, what ? ctx.measureText(what).width : 0) / 2 + 3, low = what ? 17 : 4;
+          for (let i = 0, hit; i < 5 && (hit = taken.find(o => Math.abs(o.x - p.x) < o.half + half && p.y - 12 < o.y + o.low && p.y + low > o.y - 12)); i++) p.y = hit.y - 12 - low;
+          taken.push({ x: p.x, y: p.y, half, low });
+        }
         ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(6,42,51,.85)'; ctx.strokeText(label, p.x, p.y);
         ctx.fillStyle = colorOf(s.team); ctx.fillText(label, p.x, p.y);
-        if (s.what && (observer ? cam.dist < 3000 : blend <= 0.5 || far < 900)) {      // darunter klein, was es für ein Schiff ist
+        if (what) {
           ctx.font = '600 11px Barlow, sans-serif';
-          ctx.strokeText(s.what, p.x, p.y + 13); ctx.fillText(s.what, p.x, p.y + 13);
+          ctx.strokeText(what, p.x, p.y + 13); ctx.fillText(what, p.x, p.y + 13);
           ctx.font = '600 12px Barlow, sans-serif';
         }
       }
