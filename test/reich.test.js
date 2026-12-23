@@ -182,7 +182,7 @@ test('Im Hafen: Baustelle steht im Fenster, Lieferung bringt den Aufschlag und f
   const server = await startServer({ manual: true, log: () => {}, world: { npcs: { traders: [], pirates: [] }, empire: true, captains: false, weather: false, random: seeded() } });
   const inbox = [], on = {};
   const ws = { OPEN: 1, readyState: 1, bufferedAmount: 0, on: (t, fn) => { on[t] = fn; }, send: d => inbox.push(JSON.parse(d)), close() {} };
-  const id = server.connect(ws), player = server.guests.players.get(`gast-${id}`);
+  const id = server.connect(ws), player = () => server.guests.players.get(`gast-${id}`);
   const ask = async msg => {
     const before = inbox.length;
     on.message(JSON.stringify({ type: 'port', ...msg }));
@@ -194,13 +194,13 @@ test('Im Hafen: Baustelle steht im Fenster, Lieferung bringt den Aufschlag und f
   server.advance(2);
   assert.ok(server.world.empire.view().sites.some(s => s.port === 'port_royal'));
   const need = server.world.empire.seeks('port_royal', 'tauwerk');
-  player.items.push({ type: 'tauwerk', name: 'Tauwerk', category: 'bauteil', quantity: need, port: 'port_royal', ship: null });
+  player().items.push({ type: 'tauwerk', name: 'Tauwerk', category: 'bauteil', quantity: need, port: 'port_royal', ship: null });
   const view = await ask({ action: 'view' }), row = view.market.find(m => m.item === 'tauwerk');
   assert.deepEqual(row.empire, { left: need, bonus: EMPIRE.bonus });
-  const gold = player.gold, plain = Eco.quoteSell(server.world.economy, 'port_royal', 'tauwerk', need);
+  const gold = player().gold, plain = Eco.quoteSell(server.world.economy, 'port_royal', 'tauwerk', need);
   const sold = await ask({ action: 'trade', item: 'tauwerk', qty: -need, place: 'store' });
   assert.match(sold.message, /Bonus für die Werft des Reichs/);
-  assert.equal(player.gold - gold, plain + Math.floor(plain * EMPIRE.bonus));
+  assert.equal(player().gold - gold, plain + Math.floor(plain * EMPIRE.bonus));
   assert.equal(sold.empire.sites.find(s => s.port === 'port_royal').left.tauwerk, 0);
 });
 

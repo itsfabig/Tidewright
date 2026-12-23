@@ -15,7 +15,8 @@
 // =====================================================================
 
 import {
-  PORT_RULES, buyTotal, sellTotal, provisionsNeeded, minCrew, repairMaterial, seaworthiness, rationFor,, yardBonus } from '../port/rules.js';
+  PORT_RULES, buyTotal, sellTotal, provisionsNeeded, minCrew, repairMaterial, seaworthiness, rationFor, yardBonus,
+} from '../port/rules.js';
 import { buildQuote, canBuild } from '../port/shipyard.js';
 import { GOODS } from '../config/wirtschaft.js';
 import { SHIP_TYPES, SHIP_RULES, insuranceCost, insurancePays, resaleValue, builtIn, insurable, freeCover, sellable } from '../config/schiffe.js';
@@ -251,7 +252,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
             el('b', {}, `${portName(s.port)}: ${s.ship}`),
             open.length ? el('ul', { className: 'yard-mat', ariaLabel: 'Fehlendes Material' }, open.map(([item, n]) =>
               el('li', { className: count(item, 'ship') + (mine ? count(item, 'port') : 0) ? 'own' : '' }, `${fmt(n)} ${partName(item, n)}`))) : null,
-            el('small', {}, open.length ? `${Math.floor(100 * (all - left) / all)} % vom Material sind da` : `Material komplett, fertig in etwa ${Math.max(1, s.minutes ?? 1)} min`)),
+            el('small', {}, open.length ? `Das fehlt noch, ${Math.floor(100 * (all - left) / all)} % vom Material sind schon da` : `Material komplett, fertig in etwa ${Math.max(1, s.minutes ?? 1)} min`)),
           offers.length ? el('div', { className: 'port-btns' }, offers.map(o =>
             btn(`${fmt(o.n)} ${partName(o.item, o.n)} liefern, ${fmt(o.gold)} G`, () => act({ action: 'trade', item: o.item, qty: -o.n, place: o.place }), { cls: 'buy' }))) : null);
       }) : el('p', { className: 'port-hint' }, 'Gerade liegt keine Baustelle. Sobald ein Schiff des Reichs untergeht, wird hier Material gesucht.'));
