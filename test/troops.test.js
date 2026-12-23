@@ -198,6 +198,22 @@ test('Entern: erst sturmreif schießen, dann längsseits. Schiff und ganze Ladun
   assert.ok(g.snap().state.ships.find(s => s.id === g.server.world.shipOf(g.id)));
 });
 
+test('Entern: Ein Kriegsschiff des Reichs wird zur Prise, und das Reich baut es neu', async () => {
+  const g = await atSea({ 1: 30 }, undefined, { npcs: { traders: [], pirates: [] }, empire: true }), w = g.server.world;
+  await g.wait(25);
+  const u = w.empire.navy.find(n => n.shipId), o = Sim.getShip(w.state, u.shipId), id = o.id;
+  Object.assign(g.ship(), { x: 4100, y: 4100, speed: 0, sail: 0 });
+  Object.assign(o, { x: 4130, y: 4100, speed: 0, sail: 0, sailTarget: 0, crew: 60, structure: o.structureMax * 0.5, protected: false });
+  const a = g.snap().troops.action;
+  assert.deepEqual([a?.kind, a?.target, a?.ready], ['entern', id, true], a?.why);
+  await g.say({ type: 'troops' });
+  await g.wait(BOARDING.seconds + 1);
+  assert.equal(Sim.getShip(w.state, id), undefined);
+  assert.ok(w.state.ships.some(s => /Prise/.test(s.name)));
+  assert.deepEqual([u.state, u.shipId], ['build', null]);
+  assert.ok(w.empire.view().sites.length + w.empire.view().waiting > 0);
+});
+
 test('Entern: Abgeschlagen, wenn die eigenen Leute zu wenige sind, danach eine Pause', async () => {
   const g = await atSea({ 1: 10 }), o = g.foe();
   o.sails = 0; for (const m of o.masts) m.sail = 0;
