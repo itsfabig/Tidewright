@@ -116,11 +116,14 @@ body.touch #seaStatus small{font-size:10.5px}
 body.touch #seaStatus b{font-size:12.5px}
 body.touch :is(#guide,#autoBar){top:auto;font-size:13px;padding:5px 10px;line-height:1.25}
 body.touch #salvo{top:48%}
+/* Meldungen brechen um, statt über den Rand zu laufen */
+body.touch #banner{width:max-content;white-space:normal;text-wrap:balance}
 
 /* Quer: Mitte oben Status, darunter bei Gefahr Munition und Reparatur */
 @media(orientation:landscape){
   body.touch #seaStatus{left:calc(116px + env(safe-area-inset-left));right:calc(222px + env(safe-area-inset-right));transform:none;width:fit-content;max-width:none;margin:0 auto;flex-wrap:wrap;justify-content:center}
   #tTop{top:calc(56px + env(safe-area-inset-top));left:calc(50% - 53px)}
+  body.touch #banner{left:calc(50% - 53px);top:36%;max-width:calc(100% - 350px)}
   body.touch :is(#guide,#autoBar){bottom:calc(40px + env(safe-area-inset-bottom));left:calc(50% + 10px);max-width:calc(100% - 510px)}
 }
 /* Hochkant: Status ganz oben über die Breite, Munition und Reparatur über den Daumen */
@@ -130,6 +133,7 @@ body.touch #salvo{top:48%}
   #seaStatus:has(span:nth-child(4)) .gold,#seaStatus:has(span:nth-child(5)) .laden{display:none}      /* Aufträge gehen vor */
   #tUtil{right:calc(8px + env(safe-area-inset-right))}
   body.touch :is(#mapCard,#shipsCard,#windCard){margin-top:52px}
+  body.touch #banner{top:calc(300px + env(safe-area-inset-top));max-width:calc(100% - 24px)}      /* unter Karte, Wind und Schiffen */
   #tTop{bottom:calc(var(--pad-b) + 215px);flex-direction:column;align-items:center;gap:6px}
   #tInfo{bottom:calc(var(--pad-b) + 312px)}
   .ruhig #tInfo{bottom:calc(var(--pad-b) + 215px)}
