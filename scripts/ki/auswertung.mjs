@@ -78,21 +78,23 @@ export function createMeter({ server, accounts, crew }) {
   function finish() {
     for (const p of crew) p.finish(accounts.players.get(p.stats.captain)?.gold);
     const eco = server.world.economy;
+    // Ware, die noch in einer Werkstatt liegt, zum Marktpreis vor Ort
+    const stockValue = s => [s.input, s.store].reduce((a, o) => a + Object.entries(o ?? {}).reduce((b, [i, n]) => b + Eco.quoteSell(eco, s.port, i, n), 0), 0);
     const players = crew.map(({ stats }) => {
       const p = accounts.players.get(stats.captain);
       const flow = Object.fromEntries(Object.entries(stats.flow).map(([k, n]) => [k, Math.round(n)]));
       if (!p) return { ...stats, flow, gold: 0, cash: 0, goods: 0, income: 0 };
-      const income = Object.entries(flow).filter(([k]) => !INVEST.has(k)).reduce((a, [, n]) => a + n, 0) + purse(stats.captain);   // ohne Restware, siehe unten
-      // Ware an Bord und in den Hafenlagern, vorsichtig bewertet
-      const goods = Math.round(p.items.filter(i => Eco.isCargo(i.type)).reduce((a, i) => a + GOODS[i.type].base * 0.9 * i.quantity, 0));
+      // Einzahlungen in die Werkstattkassen sind nicht ausgegeben: Entnahmen und Kassenstand zählen mit. Ohne Restware, siehe unten
+      const income = Object.entries(flow).filter(([k]) => !INVEST.has(k)).reduce((a, [, n]) => a + n, 0) + (flow.kasse ?? 0) + cash(stats.captain);
+      // Ware in den Werkstätten, dazu an Bord und in den Hafenlagern, vorsichtig bewertet
+      const goods = Math.round((server.workshops.entries.get(stats.captain)?.all.shops ?? []).reduce((a, s) => a + stockValue(s), 0) + p.items.filter(i => Eco.isCargo(i.type)).reduce((a, i) => a + GOODS[i.type].base * 0.9 * i.quantity, 0));
       return { ...stats, flow, goods, gold: p.gold, cash: cash(stats.captain), ships: p.ships.map(s => s.type), income };
     });
     const shops = crew.flatMap(({ stats }) => {
       const live = new Map((server.workshops.entries.get(stats.captain)?.all.shops ?? []).map(s => [s.id, s]));
       return Object.entries(stats.shops).map(([id, l]) => {
         const s = live.get(Number(id));
-        const value = o => Object.entries(o ?? {}).reduce((a, [i, n]) => a + Eco.quoteSell(eco, l.port, i, n), 0);
-        const rest = s ? value(s.input) + value(s.store) : 0;
+        const rest = s ? stockValue(s) : 0;
         const hours = (server.world.state.time - l.since) / 3600;
         // Laufender Gewinn: alles, was Ware und Verwalter gebracht haben, ohne Bau und Ausbau
         const profit = l.sales + l.managerSell + rest - l.inputs - l.managerBuy - l.wages;
