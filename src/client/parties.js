@@ -9,12 +9,15 @@
 // es gehört (spawnShip in server/world.mjs).
 // =====================================================================
 
+import { REALMS as NAMES } from '../world/map.js';
+
 /**
  * Reiche: eine Farbe für alles, was unter der Flagge fährt, Händler wie Kriegsschiffe.
  * Ein weiteres Reich braucht hier einen Eintrag und unter demselben Schlüssel Flagge und Bemalung.
  */
 export const REALMS = {
-  reich: { color: '#8fdc7a', map: 'Reich (große Punkte: Kriegsschiffe)', of: 'des Reichs', peaceful: true },
+  krone: { color: '#8fdc7a', map: 'Krone (große Punkte: Kriegsschiffe)', of: NAMES.krone.of, peaceful: true },
+  freie: { color: '#ffffff', map: 'Freie Häfen (ebenso)', of: NAMES.freie.of, peaceful: true },
 };
 
 export const PARTIES = {
@@ -26,7 +29,7 @@ export const PARTIES = {
   enemy: { color: '#ff5a4e' },                       // Übungsgefecht
   bot: { color: '#c9a7ff' },                         // nur im Beobachter
 };
-export const colorOf = team => PARTIES[team]?.color ?? '#ffffff';
+export const colorOf = team => PARTIES[team]?.color ?? '#cccccc';
 /** Schießt nicht von sich aus auf Spieler */
 export const isPeaceful = team => !!PARTIES[team]?.peaceful;
 

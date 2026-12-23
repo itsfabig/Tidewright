@@ -14,6 +14,7 @@
 import { DAILY } from '../config/pve.js';
 import { GOODS } from '../config/wirtschaft.js';
 import { MAP, islandById } from '../world/map.js';
+import { seaMiles } from '../world/nav.js';
 
 const HOUR = 3600000, DAY = 24 * HOUR;
 const HULLS = ['schaluppe', 'brigg', 'fregatte', 'schwer'];
@@ -38,7 +39,7 @@ function draw(d, port, hull, random) {
   };
   const J = DAILY.jagd, B = DAILY.bergung, S = DAILY.stark, G = DAILY.geleit;
   add('jagd', J.goal[power] * J.gold, J.goal[power] * J.goods, { goal: J.goal[power] });
-  const to = pick(MAP.islands.filter(i => i.id !== port)), km = dist(to.port, islandById(port).port) / 1000;
+  const to = pick(MAP.islands.filter(i => i.id !== port)), km = seaMiles(MAP, port, to.id) / 1000;
   add('geleit', G.base.gold + km * G.gold, G.base.goods + km * G.goods, { from: port, to: to.id, on: false });
   // Eine Schaluppe schickt niemand gegen starke Gegner
   if (power && random() < 0.5) add('stark', S.gold[S.tier[power]], S.goods[S.tier[power]], { tier: S.tier[power] });
@@ -84,8 +85,8 @@ export function titleOf(j) {
 }
 /** Wie geht das? */
 export function hintOf(j) {
-  if (j.type === 'jagd') return 'Jede Stufe zählt. Die kleinen kreuzen in der Kartenmitte.';
-  if (j.type === 'stark') return j.tier >= 3 ? 'Stufe III und IV lauern am Kartenrand hinter den Inseln.' : 'Stufe II kreuzt in der Kartenmitte, die stärkeren am Kartenrand.';
+  if (j.type === 'jagd') return 'Jede Stufe zählt. Die kleinen kreuzen an den Handelswegen beider Reiche.';
+  if (j.type === 'stark') return j.tier >= 3 ? 'Stufe III und IV lauern in den rot markierten Gewässern der Seekarte.' : 'Stufe II kreuzt an den Handelswegen, die stärkeren in den rot markierten Gewässern.';
   if (j.type === 'bergung') return 'Segle über die Kisten besiegter Schiffe oder birg ein Wrack. Es zählt, was in den Laderaum passt.';
   return `Er wartet in ${portName(j.from)} und läuft mit dir aus. Bleib in seiner Nähe und halte Piraten fern.`;
 }

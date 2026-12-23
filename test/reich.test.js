@@ -1,4 +1,4 @@
-// Tests für das Reich als Bauherr: Werften, Lieferungen, Händler-Ersatz und Kriegsschiffe.
+// Tests für die Reiche als Bauherren: Werften, Lieferungen, Händler-Ersatz und Kriegsschiffe.
 // Ausführen: npm test
 
 import { test } from 'node:test';
@@ -9,7 +9,7 @@ import { startServer } from '../server/index.mjs';
 import { EMPIRE, EMPIRE_SHIPS } from '../src/config/reich.js';
 import { DEMAND, ISLANDS } from '../src/config/wirtschaft.js';
 import { PORT_RULES } from '../src/port/rules.js';
-import { MAP, isBlocked } from '../src/world/map.js';
+import { MAP, REALMS, islandById, isBlocked, dangerAt } from '../src/world/map.js';
 import * as Eco from '../src/world/economy.js';
 import * as Sim from '../src/sim/index.js';
 import { toWorldView } from '../src/client/net.js';
@@ -19,13 +19,16 @@ function seeded(a = 5) {
 }
 
 /** Nur die Werften, ohne Welt: time(minuten) lässt die Uhr laufen, ohne dass die Inseln etwas herstellen */
-function yard({ traders = 18, eco = Eco.createEconomy(), fill = null } = {}) {
+const REALM_LIST = Object.keys(REALMS);
+/** traders: Zahl der Händler, abwechselnd aus beiden Reichen wie in npc.mjs */
+function yard({ traders = 30, eco = Eco.createEconomy(), fill = null } = {}) {
   const built = [];
   if (fill != null) for (const id in eco.ports) for (const item in Eco.GOODS) eco.ports[id].stock[item] = fill;
-  const empire = createEmpire({ eco, map: MAP, state: { ships: [], time: 0 }, random: seeded() }, { traders, onBuilt: (slot, port) => built.push({ slot, port }) });
+  const empire = createEmpire({ eco, map: MAP, state: { ships: [], time: 0 }, random: seeded() }, { traders: Array.from({ length: traders }, (_, i) => REALM_LIST[i % 2]), onBuilt: (slot, port) => built.push({ slot, port }) });
   const run = minutes => { for (let i = 0; i < minutes * 4; i++) { eco.time += 0.25; empire.update(); } };
   return { eco, empire, built, run };
 }
+const SEA = { x: MAP.pirateWaters[0].x, y: MAP.pirateWaters[0].y };         // Kronsee: freies Wasser
 const sum = o => Object.values(o).reduce((a, n) => a + n, 0);
 const allStock = (eco, item) => Object.values(eco.ports).reduce((a, p) => a + p.stock[item], 0);
 
@@ -35,7 +38,7 @@ test('Schiffbauwaren verbraucht keine Insel von selbst, nur ihre eigene Produkti
   for (let m = 0; m < 30; m++) Eco.stepEconomy(eco, 1);
   assert.equal(eco.ports.port_royal.stock.segeltuch, start, 'ohne Bau bleibt das Segeltuch liegen');
   assert.ok(Eco.needed(eco, 'eichenholm', 'eisen'), 'für Rumpfteile');
-  assert.ok(!Eco.needed(eco, 'port_royal', 'eisen'));
+  assert.ok(!Eco.needed(eco, 'kornfelde', 'eisen'));
 });
 
 test('Bau: Das Material kommt restlos aus den Lagern der Inseln, danach läuft das Schiff vom Stapel', () => {
@@ -51,6 +54,7 @@ test('Bau: Das Material kommt restlos aus den Lagern der Inseln, danach läuft d
   assert.ok(sum(site.left) > 0 && sum(site.left) < sum(site.total), 'die Werft holt das Material nach und nach');
   run(60);
   assert.deepEqual(built, [{ slot: 3, port: site.port }]);
+  assert.equal(islandById(site.port).realm, REALM_LIST[1], 'jedes Reich baut in seinen eigenen Häfen');
   assert.ok(!empire.missing('trader', 3));
   for (const i in Eco.GOODS) assert.equal(before[i] - allStock(eco, i), EMPIRE_SHIPS.gross.material[i] ?? 0, i);
 });
@@ -70,10 +74,11 @@ test('Ohne Material wird nichts fertig, und die Werft räumt das Lager nicht lee
 });
 
 test('Zu wenige Händler: Ersatz kommt aus Übersee, sonst käme kein Baumaterial mehr an', () => {
-  const { empire } = yard({ traders: EMPIRE.minTraders + 2 });
+  const { empire } = yard({ traders: (EMPIRE.minTraders + 2) * 2 });
   assert.equal(empire.traderLost(0, 'klein', 'A'), true);
-  assert.equal(empire.traderLost(1, 'klein', 'B'), true);
-  assert.equal(empire.traderLost(2, 'klein', 'C'), false);
+  assert.equal(empire.traderLost(2, 'klein', 'B'), true);
+  assert.equal(empire.traderLost(4, 'klein', 'C'), false);
+  assert.equal(empire.traderLost(1, 'klein', 'D'), true, 'das andere Reich hat noch genug');
 });
 
 test('Lieferung: zählt nur bis zum Bedarf, lässt sich zurücknehmen, und kaufen und liefern bringt nie Gewinn', () => {
@@ -107,7 +112,7 @@ test('Speichern: Baustellen und Warteliste überstehen einen Neustart, Unsinn wi
   for (let i = 0; i < 6; i++) assert.ok(b.empire.missing('trader', i));
   assert.deepEqual(b.empire.navy.map(u => u.state), a.empire.navy.map(u => u.state));
 
-  const slots = { trader: 18, navy: 3 }, ok = { kind: 'trader', slot: 1, type: 'klein', name: 'X' };
+  const slots = { trader: 30, navy: 6 }, ok = { kind: 'trader', slot: 1, type: 'klein', name: 'X' };
   for (const bad of [null, 5, {}, { sites: 'x', queue: 7 }, { queue: [null, { ...ok, slot: 99 }, { ...ok, type: '__proto__' }, { ...ok, kind: 'toString' }], sites: [{ ...ok, port: 'atlantis' }] }]) {
     assert.deepEqual(restoreEmpire(bad, slots), { sites: [], queue: [] });
   }
@@ -142,7 +147,7 @@ test('Kriegsschiff: jagt Piraten, lässt Spieler in Ruhe und schießt nur zurüc
   const u = w.empire.navy.find(n => n.shipId), s = Sim.getShip(w.state, u.shipId);
   assert.equal(s.kind, 'navy');
   w.join(1); w.launch(1, 'port_royal');
-  const p = Sim.getShip(w.state, w.shipOf(1)), c = MAP.center;
+  const p = Sim.getShip(w.state, w.shipOf(1)), c = SEA;
   const meet = () => { Object.assign(s, { x: c.x, y: c.y, heading: 0, speed: 0 }); Object.assign(p, { x: c.x + 250, y: c.y, heading: 0, speed: 0, sail: 0, sailTarget: 0 }); };
   meet(); ticks(60 * 5);
   assert.equal(u.target, null, 'ein Spieler in Sicht ist kein Ziel');
@@ -171,11 +176,11 @@ test('Kriegsschiff: jagt Piraten, lässt Spieler in Ruhe und schießt nur zurüc
   assert.ok(w.empire.missing('navy', u.slot));
 });
 
-test('Im Browser hat das Reich eine eigene Farbe und ist kein Gegner', () => {
-  const ships = [{ id: 'a', kind: 'player', team: 'p1', x: 0, y: 0, alive: true }, { id: 'r1', kind: 'navy', team: 'haendler', realm: 'reich', x: 50, y: 0, alive: true }];
+test('Im Browser hat jedes Reich eine eigene Farbe und ist kein Gegner', () => {
+  const ships = [{ id: 'a', kind: 'player', team: 'p1', x: 0, y: 0, alive: true }, { id: 'r1', kind: 'navy', team: 'haendler', realm: 'freie', x: 50, y: 0, alive: true }];
   const msg = { you: 'a', focus: { x: 0, y: 0 }, state: { ships, balls: [] } };
   toWorldView(msg, new Map(), Sim.createShip);
-  assert.equal(msg.state.ships[1].team, 'reich');
+  assert.equal(msg.state.ships[1].team, 'freie');
 });
 
 test('Im Hafen: Baustelle steht im Fenster, Lieferung bringt den Aufschlag und füllt sie', async () => {
@@ -199,12 +204,12 @@ test('Im Hafen: Baustelle steht im Fenster, Lieferung bringt den Aufschlag und f
   assert.deepEqual(row.empire, { left: need, bonus: EMPIRE.bonus });
   const gold = player().gold, plain = Eco.quoteSell(server.world.economy, 'port_royal', 'tauwerk', need);
   const sold = await ask({ action: 'trade', item: 'tauwerk', qty: -need, place: 'store' });
-  assert.match(sold.message, /Bonus für die Werft des Reichs/);
+  assert.match(sold.message, /Bonus für die Werft am Hafen/);
   assert.equal(player().gold - gold, plain + Math.floor(plain * EMPIRE.bonus));
   assert.equal(sold.empire.sites.find(s => s.port === 'port_royal').left.tauwerk, 0);
 });
 
-test('Konfiguration: jedes Schiff des Reichs lässt sich in jeder seiner Werften bauen', () => {
+test('Konfiguration: jedes Schiff der Reiche lässt sich in jeder ihrer Werften bauen', () => {
   for (const [type, t] of Object.entries(EMPIRE_SHIPS)) {
     assert.ok(t.minutes > 0 && Object.keys(t.material).every(i => Eco.isCargo(i)), type);
     for (const p of t.ports ?? []) assert.ok(Object.hasOwn(ISLANDS, p));
@@ -220,7 +225,7 @@ test('Handelsschiff: flieht vor Spielern, schießt aber erst, wenn es getroffen 
     const trader = () => w.state.ships.find(s => s.alive && s.kind === 'trader');
     for (let i = 0; i < 60 * 60 && !trader(); i++) w.tick();
     w.join(1); w.launch(1, 'port_royal');
-    const s = trader(), p = Sim.getShip(w.state, w.shipOf(1)), c = MAP.center;
+    const s = trader(), p = Sim.getShip(w.state, w.shipOf(1)), c = SEA;
     let shots = 0;
     const sail = seconds => {
       for (let i = 0; i < seconds * 60; i++) {
@@ -240,24 +245,24 @@ test('Handelsschiff: flieht vor Spielern, schießt aber erst, wenn es getroffen 
   }
 });
 
-test('Kriegsschiff: folgt keinem Piraten an den Kartenrand und zieht sich beschädigt zurück', () => {
+test('Kriegsschiff: folgt keinem Piraten in die gefährlichen Gewässer und zieht sich beschädigt zurück', () => {
   const w = createWorld({ random: seeded(), weather: false, discoveries: false, empire: true, npcs: { traders: [], pirates: ['schaluppe'] } });
   const ticks = n => { for (let i = 0; i < n; i++) w.tick(); };
   const pirate = () => w.state.ships.find(s => s.alive && s.kind === 'pirate'), unit = () => w.empire.navy.find(n => n.shipId);
   for (let i = 0; i < 60 * 120 && !(pirate() && unit()); i++) w.tick();
-  const u = unit(), s = Sim.getShip(w.state, u.shipId), p = pirate(), o = MAP.outerWaters;
+  const u = unit(), s = Sim.getShip(w.state, u.shipId), p = pirate(), o = MAP.dangerWaters[1];
   // Freies Wasser suchen, in dem beide beiderseits der Grenze liegen können
   const at = (a, r) => ({ x: o.x + Math.sin(a) * r, y: o.y - Math.cos(a) * r });
-  const angle = [...Array(72).keys()].map(i => i * Math.PI / 36).find(a => [-600, -350, -100, 100].every(d => !isBlocked(MAP, at(a, o.r + d).x, at(a, o.r + d).y, 200)));
+  const angle = [...Array(72).keys()].map(i => i * Math.PI / 36).find(a => [-100, 100, 350, 600].every(d => !isBlocked(MAP, at(a, o.r + d).x, at(a, o.r + d).y, 200) && (d < 0 || !dangerAt(MAP, at(a, o.r + d)))));
   const meet = r => {
-    Object.assign(s, { ...at(angle, r - 500), heading: 0, speed: 0, structure: s.structureMax });
+    Object.assign(s, { ...at(angle, r + 500), heading: 0, speed: 0, structure: s.structureMax });
     Object.assign(p, { ...at(angle, r), heading: 0, speed: 0, structure: p.structureMax });
     ticks(40);
   };
-  meet(o.r - 100);
-  assert.equal(u.target, p.id, 'im Inneren wird er gejagt');
   meet(o.r + 100);
-  assert.equal(u.target, null, 'am Rand nicht');
+  assert.equal(u.target, p.id, 'draußen wird er gejagt');
+  meet(o.r - 100);
+  assert.equal(u.target, null, 'drinnen nicht');
   s.structure = s.structureMax * (EMPIRE.retreat - 0.05);
   ticks(2);
   assert.equal(u.home, true);

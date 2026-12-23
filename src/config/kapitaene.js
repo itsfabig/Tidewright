@@ -20,6 +20,14 @@ export const CAPTAIN_RULES = {
     { hull: 'schaluppe', sail: 5, fight: 3 },
     { hull: 'fregatte', sail: 4, fight: 5 },
     { hull: 'brigg', sail: 5, fight: 4 },
+    { hull: 'schaluppe', sail: 2, fight: 1 },
+    { hull: 'brigg', sail: 2, fight: 2 },
+    { hull: 'brigg', sail: 3, fight: 4 },
+    { hull: 'schaluppe', sail: 4, fight: 2 },
+    { hull: 'fregatte', sail: 3, fight: 4 },
+    { hull: 'brigg', sail: 1, fight: 1 },
+    { hull: 'schaluppe', sail: 3, fight: 1 },
+    { hull: 'brigg', sail: 4, fight: 4 },
   ],
   maxPerPlayer: 2,             // so viele Fahrten darf ein Spieler gleichzeitig laufen haben
   // Heuer: Grundbetrag plus Strecke mal Laderaum, je nach Können teurer

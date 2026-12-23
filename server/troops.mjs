@@ -24,7 +24,7 @@ import { TROOPS, ARMY_RULES, NESTS, PRIZE } from '../src/config/truppen.js';
 import { PIRATE_TYPES, TRADER_TYPES } from './npc.mjs';
 import { SHIP_TYPES, SHIP_RULES } from '../src/config/schiffe.js';
 import * as Eco from '../src/world/economy.js';
-import { islandById, isletById } from '../src/world/map.js';
+import { islandById, coveById } from '../src/world/map.js';
 import { playerError } from './accounts.mjs';
 
 const RETRY = 30000;             // ms bis zum nächsten Versuch, eine Prise zu buchen
@@ -214,7 +214,7 @@ export function createTroops({ workshops, guarded = () => false, tell = () => {}
       Army.startRaid(e.all.troops, nest, men, now(), timeScale);
       delete e.all.troops.aboard[ship];
       e.dirty = true;
-      note(`${e.name ?? 'Gast'} landet mit ${Army.menText(men)} auf ${isletById(nest.islet).name}`);
+      note(`${e.name ?? 'Gast'} landet mit ${Army.menText(men)} auf ${coveById(nest.islet).name}`);
       return true;
     },
     /** Truppen und Beute zurück an Bord. room: { men, goods }. Rückgabe: { men, goods, gold } oder null */
@@ -245,7 +245,7 @@ export function createTroops({ workshops, guarded = () => false, tell = () => {}
       for (const [captain, e] of workshops.entries) {
         const r = e.all.troops.raid;
         if (r?.state !== 'kampf' || e.busy || e.broken) continue;
-        const isl = isletById(r.islet), over = Army.advanceRaid(e.all.troops, now(), guarded(captain, isl.landing), random);
+        const isl = coveById(r.islet), over = Army.advanceRaid(e.all.troops, now(), guarded(captain, isl.landing), random);
         if (!over) continue;
         e.dirty = true;
         const left = Army.menText(r.men) || 'Niemand', fell = r.fell ? ` ${r.fell} ${r.fell === 1 ? 'ist' : 'sind'} gefallen.` : ' Niemand ist gefallen.';

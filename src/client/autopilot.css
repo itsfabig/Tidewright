@@ -6,16 +6,18 @@
 #chart[hidden],#autoBar[hidden]{display:none}
 .chart-box{width:auto;max-width:100%;max-height:100%;overflow:auto}
 .chart-body{display:flex;gap:16px;margin-top:10px;align-items:stretch}
-.chart-body canvas{flex:none;align-self:flex-start;width:min(560px,calc(100vh - 150px),calc(100vw - 330px));aspect-ratio:1;height:auto;border-radius:4px;box-shadow:0 0 0 2px var(--brass),0 0 0 4px #1b0e05;cursor:crosshair;touch-action:manipulation}
+.chart-body canvas{flex:none;align-self:flex-start;width:min(640px,calc(100vh - 130px),calc(100vw - 440px));aspect-ratio:1;height:auto;border-radius:4px;box-shadow:0 0 0 2px var(--brass),0 0 0 4px #1b0e05;cursor:crosshair;touch-action:manipulation}
 .chart-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--muted)}
 .chart-legend span{display:flex;align-items:center;gap:6px}
 .chart-legend i{width:10px;height:10px;border-radius:50%}
 .chart-legend .kiste{width:8px;height:8px;border-radius:0;background:#c98a4a}.chart-legend .wrack{height:6px;border-radius:0 0 6px 6px;background:#ffd873}.chart-legend .riff{background:rgba(120,214,200,.75)}.chart-legend .schatz{display:grid;place-items:center;border-radius:0;font:700 15px/1 Barlow,sans-serif;color:#ff5a4e}.chart-legend .schatz::before{content:'✕'}.chart-legend .zone{border:1px solid #fff}.chart-legend .rand{height:0;width:18px;border-top:2px dashed #ff6455;border-radius:0}
 .chart-side h3{margin:0;font:700 17px Cinzel,Georgia,serif;color:var(--brass)}
-.chart-side{width:240px;display:flex;flex-direction:column;gap:12px}
-.chart-ports{display:grid;gap:6px}
+.chart-side{width:350px;display:flex;flex-direction:column;gap:12px}
+.chart-ports{display:grid;grid-template-columns:1fr 1.15fr;gap:5px 6px}
+.chart-ports h4{grid-column:1/-1;display:flex;align-items:center;gap:7px;margin:4px 0 0;font-size:13px;color:var(--muted)}
+.chart-ports h4 i{width:10px;height:10px;border-radius:50%;box-shadow:0 0 0 1px #1b0e05}
 .chart-side button{min-height:44px;padding:0 12px;font-size:15px}
-.chart-ports button{display:flex;align-items:center;gap:6px}
+.chart-ports button{display:flex;align-items:center;gap:6px;padding:0 9px;min-width:0;font-size:14px}
 .chart-ports small{order:3;margin-left:auto;font-size:13px;font-weight:600;white-space:nowrap;opacity:.8}
 .chart-side button:disabled{opacity:.5;cursor:default}
 .chart-ports button:not(.on){background:linear-gradient(#5b3a20,#3f2614);color:var(--ink);border-color:#1b0e05;text-shadow:none;box-shadow:inset 0 1px 0 rgba(255,220,165,.2)}
@@ -43,9 +45,9 @@
   .chart-side h3{display:none}
   .chart-legend{font-size:12px;gap:2px 12px}
   .chart-side{width:min(340px,42vw);gap:6px}
-  .chart-ports{grid-template-columns:1fr 1fr}
   .chart-acts{grid-template-columns:1fr 1fr}.chart-go{grid-column:1/-1}
   .chart-side button{min-height:36px;font-size:13px}
+  .chart-ports button{padding:0 7px;gap:4px}.chart-ports small{font-size:12px}
   .chart-info{min-height:0;font-size:12.5px;line-height:1.3}
 }
 @media(max-width:700px) and (orientation:portrait){
@@ -53,9 +55,9 @@
   .chart-box{padding:10px 12px}
   .chart-body{flex-direction:column;align-items:center;gap:10px}
   .chart-sheet{flex:none;display:grid;gap:10px}
-.chart-body canvas{width:min(calc(100vw - 50px),calc(100vh - 440px))}
+.chart-body canvas{width:min(calc(100vw - 50px),calc(100vh - 320px))}
   .chart-side{width:100%;gap:8px}
-  .chart-ports{grid-template-columns:repeat(2,1fr)}
+  .chart-ports button{padding:0 8px;gap:4px;font-size:13.5px}.chart-ports small{font-size:12px}
   .chart-info{min-height:4.2em}
   .chart-acts{grid-template-columns:1fr 1fr}.chart-go{grid-column:1/-1}
 }

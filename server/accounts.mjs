@@ -38,6 +38,7 @@
 //   setHome(id, port)                     -> Heimathafen ändern (dort gibt es die kostenlose Schaluppe)
 //   finishSortie(...)                     -> wie früher (Gefecht ohne Hafenwechsel)
 //   releaseShips()                        -> Anzahl Schiffe, die "auf See" hingen
+//   missingPorts()                       -> Namen der Häfen, die in der Datenbank fehlen (nur Datenbank)
 //   loadWorld() / saveWorld(data)         -> Wirtschaftszustand der Welt (nur Datenbank)
 //   workshopGet(id)                       -> { data, version } oder null (alle Werkstätten des Spielers)
 //   workshopsAll()                        -> [{ owner, name, data, version }] (beim Serverstart, laufen auch offline)
@@ -78,7 +79,7 @@ import {
   PORT_RULES, buyTotal, sellTotal, provisionsNeeded, minCrew, repairMaterial, seaworthiness,
 } from '../src/port/rules.js';
 import { GOODS, isCargo } from '../src/world/economy.js';
-import { islandById } from '../src/world/map.js';
+import { MAP, islandById } from '../src/world/map.js';
 import { SHIP_TYPES, SHIP_RULES, randomShipName } from '../src/config/schiffe.js';
 
 /** Fehler mit Meldung für den Spieler */
@@ -281,6 +282,12 @@ export async function createAccounts({ url, secret }) {
     charterLeg: (id, { id: charter, port, gold = 0, goods = {}, take = {}, data }) =>
       rpc('charter_leg', { p_id: id, p_charter: charter, p_port: port, p_gold: gold, p_goods: goods, p_take: take, p_data: data }),
     chartersAll: async () => (await rpc('charters_all', {})) ?? [],
+    /** Häfen der Karte, die in der Datenbank fehlen: Dort könnte kein angemeldeter Spieler anlegen */
+    async missingPorts() {
+      const { data, error } = await db.from('ports').select('id');
+      if (error) throw new Error(`ports: ${error.message}`);
+      return MAP.islands.filter(i => !data.some(p => p.id === i.id)).map(i => i.name);
+    },
     async loadWorld() {
       const { data, error } = await db.from('world_state').select('data').eq('id', 'karibik').maybeSingle();
       if (error) throw new Error(`world_state: ${error.message}`);

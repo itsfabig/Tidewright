@@ -11,11 +11,11 @@
 
 import { EventEmitter } from 'node:events';
 import * as Sim from '../../src/sim/index.js';
-import { MAP, islandById, nearestPort, safeZoneAt, isLand } from '../../src/world/map.js';
+import { MAP, islandById, safeZoneAt, isLand } from '../../src/world/map.js';
 import { prudentSail } from '../../src/world/weather.js';
 import { GOODS, isCargo } from '../../src/world/economy.js';
 import { SHIP_RUM } from '../../src/config/wirtschaft.js';
-import { sailTo, courseTo, helm, fleeCourse } from '../../src/world/nav.js';
+import { sailTo, courseTo, helm, fleeCourse, wayTo, nearestHaven, seaMiles } from '../../src/world/nav.js';
 import { SHIP_TYPES, insuranceCost, insurable, builtIn } from '../../src/config/schiffe.js';
 import { provisionsNeeded } from '../../src/port/rules.js';
 import * as WS from '../../src/craft/workshop.js';
@@ -366,7 +366,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
     for (const isl of MAP.islands) {
       const dest = isl.id;
       if (dest === here || (only && dest !== only)) continue;
-      const travel = dist(islandById(here).port, isl.port) / AVG_SPEED + between(S.dwell);
+      const travel = seaMiles(MAP, here, isl.id) / AVG_SPEED + between(S.dwell);
       const orders = Object.fromEntries(view.orders.filter(o => o.port === dest).map(o => [o.item, o]));
       const yard = view.empire?.sites.find(s => s.port === dest), share = view.empire?.bonus ?? 0;     // Baustelle des Reichs zahlt mehr
       const shops = worths.filter(w => w.shop.port === dest);
@@ -592,8 +592,8 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
       const threat = attacker ?? (!s.protected && pirate && dist(pirate, s) < 700 ? pirate : null);
       if (threat && dist(threat, s) < 300) cmd = Sim.think(st, s.id, threat.id, CONTROL, { skill: 0.5 });
       else if (threat) {
-        const refuge = nearestPort(MAP, s.x, s.y).island;
-        cmd = { rudder: helm(s, fleeCourse(MAP, s, threat, st.wind, refuge.port)), sailSet: 1 };
+        const refuge = nearestHaven(MAP, s);
+        cmd = { rudder: helm(s, fleeCourse(MAP, s, threat, st.wind, wayTo(MAP, s, refuge.port, mem))), sailSet: 1 };
         if (dist(threat, s) < 450 && s.structure < s.structureMax * 0.6) cmd.ability = 'sprint';
       } else cmd = sail(s, islandById(route.dest).port, st);
     }
@@ -606,13 +606,20 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
     ws.tell({ type: 'input', cmd });
   }
 
+  const nearestOf = (list, at) => list.reduce((a, b) => (dist(b, at) - b.r < dist(a, at) - a.r ? b : a));
+  /** Ein Punkt weiter draußen, weg von der nächsten Küste */
+  function offshore(s) {
+    const b = nearestOf(MAP.land.flatMap(l => l.blobs), s), d = dist(b, s) || 1;
+    return { x: s.x + (s.x - b.x) / d * 1000, y: s.y + (s.y - b.y) / d * 1000 };
+  }
+
   /** Kurs nur jede Sekunde neu suchen, das Ruder öfter legen */
   function sail(s, target, st, arriveAt = 0) {
     // Kommt er in zwei Minuten kaum vom Fleck (Küste, Wind von vorn), segelt er erst ein Stück hinaus
     if (!mem.mark || dist(mem.mark, s) > 250) mem.mark = { x: s.x, y: s.y, t: st.time };
-    if (st.time - mem.mark.t > 120) { mem.outUntil = st.time + 50; mem.mark = null; stats.jams++; }
-    if (mem.outUntil > st.time) target = MAP.center;
-    if (!(mem.courseAt > st.time) || mem.target !== target) { mem.course = courseTo(MAP, s, target, st.wind, mem); mem.courseAt = st.time + 0.75; mem.target = target; }
+    if (st.time - mem.mark.t > 120) { mem.outUntil = st.time + 50; mem.out = offshore(s); mem.mark = null; stats.jams++; }
+    if (mem.outUntil > st.time) target = mem.out;
+    if (!(mem.courseAt > st.time) || mem.target !== target) { mem.course = courseTo(MAP, s, wayTo(MAP, s, target, mem), st.wind, mem); mem.courseAt = st.time + 0.75; mem.target = target; }
     return { rudder: helm(s, mem.course), sailSet: arriveAt && dist(s, target) < arriveAt ? 0.5 : 1 };
   }
 
@@ -624,7 +631,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
     if (foe) return dist(foe, s) < 450 ? Sim.think(st, s.id, foe.id, CONTROL, { skill: 0.7 }) : sailTo(MAP, s, foe, st.wind, mem);
     const goal = islandById(unit.dest).port;
     if (dist(c, goal) < 700 && dist(c, s) < 900) return sail(s, goal, st);
-    return dist(c, s) > 250 ? sailTo(MAP, s, c, st.wind, mem) : { rudder: helm(s, courseTo(MAP, s, goal, st.wind, mem)), sailSet: dist(s, goal) < dist(c, goal) ? 0.5 : 1 };
+    return dist(c, s) > 250 ? sailTo(MAP, s, c, st.wind, mem) : { rudder: helm(s, courseTo(MAP, s, wayTo(MAP, s, goal, mem), st.wind, mem)), sailSet: dist(s, goal) < dist(c, goal) ? 0.5 : 1 };
   }
 
   function hunt(st, s, others, attacker, near) {
@@ -633,7 +640,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
     const h = world.holdOf(id);
     const weak = s.structure < s.structureMax * 0.55 || total(s.ammoStock) < 30;
     const rich = S.pve && Object.entries(h?.items ?? {}).reduce((a, [i, n]) => a + n * GOODS[i].base, 0) > 500;
-    if (weak || rich || total(h?.items) > h.cap * 0.6 || st.time - seaSince > 900) return sail(s, nearestPort(MAP, s.x, s.y).island.port, st);
+    if (weak || rich || total(h?.items) > h.cap * 0.6 || st.time - seaSince > 900) return sail(s, nearestHaven(MAP, s).port, st);
     const power = HULLS.indexOf(s.hull) + 1;
     const prey = attacker ?? others.filter(o => !o.protected && o.team !== s.team && !safeZoneAt(MAP, o.x, o.y)
       && (o.kind === 'pirate' ? (o.tier ?? 1) <= power - (s.structure < s.structureMax * (S.pve ? 0.95 : 0.8) ? 1 : 0) : !S.pve && o.gunsFitted <= s.gunsFitted) && dist(o, s) < 1500).sort(near)[0];
@@ -641,8 +648,9 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
     if (crate && (!prey || dist(crate, s) < dist(prey, s))) return sailTo(MAP, s, crate, st.wind, mem, { arrive: 150 });
     if (prey) return dist(prey, s) < 450 ? Sim.think(st, s.id, prey.id, CONTROL, { skill: 0.7 }) : sailTo(MAP, s, prey, st.wind, mem);
     if (!mem.wp || dist(mem.wp, s) < 250) {
-      const a = random() * 6.28, r = random() * MAP.pirateWaters.r;
-      mem.wp = { x: MAP.pirateWaters.x + Math.sin(a) * r, y: MAP.pirateWaters.y - Math.cos(a) * r };
+      // Kreuzen in den Piratengewässern, die am nächsten liegen
+      const w = nearestOf(MAP.pirateWaters, s), a = random() * 6.28, r = random() * w.r;
+      mem.wp = { x: w.x + Math.sin(a) * r, y: w.y - Math.cos(a) * r };
       if (isLand(MAP, mem.wp.x, mem.wp.y, 200)) { mem.wp = null; return null; }
     }
     return sail(s, mem.wp, st);
@@ -652,7 +660,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
   function raid(st, s, others, attacker, near) {
     const h = world.holdOf(id);
     if (s.structure < s.structureMax * 0.45 || total(s.ammoStock) < 30 || total(h?.items) > h.cap * 0.8 || st.time - seaSince > 1500) {
-      return sail(s, nearestPort(MAP, s.x, s.y).island.port, st);
+      return sail(s, nearestHaven(MAP, s).port, st);
     }
     const prey = attacker ?? guild.group.prey(st, s, others);
     const crate = st.crates.filter(c => dist(c, s) < 900 && !safeZoneAt(MAP, c.x, c.y)).sort(near)[0];

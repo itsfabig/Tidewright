@@ -4,7 +4,7 @@
 // Liest nur den State, gerechnet wird auf dem Server (server/discoveries.mjs).
 // =====================================================================
 
-import { isletById, reefAt } from '../world/map.js';
+import { coveById, reefAt } from '../world/map.js';
 import { SALVAGE_WORK as WORK, REEF } from '../config/entdeckungen.js';
 import { direction } from './chart.js';
 
@@ -72,7 +72,7 @@ export function createDiscovery(stage, map, { banner, cue }) {
         if (e.ship !== 'player') continue;
         if (e.type === 'reef') { cue('alarm'); banner('Auf Grund!', 'Das Riff bremst dich und reißt den Rumpf auf', true); }
         // Erst die Meldung über die Ware, dann die Karte
-        else if (e.type === 'salvaged' && e.kind === 'wrack' && e.islet) setTimeout(() => { cue('ability'); banner('Eine Schatzkarte!', `Das rote Kreuz liegt auf: ${isletById(e.islet)?.name}. Schau auf die Seekarte.`); }, 2300);
+        else if (e.type === 'salvaged' && e.kind === 'wrack' && e.islet) setTimeout(() => { cue('ability'); banner('Eine Schatzkarte!', `Das rote Kreuz liegt auf: ${coveById(e.islet)?.name}. Schau auf die Seekarte.`); }, 2300);
       }
     },
   };

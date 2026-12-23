@@ -13,8 +13,8 @@
 // entscheidet world.mjs.
 // =====================================================================
 
-import { inFog, nearestPort } from '../src/world/map.js';
-import { sailorCourse, helm, sailTrim } from '../src/world/nav.js';
+import { inFog } from '../src/world/map.js';
+import { sailorCourse, helm, sailTrim, nearestHaven } from '../src/world/nav.js';
 import { COURSE_RULES as R, checkCourse, planRoute } from '../src/world/course.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -56,7 +56,7 @@ export function steer(pilot, map, state, s, dt) {
     pilot.alarm = enemy?.id ?? null;
     // Ausweichen: in den nächsten Hafen, wenn das Ziel nicht ohnehin näher ist
     if (enemy && pilot.avoid && !pilot.dodged) {
-      const isl = nearestPort(map, s.x, s.y).island;
+      const isl = nearestHaven(map, s);
       pilot.dodged = true;
       if (isl.id !== pilot.port && dist(s, isl.port) < dist(s, pilot.path.at(-1))) {
         const c = checkCourse(map, [{ port: isl.id }]);

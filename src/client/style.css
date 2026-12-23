@@ -233,9 +233,12 @@ body.touch #touchUI{display:block;position:absolute;inset:0;pointer-events:none;
 .port-name em.made{color:var(--sky);font-weight:600;font-size:13px}
 .port-board{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .port-board table{border-collapse:collapse;font-size:13px;width:100%;min-width:480px}
-.port-board th,.port-board td{padding:5px 6px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
+.port-board th,.port-board td{padding:5px 4px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
 .port-board thead th{color:var(--muted);font-weight:600;border-top:0}
-.port-board tbody th{text-align:left;font-weight:600}
+.port-board tbody th,.port-board th:first-child{text-align:left;font-weight:600;position:sticky;left:0;background:var(--board,#0b2f38)}
+.port-board thead th{font-size:12px;white-space:normal;vertical-align:bottom;line-height:1.15}
+.port-board thead tr:first-child th{border-top:0;text-align:left;padding-bottom:0;font-weight:700;color:var(--ink)}
+.port-board .realm-start{border-left:1px solid var(--line)}
 .port-board .here{background:rgba(233,245,242,.06)}
 .port-board td.cheap{color:var(--ok);font-weight:700}
 .port-board td.dear{color:#f0c75e;font-weight:700}

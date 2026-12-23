@@ -7,12 +7,14 @@ import * as Sim from '../src/sim/index.js';
 import { createWorld } from '../server/world.mjs';
 import { PIRATE_TYPES, NPC_RULES } from '../server/npc.mjs';
 import { SALVAGE } from '../src/config/pve.js';
-import { MAP } from '../src/world/map.js';
+import { MAP, dangerAt } from '../src/world/map.js';
 import * as Eco from '../src/world/economy.js';
 import { toWorldView } from '../src/client/net.js';
 import { modelDims } from '../src/client/gfx/shipform.js';
 
 const seeded = (seed = 5) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+/** Freies Wasser: LAIR bei den starken Piraten (Totenkopfsee), SEA bei den kleinen (Kronsee) */
+const LAIR = MAP.dangerWaters[1], SEA = MAP.pirateWaters[0];
 const ticks = (w, n) => { for (let i = 0; i < n; i++) w.tick(); };
 
 test('Rümpfe: die Fregatte bleibt wie sie war, größere halten mehr aus', () => {
@@ -73,9 +75,9 @@ test('Ferne Schiffe bekommen in der Ansicht den Rumpf ihrer Klasse', () => {
 
 test('Piraten: alle Stufen fahren mit Kopfgeld und Ware', () => {
   const w = createWorld({ random: seeded(), npcs: { traders: [] } });
-  ticks(w, 60 * 15);
+  ticks(w, 60 * 40);
   const ps = w.state.ships.filter(s => s.kind === 'pirate');
-  assert.deepEqual(ps.map(s => s.tier).sort(), [1, 1, 2, 3, 4]);
+  assert.deepEqual(ps.map(s => s.tier).sort(), [1, 1, 1, 2, 2, 2, 3, 3, 4, 4]);
   for (const s of ps) {
     const t = Object.values(PIRATE_TYPES).find(x => x.tier === s.tier), hold = w.holds.get(s.id);
     assert.equal(s.bounty, t.bounty); assert.equal(s.hull, t.hull);
@@ -117,36 +119,37 @@ test('Piraten: eine Schaluppe lässt große Händler in Ruhe, jagt aber kleine',
   }
 });
 
-test('Piraten: die starken bleiben am Kartenrand, die kleinen in der Mitte', () => {
-  const ow = MAP.outerWaters;
+test('Piraten: die starken bleiben in ihren Gewässern, die kleinen draußen, und sie verteilen sich', () => {
+  const gap = (list, s) => Math.min(...list.map(c => Math.hypot(s.x - c.x, s.y - c.y) - c.r));
   for (const seed of [3, 8]) {
     const w = createWorld({ random: seeded(seed), npcs: { traders: [] }, discoveries: false });
-    let near = Infinity, far = 0, moved = 0;
+    let moved = 0;
     const start = new Map();
     for (let i = 0; i < 60 * 60 * 6; i++) {
       w.tick();
       if (i % 60) continue;
       for (const s of w.state.ships) {
-        const d = Math.hypot(s.x - ow.x, s.y - ow.y);
         if (!start.has(s.id)) start.set(s.id, { x: s.x, y: s.y });
-        if (s.tier >= 3) { near = Math.min(near, d); moved = Math.max(moved, Math.hypot(s.x - start.get(s.id).x, s.y - start.get(s.id).y)); } else far = Math.max(far, d);
+        if (s.tier < 3) { assert.ok(gap(MAP.pirateWaters, s) < 400, `kleiner Pirat bei ${Math.round(s.x)}, ${Math.round(s.y)}`); continue; }
+        assert.ok(gap(MAP.dangerWaters, s) < 400, `starker Pirat bei ${Math.round(s.x)}, ${Math.round(s.y)}`);
+        moved = Math.max(moved, Math.hypot(s.x - start.get(s.id).x, s.y - start.get(s.id).y));
       }
     }
-    assert.ok(near > ow.r - 400, `starker Pirat nur ${Math.round(near)} von der Mitte`);
-    assert.ok(far < ow.r, `kleiner Pirat ${Math.round(far)} von der Mitte`);
     assert.ok(moved > 500, 'und sie kreuzen wirklich');
+    const waters = w.state.ships.filter(s => s.kind === 'pirate').map(s => (s.tier < 3 ? null : dangerAt(MAP, s)?.name)).filter(Boolean);
+    assert.ok(new Set(waters).size >= 2, 'nicht alle starken im selben Gewässer');
   }
 });
 
-test('Piraten: starke brechen die Jagd ab, sobald das Ziel in die Mitte flieht', () => {
+test('Piraten: starke brechen die Jagd ab, sobald das Ziel aus ihren Gewässern flieht', () => {
   const w = createWorld({ random: seeded(), npcs: { traders: [], pirates: ['schwer'] } });
   ticks(w, 120);
   w.join(1); w.launch(1, 'port_royal');
   const p = w.state.ships.find(s => s.kind === 'pirate'), me = w.state.ships.find(s => s.kind === 'player');
-  p.x = 700; p.y = 700; me.x = 1100; me.y = 700;
+  Object.assign(p, { x: LAIR.x, y: LAIR.y }); Object.assign(me, { x: LAIR.x + 400, y: LAIR.y });
   ticks(w, 60);
   assert.equal(p.hunting, me.id);
-  me.x = MAP.center.x; me.y = MAP.center.y; p.x = me.x + 400; p.y = me.y;
+  me.x = SEA.x; me.y = SEA.y; p.x = me.x + 400; p.y = me.y;
   ticks(w, 60);
   assert.equal(p.hunting, null);
 });
@@ -159,7 +162,7 @@ test('Ferne Piraten verraten Größe und Stufe für die Karte', () => {
   p.x = me.x; p.y = me.y + 2500;
   const far = w.snapshotFor(1).state.ships.find(s => s.id === p.id);
   assert.deepEqual([far.far, far.tier, far.size], [true, 4, 1.15]);
-  assert.equal(NPC_RULES.pirates.length, 5);
+  assert.equal(NPC_RULES.pirates.length, 10);
 });
 
 /** Duelle auf offener See: So oft gewinnt ein Spielerschiff, das die KI mit vollem Geschick steuert */
@@ -170,7 +173,7 @@ function duels(type, hull, n) {
     ticks(w, 120);
     w.join(1);
     const me = Sim.getShip(w.state, w.launch(1, 'port_royal', { hull })), p = w.state.ships.find(s => s.kind === 'pirate');
-    const at = PIRATE_TYPES[type].rand ? { x: 900, y: 900 } : MAP.pirateWaters, a = i * 2.4;
+    const at = PIRATE_TYPES[type].rand ? LAIR : SEA, a = i * 2.4;
     Object.assign(me, { x: at.x, y: at.y, heading: i * 1.7 });
     Object.assign(p, { x: at.x + Math.sin(a) * 450, y: at.y - Math.cos(a) * 450, heading: i * 0.9 });
     for (let t = 0; t < 60 * 400 && me.alive && p.alive; t++) {
@@ -199,7 +202,7 @@ test('Piraten: starke setzen sich angeschlagen einmal zum Flicken ab und kommen 
   w.join(1); w.launch(1, 'port_royal');
   const p = w.state.ships.find(s => s.kind === 'pirate'), me = w.state.ships.find(s => s.kind === 'player'), npc = w.npcs.list[0];
   const place = () => Object.assign(me, { x: p.x + 350, y: p.y, structure: me.structureMax });
-  Object.assign(p, { x: 900, y: 900 }); place();
+  Object.assign(p, { x: LAIR.x, y: LAIR.y }); place();
   ticks(w, 60);
   assert.equal(npc.state, 'hunt');
   p.structure = p.structureMax * 0.4; place();

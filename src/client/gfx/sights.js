@@ -11,7 +11,7 @@ import { swellAt } from './sea.js';
 import { dress } from './comic.js';
 import { SALVAGE_WORK } from '../../config/entdeckungen.js';
 import { NESTS } from '../../config/truppen.js';
-import { reefGap } from '../../world/map.js';
+import { reefGap, coveById } from '../../world/map.js';
 
 /** Riff wie eine Inselform für die Küstentextur: türkises Flachwasser mit Brandung, aber nie Land */
 export function reefShape(reef) {
@@ -89,13 +89,13 @@ function buildCamp(b, level, own) {
 
 /**
  * root: Gruppe der Inseln, keep/add: wie in islands3d.js, yard: Schiffswerft,
- * shapes: Formen der kleinen Inseln
+ * shapes: Formen aller Inseln
  */
 export function createSights3D(root, { map, shapes, yard, keep, add }) {
   const mat = keep(new THREE.MeshLambertMaterial({ vertexColors: true }));
   for (const shape of shapes) {
-    const { isl } = shape, b = new Builder(), c = isl.blobs.reduce((p, q) => (q.r > p.r ? q : p));
-    b.at(0, 0, 0, hash(isl.id) % 6); MARKS[isl.mark]?.(b);
+    const { land } = shape, b = new Builder(), c = land.blobs.reduce((p, q) => (q.r > p.r ? q : p));
+    b.at(0, 0, 0, hash(land.id) % 6); MARKS[land.mark]?.(b);
     if (!b.p.length) continue;
     const m = add(keep(b.build()), mat, true);
     m.position.set(c.x, shape.height(c.x, c.y) - 0.3, c.y);
@@ -122,10 +122,10 @@ export function createSights3D(root, { map, shapes, yard, keep, add }) {
   }
   /** Stelle an Land gegenüber vom Landeplatz, `deep` Meter hinter der Wasserlinie: { x, y, h } */
   function ashore(site, deep) {
-    const shape = shapes.find(s => s.isl.id === site.islet), l = shape?.isl.landing;
+    const cove = coveById(site.islet), l = cove?.landing, shape = cove && shapes.find(s => s.land.id === (cove.land ?? cove.id));
     let x = site.x, y = site.y;
     if (l) {                                                  // vom Landeplatz auf den nächsten Hügel zu
-      const c = shape.isl.blobs.reduce((p, q) => (Math.hypot(q.x - x, q.y - y) - q.r < Math.hypot(p.x - x, p.y - y) - p.r ? q : p)), n = Math.hypot(c.x - x, c.y - y);
+      const c = shape.land.blobs.reduce((p, q) => (Math.hypot(q.x - x, q.y - y) - q.r < Math.hypot(p.x - x, p.y - y) - p.r ? q : p)), n = Math.hypot(c.x - x, c.y - y);
       for (let d = 0; d < n && shape.coast(x, y) > -deep; d += 4) { x = l.x + (c.x - l.x) / n * d; y = l.y + (c.y - l.y) / n * d; }
     }
     return { x, y, h: (shape ? Math.max(1, shape.height(x, y)) : 1) + 0.3 };

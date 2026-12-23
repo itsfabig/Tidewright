@@ -17,8 +17,8 @@
 //     Ostindienfahrer wehren sich, wenn der Gegner nah ist.
 //
 // Piraten gibt es in vier Stufen (PIRATE_TYPES), von der Schaluppe bis zur
-// schweren Fregatte. Die kleinen kreuzen in der Kartenmitte, die starken nur
-// am Kartenrand hinter den Inseln. Sie jagen alles außerhalb der Schutzzonen und sammeln danach die
+// schweren Fregatte. Die kleinen kreuzen an den Handelswegen (map.pirateWaters), die starken nur in den
+// gefährlichen Gewässern (map.dangerWaters). Sie jagen alles außerhalb der Schutzzonen und sammeln danach die
 // Beute ein. Je höher die Stufe, desto mehr Kopfgeld und Ware an Bord.
 //
 // Das Modul rechnet nur Kommandos aus (gleiches Format wie Spieler) und
@@ -27,12 +27,12 @@
 // =====================================================================
 
 import * as Sim from '../src/sim/index.js';
-import { islandById, isBlocked, safeZoneAt, nearestPort, DOCK_RADIUS, SAFE_RADIUS } from '../src/world/map.js';
+import { islandById, isBlocked, safeZoneAt, nearestPort, DOCK_RADIUS, SAFE_RADIUS, REALMS, dangerAt } from '../src/world/map.js';
 import * as Eco from '../src/world/economy.js';
 import { sellTotal } from '../src/port/rules.js';
-import { sailTo, courseTo, helm, fleeCourse, rayClear, bearingTo } from '../src/world/nav.js';
+import { sailTo, courseTo, helm, fleeCourse, rayClear, bearingTo, portRoute } from '../src/world/nav.js';
 import { weatherAt } from '../src/world/weather.js';
-import { createMerchantHelm, segDist } from './merchant.mjs';
+import { createMerchantHelm, pathDist } from './merchant.mjs';
 
 /** Händlertypen: Mannschaft, Kanonen je Seite, Laderaum, wann die Flagge gestrichen wird. prize: Schiffstyp, den ein Spieler nach dem Entern bekommt */
 export const TRADER_TYPES = {
@@ -47,7 +47,7 @@ export const TRADER_TYPES = {
  * an Bord zum Grundpreis. gear: Planken, Segeltuch und Kugeln, die nach einem Sieg dazu treiben.
  * Von loot und gear schwimmt nur ein Teil (SALVAGE in src/config/pve.js). Kopfgeld und Treibgut
  * zusammen sollen Reparatur, Munition und Mannschaft nach dem Gefecht gut decken.
- * rand: kreuzt am Kartenrand statt in der Mitte und verfolgt niemanden nach innen. respawn: Sekunden bis zum nächsten.
+ * rand: kreuzt nur in den gefährlichen Gewässern und verfolgt niemanden hinaus. respawn: Sekunden bis zum nächsten.
  */
 export const PIRATE_TYPES = {
   schaluppe: { tier: 1, label: 'Piratenschaluppe', hull: 'schaluppe', cap: 60, speed: 1.25, skill: 0.35, bounty: 110, loot: 350, gear: { planken: 8, segeltuch: 4, rundkugel: 60, kettenkugel: 10 }, rand: false, sight: 1500, respawn: 90 },
@@ -58,10 +58,12 @@ export const PIRATE_TYPES = {
 /** Geraubte Ware, von der jeder Pirat zwei Sorten an Bord hat. Nur Wertvolles, damit es in den Laderaum passt */
 const PIRATE_GOODS = ['rum', 'zigarren', 'tuch', 'kleidung', 'werkzeug'];
 
+/** Handelsflotte eines Reichs. Beide Reiche haben die gleiche */
+const REALM_TRADERS = ['klein', 'klein', 'gross', 'klein', 'klein', 'gross', 'gross', 'klein', 'klein', 'gross', 'gross', 'klein', 'klein', 'gross', 'klein'];
+
 export const NPC_RULES = {
-  traders: ['klein', 'klein', 'klein', 'klein', 'klein', 'gross', 'gross', 'gross', 'klein', 'klein', 'gross', 'gross',
-    'klein', 'klein', 'gross', 'klein', 'klein', 'gross'],
-  pirates: ['schaluppe', 'brigg', 'schaluppe', 'fregatte', 'schwer'],
+  traders: REALM_TRADERS.flatMap(t => [t, t]),       // abwechselnd Krone und Freie Häfen, siehe traderRealm
+  pirates: ['schaluppe', 'brigg', 'fregatte', 'schaluppe', 'brigg', 'schwer', 'schaluppe', 'brigg', 'fregatte', 'schwer'],
   slots: { munition: 0.05, proviant: 0.25 },   // Plätze je Stück im Laderaum der Händler, alles andere braucht einen ganzen
   dockTime: [20, 40],          // Sekunden im Hafen zwischen zwei Fahrten
   threatRange: 700,            // so weit sehen Händler Piraten
@@ -81,8 +83,12 @@ export const NPC_RULES = {
 const R = NPC_RULES;
 
 const TRADER_NAMES = ['Gute Hoffnung', 'Maria Elena', 'Seestern', 'Fortuna', 'Kaufmann von Lübeck', 'Goldene Gans', 'Santa Clara', 'Nordlicht', 'Wohlstand', 'Delfin', 'Albatros', 'Abendstern',
-  'Morgenröte', 'Hansestern', 'Silberlachs', 'Treue Seele', 'Windrose', 'Salzperle'];
-const PIRATE_NAMES = ['Schwarze Witwe', 'Blutiger Hai', 'Rache der Anne', 'Totenkopf', 'Seeteufel', 'Kraken'];
+  'Morgenröte', 'Hansestern', 'Silberlachs', 'Treue Seele', 'Seerose', 'Salzperle', 'Anna Katharina', 'Glückauf', 'Sturmschwalbe', 'Brandung', 'Goldregen', 'Sankt Nikolaus',
+  'Eintracht', 'Südwind', 'Libelle', 'Heimkehr', 'Meerjungfrau', 'Zuversicht'];
+const PIRATE_NAMES = ['Schwarze Witwe', 'Blutiger Hai', 'Rache der Anne', 'Totenkopf', 'Seeteufel', 'Kraken', 'Knochenbrecher', 'Rote Klinge', 'Schwarzer Peter', 'Henkersbraut'];
+
+/** Zu welchem Reich der Händler mit dieser Nummer gehört */
+export const traderRealm = slot => Object.keys(REALMS)[slot % 2];
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -104,8 +110,8 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
   const pick = arr => arr[Math.floor(random() * arr.length)];
 
   for (const [i, type] of traders.entries()) {
-    const port = map.islands[i % map.islands.length].id;
-    list.push({ role: 'trader', type, name: `${TRADER_TYPES[type].label} ${TRADER_NAMES[i % TRADER_NAMES.length]}`,
+    const realm = traderRealm(i), ports = map.islands.filter(p => p.realm === realm), port = ports[(i >> 1) % ports.length].id;
+    list.push({ role: 'trader', type, realm, name: `${TRADER_TYPES[type].label} ${TRADER_NAMES[i % TRADER_NAMES.length]}`,
       state: 'docked', port, dest: null, timer: 2 + i * 4, shipId: null, mem: {} });
   }
   // pirates: Liste der Typen oder nur eine Anzahl (dann die ersten der Standardliste)
@@ -146,12 +152,13 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
   function planRoute(npc, portId) {
     const eco = ctx.eco, cap = TRADER_TYPES[npc.type].cap;
     const here = islandById(portId).port;
+    const zones = ctx.dangerZones.filter(z => z.until > ctx.state.time);
     let best = null;
     for (const isl of map.islands) {
       if (isl.id === portId) continue;
-      const travel = dist(here, isl.port) / R.avgSpeed + 30;
+      const { path, length } = portRoute(map, portId, isl.id), travel = length / R.avgSpeed + 30;
       // Kürzlich überfallene Routen meiden
-      const danger = ctx.dangerZones.some(z => z.until > ctx.state.time && segDist(z, here, isl.port) < R.dangerRadius);
+      const danger = zones.some(z => pathDist(z, here, path) < R.dangerRadius);
       // Für jede Ware die Menge mit dem meisten Gewinn suchen. Große Mengen
       // drücken beim Kauf und Verkauf den Preis, oft lohnt sich nur ein Teil.
       const offers = [];
@@ -194,7 +201,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
     const isl = islandById(npc.port), t = TRADER_TYPES[npc.type];
     const route = planRoute(npc, npc.port);
     const sp = pick(isl.spawns);
-    const s = ctx.spawnShip({ id: `h${++serial}`, team: 'haendler', kind: 'trader', realm: 'reich', name: npc.name,
+    const s = ctx.spawnShip({ id: `h${++serial}`, team: 'haendler', kind: 'trader', realm: npc.realm, name: npc.name,
       x: sp.x, y: sp.y, heading: sp.heading, crew: t.crew, guns: t.guns, cap: t.cap, speedMul: t.speed });
     npc.shipId = s.id;
     s.prize = { type: t.prize };
@@ -213,25 +220,26 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
 
   // ------------------------------------------------------------ Piraten
 
-  /** Zufälliger Punkt im Revier: Mitte oder Kartenrand. near: am Rand nur ein Stück weiter um die Inseln herum */
-  function roamPoint(t, near = null) {
-    if (!t.rand) {
-      const pw = map.pirateWaters, a = random() * Math.PI * 2, r = random() * pw.r;
-      return { x: pw.x + Math.sin(a) * r, y: pw.y - Math.cos(a) * r };
-    }
-    const ow = map.outerWaters, m = map.margin + 150;
-    const a = near ? bearingTo(ow, near) + (random() - 0.5) * 1.6 : random() * Math.PI * 2;
-    const r = ow.r + 150 + random() * 1600;
-    return { x: Math.max(m, Math.min(map.w - m, ow.x + Math.sin(a) * r)), y: Math.max(m, Math.min(map.h - m, ow.y - Math.cos(a) * r)) };
+  /** Neues Revier: eines, in dem gerade am wenigsten Piraten dieser Art kreuzen */
+  function pickWaters(npc) {
+    const { rand } = PIRATE_TYPES[npc.type], crowd = w => list.filter(o => o !== npc && o.waters === w && o.shipId).length;
+    return (rand ? map.dangerWaters : map.pirateWaters).map(w => ({ w, n: crowd(w) + random() })).sort((a, b) => a.n - b.n)[0].w;
   }
-  /** Gehört dieser Ort zum Revier? Starke Piraten bleiben draußen */
-  const inTerritory = (t, o) => !t.rand || dist(o, map.outerWaters) > map.outerWaters.r;
+
+  /** Zufälliger Punkt in diesen Gewässern */
+  function roamPoint({ x, y, r }) {
+    const a = random() * Math.PI * 2, d = Math.sqrt(random()) * r, m = map.margin + 150;
+    return { x: Math.max(m, Math.min(map.w - m, x + Math.sin(a) * d)), y: Math.max(m, Math.min(map.h - m, y - Math.cos(a) * d)) };
+  }
+  /** Gehört dieser Ort zum Revier? Starke Piraten bleiben in den gefährlichen Gewässern */
+  const inTerritory = (t, o) => !t.rand || !!dangerAt(map, o);
 
   function spawnPirate(npc) {
     const t = PIRATE_TYPES[npc.type];
+    npc.waters = pickWaters(npc);
     let x, y;
     for (let i = 0; i < 40; i++) {
-      ({ x, y } = roamPoint(t));
+      ({ x, y } = roamPoint(npc.waters));
       const nearPlayer = ctx.state.ships.some(o => o.kind === 'player' && Math.hypot(o.x - x, o.y - y) < 900);
       if (!isBlocked(map, x, y, 200) && !nearPlayer && inTerritory(t, { x, y })) break;
     }
@@ -318,7 +326,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
       // Nicht auf Inseln auflaufen und nicht in Schutzzonen hineinjagen
       const ahead = { x: s.x + Math.sin(s.heading) * 250, y: s.y - Math.cos(s.heading) * 250 };
       if (!rayClear(map, s.x, s.y, s.heading, 260) || nearestPort(map, ahead.x, ahead.y).dist < SAFE_RADIUS + 60) {
-        cmd.rudder = helm(s, courseTo(map, s, map.center, ctx.state.wind, npc.mem));
+        cmd.rudder = helm(s, courseTo(map, s, npc.waters, ctx.state.wind, npc.mem));
       }
       return cmd;
     }
@@ -337,7 +345,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
     // Patrouille: zufällige Punkte im eigenen Revier abfahren
     if (!npc.wp || dist(npc.wp, s) < 220) {
       for (let i = 0; i < 20; i++) {
-        npc.wp = roamPoint(type, s);
+        npc.wp = roamPoint(npc.waters);
         if (!isBlocked(map, npc.wp.x, npc.wp.y, 250) && inTerritory(type, npc.wp)) break;
       }
     }
@@ -404,7 +412,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
     if (npc.role === 'trader') {
       const slot = list.indexOf(npc);
       if (ctx.empire?.traderLost(slot, npc.type, TRADER_NAMES[slot % TRADER_NAMES.length])) { npc.state = 'lost'; return; }
-      npc.state = 'docked'; npc.port = pick(map.islands).id; npc.timer = R.traderRespawn;
+      npc.state = 'docked'; npc.port = pick(map.islands.filter(i => i.realm === npc.realm)).id; npc.timer = R.traderRespawn;
     } else {
       npc.state = 'dead'; npc.timer = PIRATE_TYPES[npc.type].respawn;
     }
@@ -412,7 +420,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
 
   return {
     list, think, defeated,
-    /** Schiffe, die das Reich beim Speichern gerade baute, fehlen auch nach dem Neustart */
+    /** Schiffe, die ein Reich beim Speichern gerade baute, fehlen auch nach dem Neustart */
     markLost(missing) { list.forEach((n, slot) => { if (n.role === 'trader' && missing('trader', slot)) n.state = 'lost'; }); },
     /** Das Reich hat einen Händler neu gebaut, er liegt in diesem Hafen */
     built(slot, port) { Object.assign(list[slot], { state: 'docked', port, timer: 10 }); },

@@ -8,7 +8,7 @@
 // Solange der Auftrag läuft, verkauft die Stadt diese Ware nicht an Spieler,
 // sonst könnte man sie im selben Hafen kaufen und mit Bonus zurückgeben.
 //
-// Lieferungen an eine Baustelle des Reichs (empire.mjs) laufen auch hier
+// Lieferungen an eine Baustelle eines Reichs (empire.mjs) laufen auch hier
 // durch, damit jeder Verkauf beides mitnimmt. Die Stadt sucht nie, was ihre
 // Werft gerade braucht oder was niemand auf der Insel verbraucht.
 //
@@ -20,20 +20,19 @@
 // =====================================================================
 
 import { MAP, islandById } from '../src/world/map.js';
+import { seaMiles } from '../src/world/nav.js';
 import { ORDERS as R } from '../src/config/wirtschaft.js';
 import * as Eco from '../src/world/economy.js';
 
-const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-
 /** Lohn einer Postfahrt nach Entfernung */
 export const mailReward = (from, to) =>
-  Math.round(R.mailBase + dist(islandById(from).port, islandById(to).port) / 1000 * R.mailPerKm);
+  Math.round(R.mailBase + seaMiles(MAP, from, to) / 1000 * R.mailPerKm);
 
 /** Alle Postfahrten, die ein Hafen anbietet */
 export const mailOffers = from => MAP.islands.filter(i => i.id !== from)
   .map(i => ({ to: i.id, reward: mailReward(from, i.id) })).sort((a, b) => a.reward - b.reward);
 
-/** eco(): Wirtschaftszustand. empire(): das Reich oder null. now(): Uhr in Sekunden. onEvent(text, port): für den Beobachter */
+/** eco(): Wirtschaftszustand. empire(): die Reiche (empire.mjs) oder null. now(): Uhr in Sekunden. onEvent(text, port): für den Beobachter */
 export function createOrders({ eco, now, empire = () => null, onEvent = () => {} }) {
   let list = [], serial = 0, nextAt = 0;
   const mails = new Map();              // Kapitän -> { from, to, reward }
@@ -80,7 +79,7 @@ export function createOrders({ eco, now, empire = () => null, onEvent = () => {}
      */
     deliver(port, item, qty) {
       const o = find(port, item);
-      if (!o) return { text: 'die Werft des Reichs', ...(empire()?.deliver(port, item, qty) ?? { n: 0, gold: 0, undo() {} }) };
+      if (!o) return { text: 'die Werft am Hafen', ...(empire()?.deliver(port, item, qty) ?? { n: 0, gold: 0, undo() {} }) };
       const n = Math.min(qty, o.left);
       o.left -= n;
       return { n, gold: n * o.bonus, text: 'den Stadtauftrag', undo() { o.left += n; if (!list.includes(o)) list.push(o); } };

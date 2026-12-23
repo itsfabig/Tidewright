@@ -16,6 +16,7 @@ import { setCourse, findEnemy, steer } from '../server/autopilot.mjs';
 import { startServer, sanitizePortRequest } from '../server/index.mjs';
 
 const HOUR = 3600;
+const SEA = { x: MAP.pirateWaters[0].x, y: MAP.pirateWaters[0].y };         // Kronsee: freies Wasser
 const seeded = (seed = 5) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 const settled = async () => { for (let i = 0; i < 4; i++) await new Promise(ok => setImmediate(ok)); };
 
@@ -112,6 +113,7 @@ test('Umstieg: Alte Werkstätten bekommen bis zu zwei Verwalter geschenkt, eine 
 
 test('Ohne Verwalter läuft eine Werkstatt nur, solange der Spieler im Hafen liegt', async () => {
   const g = await game(), shop = () => g.server.workshops.entries.get(g.captain).all.shops[0];
+  g.server.world.economy.ports.port_royal.stock.holz = 150;
   await g.ok({ action: 'ws_build', kind: 'saegewerk' });
   await g.ok({ action: 'trade', item: 'holz', qty: 40, place: 'hold' });
   assert.match((await g.ok({ action: 'ws_set', shop: 1, recipe: 'planken' })).message, /Rezept gewählt: Planken. Es fehlen noch Rohstoffe/);
@@ -121,6 +123,8 @@ test('Ohne Verwalter läuft eine Werkstatt nur, solange der Spieler im Hafen lie
   const made = shop().store.planken;
   assert.ok(made > 0 && shop().cash === 0, 'selbst arbeiten kostet keinen Lohn');
   await g.say({ type: 'sail' });
+  await g.say({ type: 'input', cmd: { rudder: 0, sailSet: 0 } });
+  Object.assign(g.shipNow(), { ...SEA, speed: 0, sail: 0 });          // auf See, weit weg von jedem Hafen
   await g.wait(600);
   assert.ok((shop().store.planken ?? 0) - made <= 1);
   assert.equal(shop().halt, 'verwalter');
@@ -141,7 +145,7 @@ test('Handelskapitän: fährt seine Route, auch wenn der Spieler auf See ist, un
   await g.ok({ action: 'crew_route', id: cap.id, a: 'port_royal', b: 'zuckerbucht', out: null, back: 'rum' });
   await g.ok({ action: 'crew_order', id: cap.id, on: true });
   await g.say({ type: 'sail' });
-  await g.wait(2400);
+  for (let i = 0; i < 36; i++) { Object.assign(g.shipNow(), { ...SEA, speed: 0 }); await g.wait(100); }
   const e = cap.get();
   assert.ok(e.earned > 0, `Gewinn ${e.earned}, ${e.ship.why}`);
   assert.equal(g.crew().cash, 2000 + e.earned - (C.wage(e) * e.xp.haendler / C.ROLES.haendler.learn / HOUR - e.due | 0) , 'Kasse = Einlage + Gewinn - Lohn');
@@ -199,16 +203,16 @@ test('Kriegskapitän: hilft gegen Angreifer, schießt nicht zuerst auf Spieler, 
   await g.say({ type: 'sail' });
   await g.wait(10);
   const w = g.server.world, u = [...w.fleet.units.values()][0], me = g.shipNow(), mate = Sim.getShip(w.state, u.shipId);
-  Object.assign(me, { x: 3200, y: 3300, heading: 1.5, speed: 0 });
-  Object.assign(mate, { x: 3200, y: 3420, heading: 1.5 });
-  const foe = Object.assign(Sim.createShip('fremd', 'p99', 'Fremder', 3380, 3350, 0, 'schaluppe'), { kind: 'player' });
+  Object.assign(me, { x: SEA.x, y: SEA.y, heading: 1.5, speed: 0 });
+  Object.assign(mate, { x: SEA.x, y: SEA.y + 120, heading: 1.5 });
+  const foe = Object.assign(Sim.createShip('fremd', 'p99', 'Fremder', SEA.x + 180, SEA.y + 50, 0, 'schaluppe'), { kind: 'player' });
   w.state.ships.push(foe);
   g.server.advance(5);
   assert.equal(u.target, null);
   Object.assign(me, { lastHitBy: 'fremd', lastHitAt: w.state.time });
   g.server.advance(1);
   assert.equal(u.target, 'fremd');
-  for (let i = 0; i < 90 && foe.alive; i++) { Object.assign(me, { x: 3200, y: 3300, lastHitBy: 'fremd', lastHitAt: w.state.time }); await g.wait(10); }
+  for (let i = 0; i < 90 && foe.alive; i++) { Object.assign(me, { x: SEA.x, y: SEA.y, lastHitBy: 'fremd', lastHitAt: w.state.time }); Object.assign(foe, { x: SEA.x + 180, y: SEA.y + 50 }); await g.wait(10); }
   assert.ok(!foe.alive, 'zusammen mit dem Kapitän besiegt');
   assert.ok(g.inbox.some(m => m.type) && w.snapshotFor(g.id).events.some(e => e.type === 'victory'));
 });
@@ -259,10 +263,10 @@ test('Steuermann: sieht Feinde früher, segelt besser und weicht mit dem passend
   assert.ok(C.mateOf(crew, 0), 'Lohn wird erst fällig, wenn er steuert');
   e.xp.steuermann = 1e9; crew.cash = 100;
   C.choosePerk(e, 5, 'a');
-  const mate = C.mateOf(crew, 0), s = Object.assign(Sim.createShip('p', 'p1', 'P', 3200, 3200, 0), { kind: 'player' });
+  const mate = C.mateOf(crew, 0), s = Object.assign(Sim.createShip('p', 'p1', 'P', SEA.x, SEA.y, 0), { kind: 'player' });
   const plain = setCourse(MAP, s, [{ port: 'eisenfels' }]), better = setCourse(MAP, s, [{ port: 'eisenfels' }], mate);
   assert.ok(better.trim > plain.trim && better.skill > plain.skill && better.sight > plain.sight);
-  const foe = Object.assign(Sim.createShip('k', 'piraten', 'K', 3200, 3200 + 1000, 0), { kind: 'pirate' });
+  const foe = Object.assign(Sim.createShip('k', 'piraten', 'K', SEA.x, SEA.y + 1000, 0), { kind: 'pirate' });
   const state = Object.assign(Sim.createState(1), { ships: [s, foe] });
   assert.equal(findEnemy(state, s, null, plain.sight), null);
   assert.equal(findEnemy(state, s, null, better.sight)?.id, 'k');

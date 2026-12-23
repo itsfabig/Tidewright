@@ -27,9 +27,9 @@ export const SALVAGE_WORK = {
   sight: 2200,                             // so weit sieht der Ausguck ein Wrack
 };
 
-/** Wracks. slots: so viele gibt es gleichzeitig, true = in den gefährlichen Gewässern am Kartenrand */
+/** Wracks. slots: so viele gibt es gleichzeitig, true = in den Gewässern der starken Piraten */
 export const WRECK = {
-  slots: [false, false, true],
+  slots: [false, false, false, false, true, true],
   seconds: 20,                             // so lange dauert das Bergen
   life: [900, 1500],                       // Sekunden, bis die See es holt
   respawn: [420, 720],                     // Sekunden bis zum nächsten

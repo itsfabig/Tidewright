@@ -3,6 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { MAP } from '../src/world/map.js';
 import * as Eco from '../src/world/economy.js';
 
 const price = (eco, port, item) => Eco.priceBoard(eco)[port][item].sell;   // Ankaufpreis: gibt es auch bei leerem Lager
@@ -13,7 +14,7 @@ const run = (eco, minutes, every = null) => {
 test('Jede Insel erzeugt etwas und braucht etwas anderes', () => {
   const eco = Eco.createEconomy();
   const ids = Object.keys(eco.ports);
-  assert.equal(ids.length, 5);
+  assert.equal(ids.length, MAP.islands.length);
   for (const id of ids) {
     const made = Eco.marketView(eco, id).filter(m => m.produced).map(m => m.item);
     assert.ok(made.length >= 2, `${id} stellt etwas her`);

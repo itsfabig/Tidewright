@@ -12,10 +12,13 @@ import { CONFIG } from '../sim/config.js';
 
 const ship = (hull, data) => ({ name: CONFIG.hulls[hull].label, crewMax: CONFIG.hulls[hull].crew, guns: CONFIG.hulls[hull].guns, ...data });
 
+/** Große Werften, zwei je Reich: Hier entstehen auch Fregatten */
+const YARDS = ['port_royal', 'eichenholm', 'rabennest', 'schmugglerbucht'];
+
 /**
  * price: Wert in Gold, danach richten sich Versicherung und Wiederverkauf. Was ein Neubau
  *   wirklich kostet, hängt vom Material ab (src/port/shipyard.js): am Normalbestand etwa so viel.
- * material: Bauteile für einen Neubau. Rumpfteile sind der Engpass (nur Eichenholm stellt sie her):
+ * material: Bauteile für einen Neubau. Rumpfteile sind der Engpass (nur zwei Häfen stellen sie her):
  *   In der Simulation kosten sie damit gut das Doppelte des Grundpreises, mit mehr werden sie zu knapp.
  * labour: Arbeitslohn der Werft in Gold.
  * repair: Planken bzw. Segeltuch je 10 % Schaden.
@@ -31,10 +34,10 @@ export const SHIP_TYPES = {
     about: 'Bauchiger Zweimaster mit dem größten Laderaum und genug Kanonen gegen kleine Piraten.' }),
   fregatte: ship('fregatte', { price: 3500, labour: 1200, repair: 2, material: { rumpfteile: 8, segeltuch: 22, tauwerk: 15, kanone: 5 },
     speed: 1, cargoCapacity: 100, ammoCapacity: 400, provisionsCapacity: 20,
-    ports: ['port_royal', 'eichenholm'], about: 'Ausgewogenes Kriegsschiff mit drei Masten.' }),
+    ports: YARDS, about: 'Ausgewogenes Kriegsschiff mit drei Masten.' }),
   schwer: ship('schwer', { price: 9000, labour: 3700, repair: 3, material: { rumpfteile: 20, segeltuch: 35, tauwerk: 25, kanone: 12 },
     speed: 0.92, cargoCapacity: 140, ammoCapacity: 600, provisionsCapacity: 30,
-    ports: ['port_royal', 'eichenholm'], about: 'Dreimaster mit hohem Rumpf. Stark und zäh, aber langsam und träge.' }),
+    ports: YARDS, about: 'Dreimaster mit hohem Rumpf. Stark und zäh, aber langsam und träge.' }),
 };
 
 export const SHIP_RULES = {

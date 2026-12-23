@@ -17,6 +17,7 @@
 import {
   PORT_RULES, buyTotal, sellTotal, provisionsNeeded, minCrew, repairMaterial, seaworthiness, rationFor, yardBonus,
 } from '../port/rules.js';
+import { MAP, REALMS } from '../world/map.js';
 import { buildQuote, canBuild } from '../port/shipyard.js';
 import { GOODS, MOOD, SHIP_RUM } from '../config/wirtschaft.js';
 import { SHIP_TYPES, SHIP_RULES, insuranceCost, insurancePays, resaleValue, builtIn, insurable, freeCover, sellable } from '../config/schiffe.js';
@@ -192,7 +193,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
         el('div', { className: 'mk-name' },
           el('b', {}, m.name), m.produced ? el('em', { className: 'made', title: 'Wird auf dieser Insel hergestellt' }, 'von hier') : null,
           o ? el('small', { className: 'port-order' }, `Stadtauftrag: noch ${fmt(o.left)} gesucht, +${o.bonus} G pro Stück`)
-            : m.empire ? el('small', { className: 'port-order' }, `Werft des Reichs: noch ${fmt(m.empire.left)} gesucht, +${Math.round(m.empire.bonus * 100)} %`) : null),
+            : m.empire ? el('small', { className: 'port-order' }, `Werft am Hafen: noch ${fmt(m.empire.left)} gesucht, +${Math.round(m.empire.bonus * 100)} %`) : null),
         el('span', { className: 'mk-unit' }, unit == null ? 'ausverkauft' : `${fmt(unit)} G`),
         el('span', { className: 'mk-stock' }, fmt(m.stock), trend ? el('em', { className: trend }, ` ${trend}`) : null),
         el('span', { className: 'mk-mine' }, mine),
@@ -266,8 +267,8 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     if (!e) return null;
     const sites = [...e.sites].sort((a, b) => (b.port === here) - (a.port === here));
     return el('section', { className: 'port-group' },
-      el('h3', {}, 'Das Reich baut'),
-      help('reich', `Das Reich ersetzt verlorene Handels- und Kriegsschiffe und braucht dafür echtes Material. Lieferst du an die Werft, bekommst du ${Math.round(e.bonus * 100)} % mehr als am Markt. Du musst nichts annehmen, wer zuerst liefert, verdient. Nach und nach kauft die Werft auch selbst auf dem Markt ein.`),
+      el('h3', {}, 'Die Reiche bauen'),
+      help('reich', `Jedes Reich ersetzt seine verlorenen Handels- und Kriegsschiffe und braucht dafür echtes Material. Lieferst du an die Werft, bekommst du ${Math.round(e.bonus * 100)} % mehr als am Markt. Du musst nichts annehmen, wer zuerst liefert, verdient. Nach und nach kauft die Werft auch selbst auf dem Markt ein.`),
       sites.length ? sites.map(s => {
         const open = Object.entries(s.left).filter(([, n]) => n > 0), mine = s.port === here;
         const all = Object.values(s.total).reduce((a, n) => a + n, 0), left = open.reduce((a, [, n]) => a + n, 0);
@@ -283,7 +284,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
             el('small', {}, open.length ? `Das fehlt noch, ${Math.floor(100 * (all - left) / all)} % vom Material sind schon da` : `Material komplett, fertig in etwa ${Math.max(1, s.minutes ?? 1)} min`)),
           offers.length ? el('div', { className: 'port-btns' }, offers.map(o =>
             btn(`${fmt(o.n)} ${partName(o.item, o.n)} liefern, ${fmt(o.gold)} G`, () => act({ action: 'trade', item: o.item, qty: -o.n, place: o.place }), { cls: 'buy' }))) : null);
-      }) : el('p', { className: 'port-hint' }, 'Gerade liegt keine Baustelle. Sobald ein Schiff des Reichs untergeht, wird hier Material gesucht.'));
+      }) : el('p', { className: 'port-hint' }, 'Gerade liegt keine Baustelle. Sobald ein Schiff eines Reichs untergeht, wird hier Material gesucht.'));
   }
 
   function jobsView() {
@@ -323,20 +324,25 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
 
   // ---------------------------------------------------------------- Preistafel
   function boardView() {
-    const ports = Object.entries(data.board ?? {});
+    // Nach Reichen geordnet, jede Gruppe beginnt mit einer Linie
+    const order = [...Object.keys(REALMS), null], groups = order.map(realm => MAP.islands.filter(i => i.realm === realm && data.board?.[i.id]));
+    const ports = groups.flat().map(i => [i.id, data.board[i.id]]), first = new Set(groups.map(g => g[0]?.id));
+    const cls = id => (id === here ? 'here ' : '') + (first.has(id) ? 'realm-start' : '');
     const items = data.market.filter(m => CARGO.has(m.category));
     const here = data.port?.id;
     return [
       el('p', { className: 'port-hint' }, 'Kaufpreise in allen Häfen. Grün ist der günstigste Hafen zum Einkaufen, gelb der beste zum Verkaufen.'),
       el('div', { className: 'port-board' },
         el('table', {},
-          el('thead', {}, el('tr', {}, el('th', {}, 'Ware'), ports.map(([id, b]) => el('th', { className: id === here ? 'here' : '' }, b.name)))),
+          el('thead', {},
+            el('tr', {}, el('th', {}), groups.map((g, i) => g.length ? el('th', { colSpan: g.length, className: 'realm-start' }, REALMS[order[i]]?.name ?? 'Freihafen') : null)),
+            el('tr', {}, el('th', {}, 'Ware'), ports.map(([id, b]) => el('th', { className: cls(id) }, b.name.replace('erbucht', 'er\u00adbucht'))))),
           el('tbody', {}, items.map(m => {
             const prices = ports.map(([, b]) => b.prices[m.item]);
             const buys = prices.map(p => p?.buy ?? Infinity), sells = prices.map(p => p?.sell ?? 0);
             const lo = Math.min(...buys), hi = Math.max(...sells);
             return el('tr', {}, el('th', {}, m.name), prices.map((p, i) => el('td', {
-              className: (buys[i] === lo ? 'cheap ' : '') + (sells[i] === hi ? 'dear ' : '') + (ports[i][0] === here ? 'here' : ''),
+              className: (buys[i] === lo ? 'cheap ' : '') + (sells[i] === hi ? 'dear ' : '') + cls(ports[i][0]),
               title: p ? `Kaufen ${fmt(p.buy ?? 0)} G, verkaufen ${fmt(p.sell)} G, Lager ${fmt(p.stock)}` : '',
             }, p?.buy == null ? '–' : fmt(Math.round(p.buy)))));
           })))),
@@ -500,7 +506,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
           el('div', { className: 'port-name' },
             el('b', {}, t.name),
             el('small', {}, `${t.guns} Kanonen je Seite · ${t.crewMax} Mann · Laderaum ${t.cargoCapacity} · Tempo ${Math.round(t.speed * 100)} %`),
-            el('small', {}, here ? t.about : `Wird nur in ${t.ports.map(portName).join(' und ')} gebaut.`),
+            el('small', {}, here ? t.about : `Wird nur in ${t.ports.map(portName).join(', ')} gebaut.`),
             materialView(t, q, here)),
           el('div', { className: 'port-btns' }, btn(why ?? `Bauen ${fmt(q.gold)} G`, () => act({ action: 'ship_buy', shipType: type, max: Math.ceil(q.gold * 1.05) }), { disabled: !!why, cls: 'buy' })));
       }));

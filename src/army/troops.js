@@ -20,7 +20,7 @@
 import { TROOPS, BARRACKS, ARMY_RULES as R, MELEE, NESTS, BOARDING, PRIZE } from '../config/truppen.js';
 import { SHIP_TYPES, SHIP_RULES } from '../config/schiffe.js';
 import { GOODS } from '../config/wirtschaft.js';
-import { islandById, isletById } from '../world/map.js';
+import { islandById, coveById } from '../world/map.js';
 import { materialQuote } from '../port/shipyard.js';
 
 export const TIERS = Object.keys(TROOPS).map(Number);
@@ -51,7 +51,7 @@ export function restoreTroops(d) {
   t.camp = men(d.camp);
   for (const [ship, m] of Object.entries(d.aboard ?? {}).slice(0, 20)) if (sizeOf(men(m))) t.aboard[ship] = men(m);
   const r = d.raid;
-  if (r && isletById(r.islet) && NESTS.levels[r.level] && ['kampf', 'sieg', 'niederlage'].includes(r.state)) {
+  if (r && coveById(r.islet) && NESTS.levels[r.level] && ['kampf', 'sieg', 'niederlage'].includes(r.state)) {
     const num = (v, or) => (Number.isFinite(v) && v >= 0 ? v : or), total = num(r.total, 0) || NESTS.levels[r.level].minutes * 60;
     t.raid = { islet: r.islet, level: r.level, men: men(r.men), total, left: Math.min(total, num(r.left, total)), guarded: num(r.guarded, 0), at: time(r.at), state: r.state,
       goods: Object.fromEntries(Object.entries(r.goods ?? {}).filter(([i, n]) => Object.hasOwn(GOODS, i) && int(n, 1, 1000))), gold: int(r.gold, 0, 100000), fell: int(r.fell, 0, 1000) };

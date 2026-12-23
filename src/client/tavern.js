@@ -72,7 +72,7 @@ export function createTavernScreen(ui) {
   // ------------------------------------------------------------ Auftrag
 
   const orderFor = (port, item) => ui.data().orders.find(o => o.port === port && o.item === item);
-  /** Sucht die Werft des Reichs dort diese Ware? Dann gibt es einen Aufschlag */
+  /** Sucht die Werft dort diese Ware? Dann gibt es einen Aufschlag */
   const yardAt = (port, item) => { const e = ui.data().empire, s = e?.sites.find(x => x.port === port); return s && { left: s.left[item] ?? 0, bonus: e.bonus }; };
   /** Marktzeile einer Ware in einem anderen Hafen, nach der Preistafel */
   function marketAt(port, item) {
