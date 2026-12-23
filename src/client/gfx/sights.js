@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { Builder, seeded, hash, noise } from './common.js';
 import { swellAt } from './sea.js';
+import { dress } from './comic.js';
 import { SALVAGE_WORK } from '../../config/entdeckungen.js';
 import { reefGap } from '../../world/map.js';
 
@@ -125,7 +126,7 @@ export function createSights3D(root, { map, shapes, yard, keep, add }) {
         if (!o) {
           o = s.kind === 'wrack' ? buildWreck(s) : buildCross(s);
           o.site = s; o.ring = new THREE.Mesh(ringGeo, ringMat); o.ring.position.set(s.x, 1.3, s.y); o.ring.renderOrder = 4;
-          root.add(o.group, o.ring); live.set(s.id, o); fresh = true;
+          root.add(o.group, o.ring); dress(o.group); live.set(s.id, o); fresh = true;
         }
         if (o.v) { const w = swellAt(s.x, s.y, t, amp); o.group.position.y = w.h * 0.35; o.v.root.rotation.z = Math.sin(t * 0.5) * 0.02; o.v.u.uTimeS.value = t; }
       }
