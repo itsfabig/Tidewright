@@ -42,7 +42,8 @@ export const CONFIG = {
     bareRow: 0.6,            // ohne einen einzigen Mast wird gerudert: Anteil am Rudertempo in der Flaute
     crew: 220,
     strikeAt: 0.12,          // unter 12 % Mannschaft wird die Flagge gestrichen
-    guns: 8, gunInterval: 0.06, reload: 3.5,
+    guns: 8, gunInterval: 0.06,
+    reload: 7,               // Sekunden je Seite mit voller Mannschaft, gilt für alle Schiffe
     muzzleSpeed: 170,
     elevMin: -2 * DEG, elevMax: 7 * DEG,
     spread: 1.5 * DEG, elevSpread: 0.3 * DEG, speedJitter: 0.04,
