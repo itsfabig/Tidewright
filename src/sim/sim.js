@@ -16,7 +16,8 @@ import { DEG, clamp, wrap, wrapPos, rand, jitter } from './util.js';
 import { createShip, formOf, updateAggregates, rigFactor, crewFactor, polar, checkDefeat } from './ship.js';
 import { elevationFor, ammoSpeed } from './ballistics.js';
 import { switchAmmo, tryFire, updateSalvo, updateBalls } from './combat.js';
-import { MAPS } from '../world/map.js';
+import { MAPS, reefAt } from '../world/map.js';
+import { REEF } from '../config/entdeckungen.js';
 import { weatherAt, isRowing, rowSpeed, JURY_RIG } from '../world/weather.js';
 
 /** Karte der offenen Welt (state.map) oder null im Gefecht */
@@ -209,7 +210,7 @@ function updateShip(state, s, dt, events) {
     s.x = clamp(s.x, m, W - m); s.y = clamp(s.y, m, H - m);
     s.speed *= 0.9;
   }
-  if (map) groundOnLand(map, s, dt);
+  if (map) { groundOnLand(map, s, dt); scrapeReef(map, s, dt, events); }
 
   // Visier: Elevation je Seite für die gewünschte Weite (ohne Krängung!)
   for (const side of ['port', 'starboard']) {
@@ -253,8 +254,9 @@ function updateShip(state, s, dt, events) {
 /** Inseln: Wer auf die Küste hält, wird zurückgeschoben und verliert Fahrt */
 function groundOnLand(map, s, dt) {
   const R = formOf(s).length * 0.4;
-  for (const isl of map.islands) {
-    if (Math.abs(s.x - isl.x) > 900 || Math.abs(s.y - isl.y) > 900) continue;
+  for (const isl of map.land) {
+    const far = isl.reach + R;
+    if (Math.abs(s.x - isl.x) > far || Math.abs(s.y - isl.y) > far) continue;
     for (const b of isl.blobs) {
       const dx = s.x - b.x, dy = s.y - b.y, d = Math.hypot(dx, dy) || 0.001;
       const o = b.r + R - d;
@@ -263,6 +265,17 @@ function groundOnLand(map, s, dt) {
       s.speed *= Math.max(0, 1 - 2 * dt);
     }
   }
+}
+
+/** Riffe: Tiefe Rümpfe schrammen über den Grund, werden langsam und leck. Schaluppen gleiten darüber. */
+function scrapeReef(map, s, dt, events) {
+  const reef = REEF.shallow.includes(s.hull) ? null : reefAt(map, s.x, s.y);
+  if (reef && !s.reef) events.push({ type: 'reef', ship: s.id, x: s.x, y: s.y });
+  s.reef = !!reef;
+  if (!reef) return;
+  s.speed *= Math.max(0, 1 - REEF.drag * dt);
+  const floor = s.structureMax * REEF.floor;
+  if (s.structure > floor) s.structure = Math.max(floor, s.structure - s.structureMax * REEF.damage * Math.abs(s.speed) / 10 * dt);
 }
 
 /** Besiegte Schiffe treiben aus und sinken (sinkT zählt für die Darstellung hoch) */

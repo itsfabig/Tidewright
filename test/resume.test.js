@@ -42,6 +42,7 @@ async function putToSea(p) {
 test('Abbruch auf See: dieselbe Fahrt geht weiter, bis dahin sind die Segel eingeholt', () => withServer({}, async ({ server, open }) => {
   const a = await open();
   const ship = await putToSea(a);
+  assert.equal(Sim.getShip(server.world.state, ship).name, `Möwe (Gast ${a.hello.id})`, 'Gäste sind zu unterscheiden');
   a.send({ type: 'input', cmd: { rudder: 0.5, sailSet: 1 } });
   await sleep(100);
   a.ws.terminate();

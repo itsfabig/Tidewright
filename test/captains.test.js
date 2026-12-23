@@ -329,12 +329,14 @@ test('Ohne Migration 8 ist die Taverne für Konten geschlossen', async () => {
 });
 
 test('Ohne Auftrag ziehen Kapitäne weiter und flicken ihr Schiff mit Material vom Markt', () => {
-  const w = createWorld({ random: seeded(), npcs: false, captains: { pool: [{ hull: 'brigg', sail: 4, fight: 3 }] } });
-  const c = w.captains.list[0], from = c.port, planks = w.economy.ports[from].stock.planken;
+  // Die Insel stellt selbst Planken her: Vergleich mit derselben Welt ohne Schaden am Schiff
+  const make = () => createWorld({ random: seeded(), npcs: false, captains: { pool: [{ hull: 'brigg', sail: 4, fight: 3 }] } });
+  const w = make(), whole = make();
+  const c = w.captains.list[0], from = c.port;
   c.cond.hull = 80;
-  ticks(w, 60 * R.repairEvery + 60);
+  for (const x of [w, whole]) ticks(x, 60 * R.repairEvery + 60);
   assert.equal(c.cond.hull, 90);
-  assert.ok(w.economy.ports[from].stock.planken < planks);
+  assert.ok(w.economy.ports[from].stock.planken < whole.economy.ports[from].stock.planken - 0.5);
   c.timer = 0;
   ticks(w, 2);
   assert.ok(c.shipId && c.dest !== from);

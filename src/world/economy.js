@@ -127,10 +127,11 @@ function consume(port, item, want) {
 
 /**
  * Wirtschaft um dtMin Minuten vorrücken: produzieren, verbrauchen,
- * Bevölkerung anpassen. Verändert `eco` direkt.
+ * Bevölkerung anpassen. Verändert `eco` direkt. players: Spieler, die gerade online sind.
  */
-export function stepEconomy(eco, dtMin) {
+export function stepEconomy(eco, dtMin, players = 0) {
   eco.time += dtMin;
+  const supply = ER.portSupply, refill = 1 - Math.exp(-dtMin * Math.min(supply.max, supply.perPlayer * players));
   for (const id in eco.ports) {
     const port = eco.ports[id], def = ISLAND_ECONOMY[id], kk = k(port) * dtMin;
 
@@ -175,6 +176,13 @@ export function stepEconomy(eco, dtMin) {
     for (const item in GOODS) {
       const cap = capStock(eco, id, item);
       if (port.stock[item] > cap) port.stock[item] -= (port.stock[item] - cap) * Math.min(1, ER.spoilRate * dtMin);
+    }
+
+    // 6) Nachschub für die Spieler: Kugeln und Proviant
+    if (refill > 0) for (const item in GOODS) {
+      if (!supply.categories.includes(GOODS[item].category)) continue;
+      const gap = targetStock(eco, id, item) * supply.upTo - port.stock[item];
+      if (gap > 0) port.stock[item] += gap * refill;
     }
   }
 }

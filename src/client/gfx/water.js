@@ -224,16 +224,19 @@ export function skyEnvironment(gl) {
   return rt.texture;
 }
 
-/** Küstenabstand der ganzen Karte als Textur für das Wasser (Lagune, Brandung) */
+/** Küstenabstand der ganzen Karte als Textur für das Wasser (Lagune, Brandung). shapes: Inseln und Riffe */
 export function coastTexture(map, shapes) {
-  const N = map ? 1024 : 1, half = THREE.DataUtils.toHalfFloat, data = new Uint16Array(N * N).fill(half(FAR));
+  const N = map ? 1024 : 1, half = THREE.DataUtils.toHalfFloat, data = new Uint16Array(N * N).fill(half(FAR)), near = new Float32Array(N * N).fill(FAR);
   if (map) for (const s of shapes) {
     const kx = map.w / N, ky = map.h / N, pad = FAR + 10;
     const x0 = Math.max(0, Math.floor((s.box.x0 - pad) / kx)), x1 = Math.min(N - 1, Math.ceil((s.box.x1 + pad) / kx));
     const y0 = Math.max(0, Math.floor((s.box.y0 - pad) / ky)), y1 = Math.min(N - 1, Math.ceil((s.box.y1 + pad) / ky));
     for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
       const c = s.coast((i + 0.5) * kx, (j + 0.5) * ky);
-      if (c < FAR) data[j * N + i] = half(Math.max(-60, c));
+      if (c >= FAR) continue;
+      const k = j * N + i;
+      near[k] = Math.min(near[k], c);                         // benachbarte Formen: die nähere Küste gilt
+      data[k] = half(Math.max(-60, near[k]));
     }
   }
   const t = new THREE.DataTexture(data, N, N, THREE.RedFormat, THREE.HalfFloatType);

@@ -6,13 +6,13 @@
 // damit dieselbe Linie, die der Steuermann (server/autopilot.mjs) fährt.
 // =====================================================================
 
-import { islandById, isLand, inFog } from './map.js';
+import { islandById, isBlocked, inFog } from './map.js';
 import { bearingTo, cruiseSpeed, seaRoute, sailTrim } from './nav.js';
 
 export const COURSE_RULES = {
   skill: 0.44,             // Segelkunst des Steuermanns (0..1): braucht etwa 15 bis 20 % länger als ein guter Spieler
   maxPoints: 8,            // so viele Punkte darf eine Fahrt haben, Zielhafen eingeschlossen
-  coast: 60,               // so weit muss ein Punkt vom Land weg sein
+  coast: 60,               // so weit muss ein Punkt von Land und Riffen weg sein
   reach: 200,              // ein Punkt unterwegs gilt ab diesem Abstand als erreicht ...
   arrive: 90,              // ... das Ziel auf offener See ab diesem
   // Alarm: ab wann der Steuermann einen Feind meldet
@@ -45,7 +45,7 @@ export function checkCourse(map, raw) {
     if (!Number.isFinite(p?.x) || !Number.isFinite(p?.y)) return { error: 'Ungültiger Punkt.' };
     const edge = map.margin + 80;
     if (p.x < edge || p.y < edge || p.x > map.w - edge || p.y > map.h - edge) return { error: 'Zu nah am Kartenrand.' };
-    if (isLand(map, p.x, p.y, R.coast)) return { error: 'Dort ist Land oder zu flaches Wasser.' };
+    if (isBlocked(map, p.x, p.y, R.coast)) return { error: 'Dort ist Land oder zu flaches Wasser.' };
     if (inFog(map, p.x, p.y)) return { error: 'Im Nebel findet der Steuermann den Weg nicht. Dort musst du selbst steuern.' };
     points.push({ x: Math.round(p.x), y: Math.round(p.y) });
   }

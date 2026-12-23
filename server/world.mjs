@@ -12,19 +12,21 @@
 //    verliert seine Ladung, ein Teil schwimmt als Kiste zum Einsammeln.
 //  * Der Autopilot (autopilot.mjs) segelt auf Wunsch eine Fahrt für den Spieler.
 //  * Stürme und Flauten (src/world/weather.js) ziehen über die Karte.
+//  * Wracks und Schätze (discoveries.mjs) liegen zwischen den Inseln.
 //  * Interessengebiete: snapshotFor() schickt jedem nur, was in seiner
 //    Nähe ist. Nahe Schiffe vollständig, ferne nur als Position.
 //  * Die Wirtschaft (src/world/economy.js) läuft jede Sekunde weiter.
 // =====================================================================
 
 import * as Sim from '../src/sim/index.js';
-import { MAP, DOCK_RADIUS, islandById, isLand, safeZoneAt } from '../src/world/map.js';
+import { MAP, DOCK_RADIUS, islandById, isBlocked, safeZoneAt } from '../src/world/map.js';
 import * as Eco from '../src/world/economy.js';
 import { createWeather, updateWeather, spawnCell, stormDamage, prudentSail, WEATHER_TYPES, JURY_RIG } from '../src/world/weather.js';
 import { createNpcs } from './npc.mjs';
 import { createCaptains } from './captains.mjs';
 import { createFleet } from './fleet.mjs';
 import { createConvoys } from './convoys.mjs';
+import { createDiscoveries } from './discoveries.mjs';
 import { SALVAGE } from '../src/config/pve.js';
 import { setCourse, steer } from './autopilot.mjs';
 
@@ -104,6 +106,7 @@ const emptyInput = () => ({ rudder: 0, aim: null, sailSet: null, fire: null, amm
  *   economy       gespeicherter Wirtschaftszustand oder null (frisch)
  *   economySpeed  Zeitraffer für die Wirtschaft (1 = Echtzeit)
  *   npcs          { traders, pirates } oder false (keine NPCs, für Tests)
+ *   discoveries   Wracks auf See (Standard an, false: keine, für Tests)
  *   weather       true (Standard), false (immer schön) oder eine Wetterart (WEATHER_TYPES), die sofort vor Port Royal liegt
  *   captains      Freie Kapitäne: Optionen für createCaptains (captains.mjs) oder false (Standard)
  *   fleet         Schiffe der angestellten Kapitäne: Optionen für createFleet (fleet.mjs) oder false (Standard)
@@ -116,7 +119,7 @@ const emptyInput = () => ({ rudder: 0, aim: null, sailSet: null, fire: null, amm
  *   onEvents(list) alle Ereignisse der Welt, etwa zehnmal pro Sekunde
  *       (für den Beobachter-Modus, server/observer.mjs)
  */
-export function createWorld({ random = Math.random, economy = null, economySpeed = 1, npcs = {}, captains: freeCaptains = false, fleet = false, weather = true, onVoyageEnd = null, onEvents = null, onConvoy = () => {} } = {}) {
+export function createWorld({ random = Math.random, economy = null, economySpeed = 1, npcs = {}, captains: freeCaptains = false, fleet = false, weather = true, discoveries = true, onVoyageEnd = null, onEvents = null, onConvoy = () => {} } = {}) {
   const map = MAP;
   const state = Sim.createState((random() * 2 ** 31) | 0);
   Object.assign(state, { ships: [], map: map.id, openWorld: true, crates: [], nextCrateId: 1 });
@@ -165,6 +168,9 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
   };
   const npcCtl = npcs === false ? null : createNpcs(npcCtx, npcs);
   const captainCtl = freeCaptains ? createCaptains(npcCtx, freeCaptains) : null;
+  const sites = createDiscoveries(npcCtx);
+  /** Wem gehört eine Schatzkarte? Mit Konto dem Kapitän, sonst der Verbindung */
+  const ownerKey = (playerId, voyage) => voyage?.captain ?? playerId;
   const convoyCtl = createConvoys(npcCtx, { shipOf: id => captains.get(id)?.shipId ?? null, joined: id => captains.has(id), onEnd: e => onConvoy(e) });
   const fleetCtl = fleet ? createFleet(npcCtx, { shipOf: id => captains.get(id)?.shipId ?? null, ...fleet }) : null;
 
@@ -218,6 +224,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     c.auto = null;
     c.shipId = null; c.voyage = null; c.input = emptyInput();
     if (outcome !== 'niederlage') removeShip(s.id);
+    else sites.forget(ownerKey(playerId, voyage));
     onVoyageEnd?.({ playerId, voyage, ship: s, port, outcome, cargo });
   }
 
@@ -297,7 +304,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     for (const items of [part(h.items), part(s.gear)]) {
       const r = near + random() * (far - near);
       let x = s.x + Math.sin(a) * r, y = s.y - Math.cos(a) * r;
-      if (isLand(map, x, y, 40)) { x = s.x; y = s.y; }
+      if (isBlocked(map, x, y, 40)) { x = s.x; y = s.y; }
       addCrate(x, y, items, SALVAGE.crateLife);
       a += Math.PI * (0.7 + 0.6 * random());
     }
@@ -398,6 +405,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
       }
       if (s.abandon && !s.alive && !s.abandon.reported && s.defeatedAt != null) {
         s.abandon.reported = true;
+        sites.forget(ownerKey(s.abandon.playerId, s.abandon.voyage));
         onVoyageEnd?.({ playerId: s.abandon.playerId, voyage: s.abandon.voyage, ship: s, port: s.abandon.voyage.origin, outcome: 'niederlage', cargo: {} });
       }
       if (!s.alive && s.defeatedAt != null && state.time - s.defeatedAt > W.removeDead) removeShip(s.id);
@@ -471,13 +479,18 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     }
     const all = extra.concat(Sim.step(state, commands, TICK));
     takePlanks(all);
+    if (discoveries) {
+      const crews = [];
+      for (const [playerId, c] of captains) { const s = c.shipId && Sim.getShip(state, c.shipId); if (s) crews.push({ key: ownerKey(playerId, c.voyage), ship: s }); }
+      sites.update(TICK, crews, all);
+    }
     runWeather(all);
     handleDefeats(all);
     events.push(...all);
     tickCount++;
     if (tickCount % 10 === 0) collectCrates();
     if (tickCount % 6 === 0) housekeeping();
-    if (tickCount % 60 === 0) Eco.stepEconomy(eco, economySpeed / 60);
+    if (tickCount % 60 === 0) Eco.stepEconomy(eco, economySpeed / 60, captains.size);
     if (tickCount % SNAPSHOT_EVERY === 0) { distributeEvents(); return true; }
     return false;
   }
@@ -564,6 +577,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
         result: null, winner: null, resultTime: 0,
         ships, balls: state.balls.filter(near),
         crates: state.crates.filter(o => dist(o, f) < W.far).map(o => ({ id: o.id, x: Math.round(o.x), y: Math.round(o.y), n: total(o.items) })),
+        sites: sites.seenFrom(f, ownerKey(playerId, c.voyage)),
       },
       events: c.pending,
     };
@@ -584,6 +598,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
         result: null, winner: null, resultTime: 0,
         ships: state.ships.map(fullShip), balls: state.balls,
         crates: state.crates.map(o => ({ id: o.id, x: Math.round(o.x), y: Math.round(o.y), n: total(o.items), items: { ...o.items } })),
+        sites: sites.all(),
       },
       holds: Object.fromEntries([...holds].map(([id, h]) => [id, { items: { ...h.items }, cap: h.cap }])),
       captains: [...captains].filter(([, c]) => c.shipId).map(([playerId, c]) => ({
@@ -614,6 +629,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     captains: captainCtl,
     fleet: fleetCtl,
     convoys: convoyCtl,
+    discoveries: sites,
     /** Fahrt des Spielers: { origin, auto, seconds } oder null */
     voyageOf(playerId) { const c = captains.get(playerId); return c?.voyage ? { origin: c.voyage.origin, auto: !!c.auto, seconds: state.time - c.voyage.since } : null; },
     holds, dangerZones,

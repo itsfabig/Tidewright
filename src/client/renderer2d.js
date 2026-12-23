@@ -14,6 +14,7 @@
 import { modelDims } from './gfx/shipform.js';
 import * as Sim from '../sim/index.js';
 import { SAFE_RADIUS, DOCK_RADIUS } from '../world/map.js';
+import { SALVAGE_WORK } from '../config/entdeckungen.js';
 import { weatherAt } from '../world/weather.js';
 import { drawRain } from './rain.js';
 
@@ -179,7 +180,21 @@ export function createRenderer2D(canvas, { banner, vignette }) {
     if (!map) return;
     for (const [fill, k] of [['rgba(79,179,176,.35)', 1.32], ['#d9c48f', 1.04]]) {
       ctx.fillStyle = fill;
-      for (const isl of map.islands) for (const b of isl.blobs) { ctx.beginPath(); ctx.arc(b.x, b.y, b.r * k, 0, Math.PI * 2); ctx.fill(); }
+      for (const isl of map.land) for (const b of isl.blobs) { ctx.beginPath(); ctx.arc(b.x, b.y, b.r * k, 0, Math.PI * 2); ctx.fill(); }
+    }
+    for (const r of map.reefs) {
+      ctx.fillStyle = 'rgba(120,214,200,.4)';
+      for (const p of r.patches) { ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = '#6f6a5c';
+      for (const p of r.patches) for (let i = 0; i < 9; i++) { ctx.beginPath(); ctx.arc(p.x + Math.cos(i * 2.4) * p.r * Math.sqrt(i / 10), p.y + Math.sin(i * 2.4) * p.r * Math.sqrt(i / 10), 4 + i % 3 * 2, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = '#d9ece6'; ctx.font = '700 24px Cinzel, Georgia, serif'; ctx.textAlign = 'center';
+      ctx.fillText(r.name, r.x, r.y);
+    }
+    for (const isl of map.islets) {
+      ctx.fillStyle = isl.color;
+      for (const b of isl.blobs) { ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 0.9, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = '#fff3c4'; ctx.font = '700 24px Cinzel, Georgia, serif'; ctx.textAlign = 'center';
+      ctx.fillText(isl.name, isl.x, isl.y);
     }
     for (const isl of map.islands) {
       ctx.fillStyle = isl.color;
@@ -195,6 +210,15 @@ export function createRenderer2D(canvas, { banner, vignette }) {
     }
     ctx.fillStyle = '#8a5a2b';
     for (const c of state.crates ?? []) ctx.fillRect(c.x - 4, c.y - 4, 8, 8);
+    for (const s of state.sites ?? []) {
+      ctx.save(); ctx.translate(s.x, s.y);
+      ctx.strokeStyle = 'rgba(255,216,115,.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, SALVAGE_WORK.radius, 0, Math.PI * 2); ctx.stroke();
+      ctx.rotate(s.rot ?? 0);
+      if (s.kind === 'wrack') { ctx.fillStyle = '#4d3a28'; ctx.beginPath(); ctx.ellipse(0, 0, 7, 21, 0, 0, Math.PI * 2); ctx.fill(); }
+      ctx.strokeStyle = s.kind === 'wrack' ? '#c9b48a' : '#e0382b'; ctx.lineWidth = s.kind === 'wrack' ? 2 : 6;
+      ctx.beginPath(); ctx.moveTo(-12, -12); ctx.lineTo(12, 12); ctx.moveTo(12, -12); ctx.lineTo(-12, 12); ctx.stroke();
+      ctx.restore();
+    }
   }
 
   function drawEdge() {

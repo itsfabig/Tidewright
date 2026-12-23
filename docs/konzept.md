@@ -209,6 +209,8 @@ flowchart TB
 
 **Stand Autopilot:** Auf der Seekarte setzt man einen Kurs, ein einfacher Steuermann segelt ihn ab und umfährt Inseln. Er ist mit Absicht 15 bis 20 % langsamer als ein guter Spieler, kämpft nicht und schlägt nur Alarm. Damit niemand nebenbei stundenlang Handelsrouten abfährt, gilt jeder Kurs für eine Fahrt, ohne Schleifen und ohne automatischen Handel. Ein angestellter Steuermann segelt besser und warnt früher (siehe Mannschaft). Noch offen: Nebel auf der großen Karte (`fog` in `src/world/map.js` ist vorbereitet).
 
+**Stand Entdeckungen:** Zwischen den fünf Hafeninseln liegen sechs kleine Inseln und vier Riffe. Riffe sind Abkürzung und Fluchtweg für Schaluppen und gefährlich für alles Größere. Wracks lassen sich bergen, wenn man die Segel streicht und so lange angreifbar ist, manche enthalten eine Schatzkarte zu einer der kleinen Inseln. Es gibt nur Ware, nie Gold: Ein Testschiff, das nichts anderes tat, holte im Mittel rund 650 Gold Warenwert je Stunde (acht Läufe zu je zwei Stunden), Händler verdienen etwa 1.000. Noch offen: die große Weltkarte mit Regionen und Nebel.
+
 **Stand freie Kapitäne:** In der Taverne heuert man Kapitäne mit eigenem Schiff für eine einzelne Frachtfahrt an, einfach oder hin und zurück. Sie rüsten sich aus dem echten Hafenlager aus und segeln je nach Können besser oder schlechter. Noch offen: Geleitschutz als Auftrag und Spieler, die ihre Dienste in derselben Liste anbieten.
 
 **Stand Mannschaft:** Jeder Spieler hat sich selbst und bis zu zwei Angestellte, jeder macht genau eine Sache: Verwalter, Handelskapitän, Kriegskapitän oder Steuermann. Eine Werkstatt läuft nur mit einem Verwalter oder solange der Spieler in ihrem Hafen liegt. So muss man wählen, ob man Handwerker, Händler oder Krieger ist. Handelskapitäne fahren eine feste Route auch offline, Kriegskapitäne bilden mit dem Spieler eine Flotte von höchstens drei Schiffen. Fünf Stufen durch Dienstzeit, Perks auf Stufe 3 und 5, der Lohn steigt mit. Damit sich Boni nicht aufschaukeln, gilt je Wert eine gemeinsame Obergrenze über Werkstatt, Angestellte und später den eigenen Charakter (`BONUS_CAPS` in `src/config/mannschaft.js`). In der Stadt eines Verwalters handelt der Spieler auch aus der Ferne, solange sein Schiff in einem Hafen liegt. Bewegt wird dabei nur das Hafenlager dort, der Weg zwischen den Städten bleibt also Sache der Schiffe. Noch offen: Fähigkeiten des eigenen Kapitäns.
@@ -227,7 +229,7 @@ Phase 6 ist nicht an eine feste Stelle gebunden: Der 3D-Renderer kann jederzeit 
 - [ ] Gibt es Nationen oder Fraktionen wie in Naval Action, oder nur Gilden?
 - [x] Wie groß ist die Karte, und wie lange dauert eine typische Handelsfahrt? Erste Karte: fünf Inseln, gut 10 Minuten von Rand zu Rand, eine Handelsfahrt dauert 4 bis 8 Minuten (am Anfang waren es 2 bis 4, damit verdiente man zu schnell).
 - [ ] Werden Gebäude gekauft, gepachtet oder erobert?
-- [x] Soll es NPC-Händler oder Piraten geben, damit die Welt bei wenigen Spielern belebt ist? Ja: zwölf NPC-Händler mit echter Ladung und fünf Piraten in vier Stufen, von der Schaluppe bis zur schweren Fregatte.
+- [x] Soll es NPC-Händler oder Piraten geben, damit die Welt bei wenigen Spielern belebt ist? Ja: 18 NPC-Händler mit echter Ladung und fünf Piraten in vier Stufen, von der Schaluppe bis zur schweren Fregatte.
 - [ ] Welche Teile des GitHub-Repositorys und welches Supabase-Konto werden genutzt?
 
 **Risiken**

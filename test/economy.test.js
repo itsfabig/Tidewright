@@ -95,3 +95,19 @@ test('Gespeicherter Zustand wird übernommen, Unsinn wird verworfen', () => {
   assert.equal(bad.ports.port_royal.stock.gold, undefined);
   assert.ok(Eco.restoreEconomy(null).ports.eisenfels);
 });
+
+test('Viele Spieler: Der Hafen füllt Kugeln und Proviant selbst nach, aber nur bis zum halben Normalbestand', () => {
+  const after = (players, minutes) => {
+    const eco = Eco.createEconomy(), stock = eco.ports.zuckerbucht.stock;
+    for (const i of ['rundkugel', 'proviant', 'eisen']) stock[i] = 0;
+    for (let m = 0; m < minutes; m++) Eco.stepEconomy(eco, 1, players);
+    return i => stock[i] / Eco.targetStock(eco, 'zuckerbucht', i);
+  };
+  const none = after(0, 60), some = after(20, 60), many = after(60, 60), long = after(1000, 600);
+  for (const i of ['rundkugel', 'proviant']) {
+    assert.ok(none(i) < 0.01, `${i}: ohne Spieler kommt nur, was Händler bringen`);
+    assert.ok(some(i) > 0.2 && many(i) > some(i), `${i}: mehr Spieler, mehr Nachschub`);
+    assert.ok(long(i) <= 0.51, `${i}: nie mehr als die Hälfte`);
+  }
+  assert.ok(many('eisen') < 0.01, 'andere Waren bringen weiter nur Schiffe');
+});
