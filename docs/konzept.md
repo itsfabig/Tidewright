@@ -199,7 +199,21 @@ flowchart TB
 
 **Stand Verlust:** Besiegte Schiffe sind weg, mit allem an Bord. Versicherung (60 % des Werts, für das erste Schiff kostenlos), kostenlose Schaluppe im Heimathafen und vier Schiffstypen in der Werft sind eingebaut. Noch offen: Teile der Ausrüstung als Beute.
 
-**Stand Schiffbau:** Neubauten und Reparaturen verbrauchen echtes Material aus dem Bestand des Spielers oder dem Lager der Insel. Ziel ist, dass Schiffbauwaren nur verschwinden, wenn wirklich jemand baut oder flickt. Bis dahin verbrauchen die Inseln sie noch fest (`DEMAND`). In der Simulation (je drei Läufe, 24 Stunden, 20 KI-Spieler) steigen Rumpfteile dadurch von 122 % auf 221 % des Grundpreises und Kanonen von 112 % auf 144 %. Schiffsverluste, Schiffszahl und Goldmenge bleiben etwa gleich. Segeltuch, Tauwerk, Holz und Eisen bleiben billig, dort fehlt die Nachfrage noch. Noch offen: Das Reich baut eigene Kriegs- und Handelsschiffe und vergibt dafür Aufträge. Erst wenn das in der Simulation trägt, fällt der feste Verbrauch weg.
+**Stand Schiffbau:** Neubauten und Reparaturen verbrauchen echtes Material aus dem Bestand des Spielers oder dem Lager der Insel. Schiffbauwaren verschwinden nur noch, wenn wirklich jemand baut, flickt oder etwas daraus herstellt. Einen festen Verbrauch durch die Inseln gibt es dafür nicht mehr.
+
+**Stand Reich:** Dem Reich gehören die NPC-Handelsschiffe und drei Kriegsschiffe. Jeder Verlust wird aus echtem Material neu gebaut (`server/empire.mjs`, Zahlen in `src/config/reich.js`). Die Baustellen stehen im Hafen unter *Aufträge*, Lieferungen bringen 20 % mehr als der Markt. Weil der alte Inselverbrauch wegfällt, stellen Eichenholm, Eisenfels und Fischerhuk weniger Schiffbauware her. In der Simulation (drei Läufe, 24 Stunden, 20 KI-Spieler) baut das Reich 103 bis 138 Schiffe am Tag, die mittlere Bauzeit beträgt 27 bis 28 Minuten.
+
+| Preis in % des Grundpreises | mit festem Verbrauch (ein Lauf) | mit Reich (Mittel, Spanne) |
+| --- | --- | --- |
+| Rumpfteile | 222 | 107 (89 bis 122) |
+| Kanonen | 132 | 125 (117 bis 139) |
+| Eisen | 68 | 74 (70 bis 77) |
+| Planken | 91 | 72 (67 bis 76) |
+| Segeltuch | 64 | 67 (65 bis 71) |
+| Tauwerk | 67 | 66 (61 bis 73) |
+| Holz | 76 | 66 (66 bis 67) |
+
+Segeltuch und Tauwerk bleiben billig, weil die Webereien der KI-Spieler viel davon herstellen.
 
 **Stand Aufträge:** Stadtaufträge zahlen bei Mangel einen Bonus auf den Marktpreis, Postfahrten sichern ein kleines Einkommen ohne Startgeld. Eine kurze Einführung zeigt neuen Kapitänen die ersten Schritte. Noch offen: Handelsaufträge zwischen Spielern (Auktionshaus).
 

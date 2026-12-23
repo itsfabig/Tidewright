@@ -368,6 +368,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
       if (dest === here || (only && dest !== only)) continue;
       const travel = dist(islandById(here).port, isl.port) / AVG_SPEED + between(S.dwell);
       const orders = Object.fromEntries(view.orders.filter(o => o.port === dest).map(o => [o.item, o]));
+      const yard = view.empire?.sites.find(s => s.port === dest), share = view.empire?.bonus ?? 0;     // Baustelle des Reichs zahlt mehr
       const shops = worths.filter(w => w.shop.port === dest);
       const supplies = [];
       const offers = [];
@@ -384,7 +385,8 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
           if (cost == null || cost > gold) continue;
           const own = Math.min(need, qty);
           const income = own * (mine?.worth[m.item] ?? 0) + (qty > own ? Plan.quoteSell(board, dest, m.item, qty - own) : 0)
-            + Math.min(qty - own, orders[m.item]?.left ?? 0) * (orders[m.item]?.bonus ?? 0);
+            + Math.min(qty - own, orders[m.item]?.left ?? 0) * (orders[m.item]?.bonus ?? 0)
+            + (!orders[m.item] && yard?.left[m.item] && qty > own ? Plan.quoteSell(board, dest, m.item, Math.min(qty - own, yard.left[m.item])) * share : 0);
           if (income * CAUTION > cost && (!top || income - cost > top.profit)) top = { item: m.item, qty, cost, profit: income - cost, own: own > 0 };
         }
         if (top) offers.push(top);

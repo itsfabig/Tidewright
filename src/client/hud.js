@@ -26,7 +26,7 @@ export function fightDisplay(value) {
 export function inDanger(p, e) {
   if (p.reload.port > 0 || p.reload.starboard > 0 || p.abilities.double.t > 0) return true;      // er schießt gerade
   if (!e || !e.alive || e.struck || e.mine || p.protected) return false;
-  return Math.hypot(e.x - p.x, e.y - p.y) < (e.team === 'haendler' ? 500 : 1300);
+  return Math.hypot(e.x - p.x, e.y - p.y) < (e.team === 'haendler' || e.team === 'reich' ? 500 : 1300);
 }
 
 export function createHUD() {
@@ -231,7 +231,7 @@ export function createHUD() {
     if (e) {
       shipPanel('e', e);
       set($('eName'), 'textContent', state.openWorld ? e.name : 'Feindliche Fregatte');
-      $('ePanel').className = 'ship ' + (e.team === 'haendler' ? 'trader' : e.team === 'piraten' ? 'enemy pirate' : 'enemy');
+      $('ePanel').className = 'ship ' + (e.team === 'haendler' || e.team === 'reich' ? 'trader' : e.team === 'piraten' ? 'enemy pirate' : 'enemy');
     }
   }
   return { update };

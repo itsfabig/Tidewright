@@ -67,7 +67,7 @@ const CAM_GAME = {
 // Beobachter: von ganz nah am Schiff bis die ganze Karte (8,2 km) ins Bild passt
 const CAM_OBSERVER = { ...CAM_GAME, dist: 2600, minDist: 90, maxDist: 14000 };
 
-/** Flaggen-Texturen: Spieler, Gegner, Händler, Piraten, gestrichen (weiß) */
+/** Flaggen-Texturen: Spieler, Gegner, Händler, Reich, Piraten, gestrichen (weiß) */
 function flagTex(kind) {
   const c = document.createElement('canvas'); c.width = 64; c.height = 40;
   const g = c.getContext('2d');
@@ -78,6 +78,10 @@ function flagTex(kind) {
     g.fillStyle = '#f0c04a'; g.beginPath(); g.arc(17, 12, 7, 0, Math.PI * 2); g.fill();
   }
   if (kind === 'haendler') { g.fillStyle = '#c9a13b'; for (let i = 0; i < 4; i++) g.fillRect(0, i * 10, 64, 5); }
+  if (kind === 'reich') {                       // Weiß mit rotem Kreuz und blauem Eck
+    g.fillStyle = '#b3262d'; g.fillRect(0, 15, 64, 10); g.fillRect(27, 0, 10, 40);
+    g.fillStyle = '#22406b'; g.fillRect(0, 0, 25, 13);
+  }
   if (kind === 'bot') { g.fillStyle = '#8a63c9'; g.fillRect(0, 0, 64, 20); }
   if (kind === 'piraten') {
     g.fillStyle = '#f2efe6';
@@ -170,7 +174,7 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
   }
 
   // ---- Schiffe ----------------------------------------------------------
-  const flagTextures = Object.fromEntries(['player', 'enemy', 'haendler', 'piraten', 'bot', 'struck'].map(k => [k, flagTex(k)]));
+  const flagTextures = Object.fromEntries(['player', 'enemy', 'haendler', 'reich', 'piraten', 'bot', 'struck'].map(k => [k, flagTex(k)]));
   const flagOf = team => flagTextures[team] || flagTextures.enemy;
   const yard = createShipyard(flagOf);
   const shadowMat = new THREE.MeshBasicMaterial({ color: '#00141c', transparent: true, opacity: 0.34, depthWrite: false });
@@ -626,7 +630,7 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
   }
 
   // ---- 2D-Overlay: Schadenszahlen und Gegner-Pfeil ----------------------
-  const TEAM_COLOR = { haendler: '#f0c75e', piraten: '#ff8a7a', enemy: '#ff5a4e', player: '#8fd3ff', bot: '#c9a7ff' };
+  const TEAM_COLOR = { haendler: '#f0c75e', reich: '#e8edf2', piraten: '#ff8a7a', enemy: '#ff5a4e', player: '#8fd3ff', bot: '#c9a7ff' };
   function drawOverlay(player, enemy, state) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);

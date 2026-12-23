@@ -57,6 +57,12 @@ So spielt es sich:
 - **Schutzzone:** Im großen Ring um jeden Hafen kann niemand schießen. Draußen wird gekämpft, wo man sich trifft.
 - **Handel:** Jede Insel stellt etwas her und braucht anderes. Die Preise ergeben sich aus den echten Lagern, und Ware kommt nur an, wenn ein Schiff sie bringt. *Alle Preise* im Markt vergleicht alle Häfen. Eine frische Welt startet mit Lagern, wie sie sich nach einigen Stunden einspielen, damit Handel ab der ersten Fahrt lohnt (`start` je Insel in `src/config/wirtschaft.js`).
 - **Stadtaufträge:** Fehlt einer Insel eine Ware, zahlt die Stadt einen Bonus auf den Marktpreis, bis die gesuchte Menge da ist. Du findest sie im Hafen unter *Aufträge*. Annehmen musst du nichts, wer zuerst liefert, verdient. So lange verkauft die Stadt diese Ware selbst nicht.
+- **Das Reich baut:** Den Inseln selbst ist Schiffbauware egal. Holz, Planken, Rumpfteile, Eisen, Kanonen, Segeltuch und Tauwerk verschwinden nur, wenn wirklich jemand baut, flickt oder etwas daraus herstellt: Spieler oder das Reich.
+  - **Baustellen:** Geht ein Handels- oder Kriegsschiff des Reichs unter, legt eine Werft Ersatz auf Kiel. Unter *Aufträge* steht, was wo gebaut wird und was noch fehlt.
+  - **Liefern:** An der Baustelle bekommst du 20 % mehr als am Markt. Annehmen musst du nichts, wer zuerst liefert, verdient. Nach und nach kauft die Werft auch selbst auf dem Markt ein, sie wartet also nicht nur auf Spieler.
+  - **Händler:** Bis der Ersatz fertig ist, fährt ein Händler weniger. Sind nur noch zehn übrig, kommt sofort Ersatz aus Übersee, damit der Nachschub nicht abreißt.
+  - **Kriegsschiffe:** Eine Fregatte und zwei Briggs fahren zwischen den Häfen und jagen Piraten. Auf Spieler schießen sie nur zurück.
+  - Baustellen werden mit der Wirtschaft gespeichert, eine Migration ist nicht nötig. Zahlen stehen in `src/config/reich.js`.
 - **Postfahrten:** Unter *Aufträge* nimmst du Post zu einer anderen Insel mit. Das bringt wenig Gold, braucht aber weder Ware noch Startgeld. Bezahlt wird beim Einlaufen am Ziel, nach einer Niederlage ist die Post weg. Aufträge und Post liegen im Speicher des Servers und sind nach einem Neustart weg.
 - **Erste Schritte:** Neue Kapitäne sehen im Hafen und auf See immer den nächsten Schritt und im Hafen eine Fuhre, die sich gerade lohnt. Mit *Ausblenden* im Hafen ist die Einführung weg.
 - **Notration:** Ist der Proviant im Hafen ausverkauft und hast du selbst nicht genug, kannst du trotzdem auslaufen. Die Hafenbehörde gibt dir für 12 Gold pro Stück genau das Fehlende, teurer als am Markt. Es reicht nur für diese Ausfahrt und lässt sich nicht einlagern oder verkaufen.
@@ -302,6 +308,7 @@ src/
     mannschaft.js       Angestellte: Aufgaben, Löhne, Stufen, Perks, Freischaltung, Flotte
     truppen.js          Armee: Truppen, Kaserne, Entern, Prisen, Piratennester
     wetter.js           Wetter: Sturmstufen, Flaute, Häufigkeit, Schäden, Notmast
+    reich.js            Das Reich: Baumaterial seiner Schiffe, Kriegsflotte, Baustellen, Aufschlag für Lieferungen
     schiffe.js          Schiffe der Spieler: Wert, Baumaterial, Laderaum, Versicherung
   craft/
     workshop.js         Werkstatt-Regeln: Dauerproduktion, Verwalter, Ausbau in Stufen, Standortanzeige
@@ -361,6 +368,7 @@ src/
 server/
   index.mjs             Mehrspieler-Server: HTTP + WebSocket, Hafen-Aktionen, Snapshots, Speichern
   world.mjs             Offene Welt: Schiffe kommen und gehen, Anlegen, Schutzzonen, Beute, Interessengebiete
+  empire.mjs            Das Reich: Baustellen, Lieferungen der Spieler und Kriegsschiffe
   npc.mjs               NPC-Händler (Routen nach Gewinn, Flucht, Flagge streichen) und Piraten
   merchant.mjs          Handelsschiffe auf See: Kurs, Flucht, Abwehr (NPC-Händler und freie Kapitäne)
   autopilot.mjs         Steuermann auf dem Schiff eines Spielers: Kurs halten, Feinde melden
@@ -388,6 +396,7 @@ test/fernzugriff.test.js Tests für Städte mit Verwalter: Handel, Kapitäne und
 test/port.test.js       Tests für Markt, Laderaum, Werft, Ausrüstung und Fahrten
 test/net.test.js        Tests der Spieluhr: gleichmäßige Fahrt trotz unregelmäßiger Snapshots
 test/pirates.test.js    Tests für Rümpfe und Piratenstufen
+test/reich.test.js      Tests für Baustellen, Lieferungen und Kriegsschiffe des Reichs
 test/schiffbau.test.js  Tests für Neubau und Reparatur aus echtem Material
 test/ships.test.js      Tests für Schiffsverlust, Versicherung und Werft
 test/orders.test.js     Tests für Stadtaufträge, Postfahrten und Einführung

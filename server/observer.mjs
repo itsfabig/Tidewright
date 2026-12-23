@@ -61,7 +61,7 @@ export function createObserver({ world, now = () => Date.now() }) {
   let logSerial = 0, sentLog = 0, lastSample = -Infinity;
   let fx = [];             // Ereignisse für die Effekte (Schüsse, Treffer, Rauch) bis zum nächsten godView
 
-  /** Eintrag in die Ereignis-Liste. kind: handel | kampf | hafen | wetter */
+  /** Eintrag in die Ereignis-Liste. kind: handel | kampf | hafen | reich | wetter ... */
   function note(kind, text, extra = {}) {
     log.push({ id: ++logSerial, t: now(), kind, text, ...extra });
     if (log.length > R.logLength) log.splice(0, log.length - R.logLength);
@@ -165,9 +165,9 @@ export function createObserver({ world, now = () => Date.now() }) {
   function godView(shipInfo = () => ({})) {
     const o = world.overview();
     const info = {};
-    for (const n of [...world.npcs?.describe() ?? [], ...world.captains?.describe() ?? []]) {
+    for (const n of [...world.npcs?.describe() ?? [], ...world.empire?.describe() ?? [], ...world.captains?.describe() ?? []]) {
       if (!n.ship) continue;
-      info[n.ship] = { role: n.role === 'trader' ? 'haendler' : 'pirat', captain: n.name, state: n.state, dest: n.dest, target: n.target, threat: n.threat };
+      info[n.ship] = { role: n.role === 'trader' ? 'haendler' : n.role === 'navy' ? 'reich' : 'pirat', captain: n.name, state: n.state, dest: n.dest, target: n.target, threat: n.threat };
     }
     for (const c of o.captains) {
       info[c.shipId] = { role: 'spieler', captain: c.name ?? c.label, origin: c.origin, wins: c.wins, gold: c.gold, ...shipInfo(c) };
@@ -176,7 +176,7 @@ export function createObserver({ world, now = () => Date.now() }) {
     for (const u of world.fleet?.units.values() ?? []) {
       info[u.shipId] = { role: u.role === 'haendler' ? 'haendler' : 'spieler', captain: u.name, state: u.state, dest: u.dest, target: u.target };
     }
-    for (const s of o.state.ships) if (!info[s.id]) info[s.id] = { role: s.abandon || /\(verlassen\)$/.test(s.name) ? 'verlassen' : s.kind === 'trader' ? 'haendler' : s.kind === 'pirate' ? 'pirat' : 'spieler' };
+    for (const s of o.state.ships) if (!info[s.id]) info[s.id] = { role: s.abandon || /\(verlassen\)$/.test(s.name) ? 'verlassen' : s.kind === 'trader' ? 'haendler' : s.kind === 'pirate' ? 'pirat' : s.kind === 'navy' ? 'reich' : 'spieler' };
     const events = fx;
     fx = [];
     return { type: 'god', tick: o.tick, state: o.state, holds: o.holds, info, events };
