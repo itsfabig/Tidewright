@@ -96,6 +96,12 @@ export function createMerchantHelm(ctx, R) {
     events.push({ type: 'jettison', ship: s.id, x: bx, y: by, n: holdTotal(drop) });
   }
 
+  /** Was die Mannschaft jetzt flickt. pressed: Feind dicht dran, dann nur das Nötigste, denn Flicken bremst das Nachladen */
+  function repairs(s, pressed) {
+    if (s.leaks >= 2 || s.water > 35 || s.fire > 0 || s.structure < s.structureMax * (pressed ? 0.6 : 0.8)) return 'hull';
+    return s.sails < s.sailsMax * (pressed ? 0.5 : 0.75) ? 'rig' : null;
+  }
+
   function think(npc, s, dt, events) {
     const t = npc.traits, now = ctx.state.time;
     // Getroffen worden: Stelle für die Routenplanung merken
@@ -128,14 +134,16 @@ export function createMerchantHelm(ctx, R) {
         npc.mem.course = t.seamanship == null ? courseTo(map, s, next, ctx.state.wind, npc.mem)
           : sailorCourse(map, s, next, ctx.state.wind, t.seamanship, now, npc.mem);
       }
-      return { rudder: helm(s, npc.mem.course), sailSet: 1 };
+      return { rudder: helm(s, npc.mem.course), sailSet: 1, repair: repairs(s, false) };
     }
 
     // Flucht
     const threat = Sim.getShip(ctx.state, npc.threat);
     if (!threat || !threat.alive) { npc.state = 'sailing'; npc.threat = null; return { rudder: 0, sailSet: 1 }; }
     const d = dist(threat, s);
-    const refuge = nearestHaven(map, s).port, way = wayTo(map, s, refuge, npc.mem.haven ??= {});
+    // Den Zufluchtshafen nicht dauernd neu suchen
+    if (!npc.mem.refuge || (npc.mem.refugeT -= dt) <= 0) { npc.mem.refuge = nearestHaven(map, s).port; npc.mem.refugeT = 3; }
+    const refuge = npc.mem.refuge, way = wayTo(map, s, refuge, npc.mem.haven ??= {});
     const toRefuge = bearingTo(s, way), toThreat = bearingTo(s, threat);
     const safeWay = Math.abs(Sim.wrap(toRefuge - toThreat)) > 70 * Math.PI / 180 || dist(s, refuge) < d;
     // Wer nur nahe kommt, hat noch nichts getan: Spieler werden erst beschossen, wenn sie getroffen haben
@@ -156,6 +164,9 @@ export function createMerchantHelm(ctx, R) {
         if (!t.fights && s.ammo !== 'chain') cmd.ammo = 'chain';
       }
     }
+    // Vollzeug, wenn der Jäger dicht dran ist und nicht querab liegt: Die Mannschaft holt den letzten Knoten heraus
+    if (d < R.sprintRange && !cmd.ability && cmd.sailSet === 1 && Math.abs(Sim.wrap(s.heading - toThreat)) > Math.PI / 2) cmd.ability = 'sprint';
+    cmd.repair ??= repairs(s, d < R.repairRange);
     // Ladung über Bord: schneller werden, wenn der Jäger aufholt oder es schon kracht
     if (d < 420 && now - npc.lastJettison > R.jettisonEvery && (s.structure < s.structureMax * 0.8 || (d < 300 && threat.speed > s.speed))) {
       jettison(npc, s, events);

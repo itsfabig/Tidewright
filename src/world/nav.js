@@ -322,11 +322,42 @@ export function helm(ship, desired) {
 }
 
 /**
- * Komplettes Kommando, um zu einem Punkt zu segeln, auch um Inseln herum. Kurz vor dem Ziel
- * werden die Segel gerefft, damit das Schiff nicht vorbeischießt.
+ * Ruder, um einem anderen Schiff auszuweichen, oder null: Berühren sich zwei Rümpfe, verlieren beide
+ * fast alle Fahrt und hängen oft lange aneinander. Wer von achtern kommt, weicht aus, Schiffe Bug an Bug nach Steuerbord.
  */
-export function sailTo(map, ship, target, wind, mem = {}, { arrive = 0 } = {}) {
-  const course = courseTo(map, ship, wayTo(map, ship, target, mem), wind, mem);
+export function giveWay(map, ship, ships) {
+  let rudder = null, soonest = Infinity;
+  for (const o of ships) {
+    if (o === ship || !o.alive || (o.protected && ship.protected)) continue;
+    const dx = o.x - ship.x, dy = o.y - ship.y;
+    if (dx > CLEAR.look || dx < -CLEAR.look || dy > CLEAR.look || dy < -CLEAR.look) continue;
+    const rel = wrap(Math.atan2(dx, -dy) - ship.heading);
+    if (Math.abs(rel) > CLEAR.astern) continue;             // achteraus: der andere passt auf
+    const vx = Math.sin(o.heading) * o.speed - Math.sin(ship.heading) * ship.speed, vy = -Math.cos(o.heading) * o.speed + Math.cos(ship.heading) * ship.speed;
+    const v2 = vx * vx + vy * vy, gap = CLEAR.gap * (ship.size + o.size) / 2, touching = dx * dx + dy * dy < gap * gap;
+    const t = touching ? 0 : v2 < 0.01 ? Infinity : -(dx * vx + dy * vy) / v2;
+    if (t < 0 || t > CLEAR.seconds || t >= soonest) continue;
+    // Wo ist der andere bei der größten Annäherung? Läuft er vor dem Bug durch, wird hinter ihm gedreht
+    const px = dx + vx * t, py = dy + vy * t;
+    if (!touching && px * px + py * py > gap * gap) continue;
+    const side = px * Math.cos(ship.heading) + py * Math.sin(ship.heading);
+    soonest = t;
+    rudder = touching ? (rel > 0 ? -1 : 1) : Math.abs(side) < 6 ? 1 : side > 0 ? -1 : 1;
+  }
+  if (rudder && !rayClear(map, ship.x, ship.y, ship.heading + rudder * 0.6, 160)) return null;
+  return rudder;
+}
+const CLEAR = { look: 170, seconds: 7, gap: 46, astern: 110 * DEG };
+
+/**
+ * Komplettes Kommando, um zu einem Punkt zu segeln, auch um Inseln herum. Kurz vor dem Ziel
+ * werden die Segel gerefft, damit das Schiff nicht vorbeischießt. dt: Zeit seit dem letzten Aufruf in Sekunden.
+ * Mit dieser Angabe wird der Kurs nur viermal in der Sekunde neu bestimmt, das spart Rechenzeit.
+ */
+export function sailTo(map, ship, target, wind, mem = {}, { arrive = 0, dt = 0 } = {}) {
+  mem.sailT = (mem.sailT ?? 0) - dt;
+  if (!dt || mem.sailT <= 0 || mem.sailCourse == null) { mem.sailT = 0.25; mem.sailCourse = courseTo(map, ship, wayTo(map, ship, target, mem), wind, mem); }
+  const course = mem.sailCourse;
   const dist = Math.hypot(target.x - ship.x, target.y - ship.y);
   const sailSet = arrive && dist < arrive ? 0.5 : 1;
   return { rudder: helm(ship, course), sailSet };

@@ -36,6 +36,7 @@ import { SALVAGE } from '../src/config/pve.js';
 import { NESTS, FORT } from '../src/config/truppen.js';
 import { SHIP_RUM } from '../src/config/wirtschaft.js';
 import { setCourse, steer } from './autopilot.mjs';
+import { giveWay } from '../src/world/nav.js';
 
 /** Simulationsschritt in Sekunden (wie im Browser) */
 export const TICK = 1 / 60;
@@ -146,6 +147,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
   const captains = new Map();          // Spieler-ID -> { label, shipId, input, voyage, pending }
   const holds = new Map();             // Schiffs-ID -> { items, cap } (Laderaum, nur auf dem Server)
   const dangerZones = [];
+  const evading = new Map();           // Schiffs-ID -> Ruder, solange es einem anderen ausweicht
   let tickCount = 0, events = [], serial = 0;
 
   // ------------------------------------------------------------ Schiffe
@@ -546,6 +548,16 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
       const cmd = commands[s.id];
       if (cmd && !byHand.has(s.id)) cmd.sailSet = prudentSail(state, s, map, cmd.sailSet);
     }
+    // Und fährt niemandem in die Seite. Zehnmal in der Sekunde schauen genügt
+    if (tickCount % 6 === 0) {
+      evading.clear();
+      const others = state.ships.filter(s => !byHand.has(s.id));      // vor Spielern weicht niemand aus, sonst käme keiner längsseits
+      for (const s of state.ships) {
+        const rudder = s.alive && commands[s.id] && !byHand.has(s.id) ? giveWay(map, s, others) : null;
+        if (rudder) evading.set(s.id, rudder);
+      }
+    }
+    for (const [id, rudder] of evading) if (commands[id]) commands[id].rudder = rudder;
     boarding.think(TICK, commands, extra);
     const all = extra.concat(Sim.step(state, commands, TICK));
     takePlanks(all);

@@ -77,6 +77,7 @@ export const NPC_RULES = {
   dangerMemory: 600,           // Sekunden, die eine Überfallstelle gemieden wird
   dangerRadius: 900,
   fearTime: 240, fearRadius: 900, fearWeight: 3,     // nach einer Flucht: so lange und so weit meidet ein Händler die Stelle, an der er den Feind zuletzt sah
+  sprintRange: 450, repairRange: 300,      // auf der Flucht: ab hier Vollzeug, so nah wird nur noch das Nötigste geflickt
   jettisonEvery: 25, jettisonShare: 0.3,
   pirateGiveUp: 2200,
   leaveSight: 1800,            // Festung erobert: So weit muss jeder Spieler weg sein, damit ein Pirat abzieht
@@ -336,7 +337,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates, raid
         // Aufholen: mit vollen Segeln auf einen Punkt vor dem Ziel zuhalten
         const lead = Math.min(40, d / 12);
         const aim = { x: target.x + Math.sin(target.heading) * target.speed * lead, y: target.y - Math.cos(target.heading) * target.speed * lead };
-        cmd = sailTo(map, s, aim, ctx.state.wind, npc.mem);
+        cmd = sailTo(map, s, aim, ctx.state.wind, npc.mem, { dt });
       } else {
         cmd = Sim.think(ctx.state, s.id, target.id, dt, { skill: type.skill, cunning: type.cunning }) || { rudder: 0 };
         // Liegt das Ziel gerade querab, sofort die Breitseite (Piraten zögern nicht)
@@ -365,7 +366,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates, raid
     }
     if (npc.state === 'loot') {
       const c = ctx.state.crates.find(x => x.id === npc.crate);
-      if (c) return sailTo(map, s, c, ctx.state.wind, npc.mem, { arrive: 200 });
+      if (c) return sailTo(map, s, c, ctx.state.wind, npc.mem, { arrive: 200, dt });
       npc.state = 'patrol';
     }
     // Patrouille: zufällige Punkte im eigenen Revier abfahren
@@ -375,8 +376,9 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates, raid
         if (!isBlocked(map, npc.wp.x, npc.wp.y, 250) && inTerritory(npc, npc.wp)) break;
       }
     }
-    const cmd = sailTo(map, s, npc.wp, ctx.state.wind, npc.mem);
-    cmd.sailSet = 0.5;
+    // Gemächlich, außer hart am Wind: Mit halben Segeln käme das Schiff dort kaum von der Stelle
+    const cmd = sailTo(map, s, npc.wp, ctx.state.wind, npc.mem, { dt });
+    if (Math.abs(Sim.wrap(s.heading - ctx.state.wind.from)) > 75 * Math.PI / 180 && s.speed > 4) cmd.sailSet = 0.5;
     return cmd;
   }
 
