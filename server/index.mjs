@@ -204,7 +204,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     conn.name = null;
     conn.report = false;
     conn.port = guests.players.get(conn.captain)?.ships[0].port ?? 'port_royal';
-    world.setLabel(id, null);
+    world.setLabel(id, `Gast ${id}`);                       // sonst heißen alle Gastschiffe gleich
     world.setFocusPort(id, conn.port);
   }
 
