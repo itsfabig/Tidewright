@@ -6,8 +6,16 @@
 
 import { GOODS, isCargo } from '../../src/world/economy.js';
 import * as C from '../../src/crew/crew.js';
-import { SHIP_TYPES, SHIP_RULES, insurable, insuranceCost, builtIn } from '../../src/config/schiffe.js';
+import { SHIP_RULES, insurable, insuranceCost, builtIn } from '../../src/config/schiffe.js';
+import { buildQuote, canBuild } from '../../src/port/shipyard.js';
 import { rowAt } from './werkstatt.mjs';
+
+/** Preis eines Neubaus im Hafen dieser Ansicht, unendlich, wenn Material fehlt */
+export function yardPrice(view, type) {
+  const have = item => view.profile.items.filter(i => i.type === item && (i.port === view.port.id || i.ship === view.profile.activeShip)).reduce((a, i) => a + i.quantity, 0);
+  const q = buildQuote(type, have, item => view.market.find(m => m.item === item));
+  return canBuild(q) ? q.gold : Infinity;
+}
 
 const CARGO = Object.keys(GOODS).filter(isCargo);
 const PERK = { verwalter3: 'b', verwalter5: 'a', haendler3: 'b', haendler5: 'a', krieger3: 'a', krieger5: 'a', steuermann3: 'b', steuermann5: 'a' };
@@ -61,7 +69,7 @@ export async function manageCrew({ roles, view, act, hulls, worth = () => 0, res
     if (C.ROLES[e.role].place !== 'ship' || e.hurtUntil > view().workshop.now) continue;
     if (!e.ship) {
       const own = view().profile.activeShip;
-      const type = hulls.find(t => builtIn(t, port) && gold() > SHIP_TYPES[t].price + (insurable({ type: t }) ? insuranceCost(t) : 0) + reserve + PURSE[e.role]);
+      const type = hulls.find(t => builtIn(t, port) && gold() > yardPrice(view(), t) + (insurable({ type: t }) ? insuranceCost(t) : 0) + reserve + PURSE[e.role]);
       if (!type || view().profile.ships.length >= SHIP_RULES.maxShips) continue;
       if (await act({ action: 'ship_buy', shipType: type }, 'schiffe') == null) continue;
       const ship = view().profile.activeShip;

@@ -197,7 +197,9 @@ flowchart TB
 
 **Stand der offenen Welt:** Fünf Inseln mit Häfen, Schutzzonen und eigener Wirtschaft (Lager, Produktionsketten, Bevölkerung), Laderaum, Anlegen durch Einsegeln, NPC-Händler und Piraten, Beutekisten, Interessengebiete und KI-Kapitäne über das Netzwerk (`npm run bots`). Noch offen aus Phase 4: Marktaufträge zwischen Spielern.
 
-**Stand Verlust:** Besiegte Schiffe sind weg, mit allem an Bord. Versicherung (60 % des Kaufpreises, für das erste Schiff kostenlos), kostenlose Schaluppe im Heimathafen und vier Schiffstypen in der Werft sind eingebaut. Noch offen: Teile der Ausrüstung als Beute, Schiffe aus Bauteilen bauen.
+**Stand Verlust:** Besiegte Schiffe sind weg, mit allem an Bord. Versicherung (60 % des Werts, für das erste Schiff kostenlos), kostenlose Schaluppe im Heimathafen und vier Schiffstypen in der Werft sind eingebaut. Noch offen: Teile der Ausrüstung als Beute.
+
+**Stand Schiffbau:** Neubauten und Reparaturen verbrauchen echtes Material aus dem Bestand des Spielers oder dem Lager der Insel. Ziel ist, dass Schiffbauwaren nur verschwinden, wenn wirklich jemand baut oder flickt. Bis dahin verbrauchen die Inseln sie noch fest (`DEMAND`). In der Simulation (je drei Läufe, 24 Stunden, 20 KI-Spieler) steigen Rumpfteile dadurch von 122 % auf 221 % des Grundpreises und Kanonen von 112 % auf 144 %. Schiffsverluste, Schiffszahl und Goldmenge bleiben etwa gleich. Segeltuch, Tauwerk, Holz und Eisen bleiben billig, dort fehlt die Nachfrage noch. Noch offen: Das Reich baut eigene Kriegs- und Handelsschiffe und vergibt dafür Aufträge. Erst wenn das in der Simulation trägt, fällt der feste Verbrauch weg.
 
 **Stand Aufträge:** Stadtaufträge zahlen bei Mangel einen Bonus auf den Marktpreis, Postfahrten sichern ein kleines Einkommen ohne Startgeld. Eine kurze Einführung zeigt neuen Kapitänen die ersten Schritte. Noch offen: Handelsaufträge zwischen Spielern (Auktionshaus).
 

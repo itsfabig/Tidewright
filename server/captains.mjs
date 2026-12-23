@@ -197,9 +197,9 @@ export function createCaptains(ctx, { pool = R.pool, onArrive = () => {}, onLost
   function care(c) {
     const stock = eco.ports[c.port].stock;
     for (const [part, item] of [['hull', 'planken'], ['rig', 'segeltuch']]) {
-      const pct = Math.min(10, 100 - c.cond[part]);
-      if (pct <= 0 || stock[item] < repairMaterial(pct)) continue;
-      stock[item] -= repairMaterial(pct);
+      const pct = Math.min(10, 100 - c.cond[part]), need = repairMaterial(pct, SHIP_TYPES[c.hull].repair);
+      if (pct <= 0 || stock[item] < need) continue;
+      stock[item] -= need;
       c.cond[part] += pct;
     }
     c.cond.crew = Math.min(c.crewMax, c.cond.crew + Math.ceil(c.crewMax * 0.2));

@@ -17,6 +17,7 @@
 import {
   PORT_RULES, buyTotal, sellTotal, provisionsNeeded, minCrew, repairMaterial, seaworthiness, rationFor,
 } from '../port/rules.js';
+import { buildQuote, canBuild } from '../port/shipyard.js';
 import { GOODS, MOOD, SHIP_RUM } from '../config/wirtschaft.js';
 import { SHIP_TYPES, SHIP_RULES, insuranceCost, insurancePays, resaleValue, builtIn, insurable, freeCover, sellable } from '../config/schiffe.js';
 import { createWorkshopScreen, newsView } from './workshop.js';
@@ -365,10 +366,11 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
   // ---------------------------------------------------------------- Werft
   function yardView() {
     const s = ship();
+    const per = SHIP_TYPES[s.type]?.repair ?? 1;
     const part = (kind, label, item, itemName) => {
       const now = s[kind], missing = 100 - now;
       const option = pct => {
-        const need = repairMaterial(pct), c = costWithMarket(item, need);
+        const need = repairMaterial(pct, per), c = costWithMarket(item, need);
         const total = c.gold + pct * PORT_RULES.labourPerPct;
         return { pct, total, need, ...c };
       };
@@ -383,7 +385,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
             btn(label2(small), () => act({ action: 'repair', kind, pct: small.pct }), { disabled: small.total > gold() }),
             missing > 10 ? btn(`Komplett: ${label2(full)}`, () => act({ action: 'repair', kind, pct: full.pct }), { disabled: full.total > gold(), cls: 'buy' }) : null)
           : null,
-        missing > 0 && el('p', { className: 'port-hint' }, `Je 10 % braucht die Werft 1 ${itemName} und ${PORT_RULES.labourPerPct * 10} Gold Lohn. In deinem Lager: ${fmt(count(item, 'port'))} ${itemName}, Fehlendes wird gekauft.`));
+        missing > 0 && el('p', { className: 'port-hint' }, `Je 10 % braucht die Werft ${per} ${itemName} und ${PORT_RULES.labourPerPct * 10} Gold Lohn. In deinem Lager: ${fmt(count(item, 'port'))} ${itemName}, Fehlendes wird gekauft.`));
     };
     return [
       el('div', { className: 'port-cols' }, part('hull', 'Rumpf', 'planken', 'Planke(n)'), part('rig', 'Takelage', 'segeltuch', 'Segeltuch')),
@@ -419,19 +421,36 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       }));
   }
 
+  const partName = (item, n) => (item === 'kanone' && n > 1 ? 'Kanonen' : goodName(item));
+  /** Baumaterial eines Schiffs: was da ist, was die Werft kauft und was fehlt */
+  function materialView(t, q, here) {
+    const chips = el('ul', { className: 'yard-mat', ariaLabel: 'Baumaterial' }, Object.entries(t.material).map(([item, n]) => {
+      const own = q.own[item] ?? 0, gone = here ? q.missing[item] ?? 0 : 0;
+      return el('li', { className: gone ? 'gone' : own >= n ? 'own' : '' }, `${fmt(n)} ${partName(item, n)}`,
+        gone ? ` · ${fmt(gone)} ${gone > 1 ? 'fehlen' : 'fehlt'}` : own ? ` · ${own >= n ? 'hast du' : `${fmt(own)} von dir`}` : '');
+    }));
+    if (!here) return chips;
+    const src = Object.keys(q.missing).map(item => [item, cheapestSource(item, data.port?.id)]);
+    return [chips, src.length
+      ? el('small', { className: 'yard-miss' }, src.map(([item, s]) => (s ? `${partName(item, 2)} gibt es in ${portName(s.id)} für ${fmt(Math.round(s.buy))} G.` : `${partName(item, 2)} gibt es gerade nirgends zu kaufen.`)).join(' '))
+      : el('small', {}, `Lohn ${fmt(q.labour)} G${q.market ? ` + Material über die Werft ${fmt(q.market)} G` : ', Material komplett von dir'}`)];
+  }
+
   function shopView() {
     const full = data.profile.ships.length >= SHIP_RULES.maxShips;
     return el('section', { className: 'port-group' },
       el('h3', {}, 'Neue Schiffe'),
+      help('bau', `Jedes Schiff wird aus echtem Material gebaut. Liegt es in deinem Hafenlager oder Laderaum, zahlst du dafür nichts mehr. Was fehlt, kauft die Werft auf dem Markt dieser Insel, mit ${Math.round((SHIP_RULES.yardMarkup - 1) * 100)} % Aufschlag. Selbst liefern ist also billiger.`),
       Object.entries(SHIP_TYPES).map(([type, t]) => {
-        const here = builtIn(type, data.port?.id);
-        const why = !here ? 'nicht hier' : full ? 'zu viele Schiffe' : t.price > gold() ? `${fmt(t.price)} G` : null;
+        const here = builtIn(type, data.port?.id), q = buildQuote(type, item => count(item, 'port') + count(item, 'ship'), market);
+        const why = !here ? 'nicht hier' : full ? 'zu viele Schiffe' : !canBuild(q) ? 'Material fehlt' : q.gold > gold() ? `${fmt(q.gold)} G` : null;
         return el('div', { className: 'port-row' },
           el('div', { className: 'port-name' },
             el('b', {}, t.name),
             el('small', {}, `${t.guns} Kanonen je Seite · ${t.crewMax} Mann · Laderaum ${t.cargoCapacity} · Tempo ${Math.round(t.speed * 100)} %`),
-            el('small', {}, here ? t.about : `Gibt es nur in ${t.ports.map(portName).join(' und ')}, für ${fmt(t.price)} G.`)),
-          el('div', { className: 'port-btns' }, btn(why ?? `Kaufen ${fmt(t.price)} G`, () => act({ action: 'ship_buy', shipType: type }), { disabled: !!why, cls: 'buy' })));
+            el('small', {}, here ? t.about : `Wird nur in ${t.ports.map(portName).join(' und ')} gebaut.`),
+            materialView(t, q, here)),
+          el('div', { className: 'port-btns' }, btn(why ?? `Bauen ${fmt(q.gold)} G`, () => act({ action: 'ship_buy', shipType: type, max: Math.ceil(q.gold * 1.05) }), { disabled: !!why, cls: 'buy' })));
       }));
   }
 

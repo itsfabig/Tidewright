@@ -15,7 +15,7 @@ export const PORT_RULES = {
   maxFactor: 3,            // ... und höchstens auf 300 % des Grundpreises
   regenHours: 6,           // Lagerbestand der Händler erholt sich mit dieser Zeitkonstante
   maxTrade: 1000,          // höchstens so viele Stück pro Handel
-  repairPerMaterial: 10,   // 1 Planke bzw. 1 Segeltuch repariert 10 Prozentpunkte
+  repairPerMaterial: 10,   // je 10 Prozentpunkte braucht die Werft Planken bzw. Segeltuch, wie viel, steht beim Schiffstyp (repair)
   labourPerPct: 1,         // Arbeitslohn der Werft in Gold pro Prozentpunkt
   crewWage: 1,             // Handgeld pro angeheuertem Matrosen
   minCrewShare: 0.3,       // Mindestbesatzung zum Auslaufen: 30 %
@@ -89,8 +89,8 @@ export function rationFor({ crew, gold, aboard, store, market }) {
   return { own: store, missing, gold: Math.min(gold, missing * R.rationPrice) };
 }
 
-/** Material (Planken bzw. Segeltuch) für pct Prozentpunkte Reparatur */
-export const repairMaterial = pct => Math.ceil(Math.max(0, pct) / R.repairPerMaterial);
+/** Material (Planken bzw. Segeltuch) für pct Prozentpunkte Reparatur. per: Bedarf des Schiffstyps je 10 % */
+export const repairMaterial = (pct, per = 1) => Math.ceil(Math.max(0, pct) * per / R.repairPerMaterial);
 
 /**
  * Warum kann das Schiff nicht auslaufen? Rückgabe: Liste deutscher Gründe

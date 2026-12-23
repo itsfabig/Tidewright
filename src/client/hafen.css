@@ -49,6 +49,11 @@
 .port-body .port-tip button{color:#f6ead2;text-shadow:none;box-shadow:none}
 .port-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:0 26px}
 .port-body .port-hint+.port-hint{margin-top:0}
+.yard-mat{display:flex;flex-wrap:wrap;gap:4px 6px;margin:5px 0 3px;padding:0;list-style:none;font-size:12.5px}
+.yard-mat li{padding:1px 8px;border-radius:9px;background:rgba(90,55,20,.12)}
+.yard-mat li.own{background:rgba(60,110,40,.22)}
+.yard-mat li.gone{background:rgba(160,40,20,.18)}
+.port-name small.yard-miss{color:#8f2a14}
 /* Erklärung: ein Fragezeichen rechts in der Überschrift, aufgeklappt steht der Text darunter */
 .port-help{font-size:14px;color:var(--muted)}
 .port-help summary{display:block;width:30px;margin-left:auto;border:1px solid #a5834f;border-radius:50%;cursor:pointer;font-weight:700;font-size:15px;line-height:28px;text-align:center;list-style:none;color:#7a3b1a;background:rgba(255,248,226,.55)}
