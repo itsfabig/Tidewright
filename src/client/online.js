@@ -32,7 +32,7 @@ import { createPort } from './port.js';
 import { createMinimap } from './minimap.js';
 import { createChart } from './chart.js';
 import { createGuide } from './guide.js';
-import { createDiscovery } from './discovery.js';
+import { createDiscovery, waitText } from './discovery.js';
 import { createTroopBar, troopBanner } from './troopbar.js';
 import { createOptions } from './options.js';
 import { createReconnect, reconnectText, createTicket } from './reconnect.js';
@@ -286,6 +286,10 @@ function worldBanners(events) {
     if (e.ship === 'player') mastBanners(e);
     const army = troopBanner(e, goodsText);
     if (army) { Sound.cue(army[2] ? 'alarm' : 'ability'); banner(...army); }
+    if (e.type === 'fort' && me) {
+      Sound.cue(e.held ? 'alarm' : 'ability');
+      banner(e.held ? 'Die Piratenfestung ist wieder besetzt' : 'Die Piratenfestung ist gefallen!', e.held ? 'Im Nadelöhr lauern wieder Piraten' : `Etwa ${waitText(e.minutes)} lang ist das Nadelöhr ruhiger`, e.held);
+    }
     if (e.type === 'autopilot' && e.reason === 'ausweichen') { Sound.cue('alarm'); banner('Der Steuermann weicht aus', `Feind voraus, er hält auf ${islandById(e.port)?.name} zu`, true); }
     else if (e.type === 'autopilot') autopilotOff(e.reason);
     else if (e.type === 'loot' && e.ship === 'player') banner('Beute!', goodsText(e.items));

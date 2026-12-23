@@ -4,7 +4,8 @@
 // Reines Canvas 2D, liest nur Karte und Sim-State.
 // =====================================================================
 
-import { SAFE_RADIUS } from '../world/map.js';
+import { SAFE_RADIUS, MAP, dangerAt } from '../world/map.js';
+import { siteName } from './discovery.js';
 import { colorOf, REALMS } from './parties.js';
 import { cellPos, cellPower, STORM_RINGS, WEATHER_TYPES } from '../world/weather.js';
 
@@ -99,22 +100,68 @@ export function drawSea(map, size, dpr, { font = 9 } = {}) {
       label(o.name, small, [[x, edge('y', 1) + small], [x, edge('y', -1) - 4], [edge('x', 1) + half, y], [edge('x', -1) - half, y]], false);
     }
   }
+  base.taken = taken;                                                 // Namen, die später dazukommen, weichen diesen aus
   return base;
 }
 
-/** Wracks (kleines Schiff mit gebrochenem Mast) und der eigene Schatz (rotes Kreuz) */
-export function drawSites(ctx, k, state, scale = 1) {
+/** Zeichen für entdeckte Orte, um den Nullpunkt, r: halbe Größe */
+const PLACE_SIGNS = {
+  bucht(c, r) { c.arc(0, 0, r, 0.35 * Math.PI, 1.65 * Math.PI); c.moveTo(r * 0.45, 0); c.arc(0, 0, r * 0.45, 0, Math.PI * 2); },
+  leuchtturm(c, r) { c.moveTo(-r * 0.55, r); c.lineTo(-r * 0.3, -r * 0.6); c.lineTo(r * 0.3, -r * 0.6); c.lineTo(r * 0.55, r); c.closePath(); for (const s of [-1, 1]) { c.moveTo(s * r * 0.6, -r * 0.9); c.lineTo(s * r * 1.4, -r * 1.3); } },
+  geist(c, r) { c.moveTo(-r, r * 0.3); c.lineTo(-r * 0.6, r); c.lineTo(r * 0.6, r); c.lineTo(r, r * 0.3); c.closePath(); c.moveTo(0, r * 0.3); c.lineTo(0, -r); c.lineTo(r * 0.75, -r * 0.1); c.lineTo(0, -r * 0.1); },
+};
+
+/** Wracks (kleines Schiff mit gebrochenem Mast), der eigene Schatz (rotes Kreuz) und entdeckte Orte. taken: belegte Rechtecke der Karte, dann stehen auch die Namen der Orte da */
+export function drawSites(ctx, k, state, scale = 1, taken = null) {
   ctx.save();
   ctx.lineCap = 'round';
+  const boxes = [...(taken ?? [])];
   for (const s of state.sites ?? []) {
     const x = s.x * k, y = s.y * k, r = 4 * scale;
     const cross = () => { ctx.beginPath(); ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r); ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r); ctx.stroke(); };
     if (s.kind === 'schatz') { ctx.strokeStyle = '#fff3c4'; ctx.lineWidth = 4.5; cross(); ctx.strokeStyle = '#e0261a'; ctx.lineWidth = 2.5; cross(); continue; }
+    if (PLACE_SIGNS[s.kind]) {
+      ctx.save(); ctx.translate(x, y);
+      ctx.globalAlpha = s.away || s.wait ? 0.6 : 1;                    // gerade nichts zu holen
+      const sign = () => { ctx.beginPath(); PLACE_SIGNS[s.kind](ctx, r * 1.1); ctx.stroke(); };
+      ctx.lineJoin = 'round'; ctx.strokeStyle = '#1b2a3a'; ctx.lineWidth = 2.6 * scale; sign(); ctx.strokeStyle = '#d8c2ff'; ctx.lineWidth = 1.2 * scale; sign();
+      ctx.globalAlpha = 1;
+      ctx.restore();
+      if (taken) {
+        // Unter, über oder neben dem Zeichen, wo kein anderer Name steht
+        const name = siteName(s), max = MAP.w * k;
+        ctx.font = '700 12px Barlow, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+        const half = ctx.measureText(name).width / 2 + 3, side = r * 1.6 + half;
+        const spots = [[0, r * 1.2 + 14], [0, -r * 1.6 - 4], [side, 4], [-side, 4], [0, r * 1.2 + 28], [0, -r * 1.6 - 18]].map(([dx, dy]) => {
+          const cx = Math.max(half, Math.min(max - half, x + dx)), cy = Math.max(12, Math.min(max - 4, y + dy));
+          return [cx - half, cy - 10, cx + half, cy + 3, cx, cy];
+        });
+        const spot = spots.find(b => !boxes.some(t => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1])) ?? spots[0];
+        boxes.push(spot);
+        ctx.strokeStyle = 'rgba(6,30,38,.85)'; ctx.lineWidth = 3; ctx.fillStyle = '#e6d8ff';
+        ctx.strokeText(name, spot[4], spot[5]); ctx.fillText(name, spot[4], spot[5]);
+      }
+      continue;
+    }
     ctx.fillStyle = '#ffd873'; ctx.strokeStyle = '#3a2008'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(x, y + 1, r, 0, Math.PI); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.strokeStyle = '#ffd873'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + r * 0.6, y - r * 1.2); ctx.stroke();
   }
+  ctx.restore();
+}
+
+/** Eroberte Piratenfestung: Das Gewässer davor ist grün statt rot, am Landeplatz weht keine schwarze Flagge */
+export function drawFort(ctx, k, state, scale = 1) {
+  if (!state.fort) return;
+  const { landing } = MAP.fort, w = dangerAt(MAP, landing), x = landing.x * k, y = landing.y * k, r = 3.4 * scale, color = state.fort.calm ? '#7ce0a3' : '#ffb35c';
+  ctx.save();
+  ctx.strokeStyle = color; ctx.fillStyle = color;
+  if (state.fort.calm) { ctx.globalAlpha = 0.16; ctx.beginPath(); ctx.arc(w.x * k, w.y * k, w.r * k, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; ctx.lineWidth = 1.4 * scale; ctx.stroke(); }
+  ctx.strokeStyle = '#1b2a3a'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x - r, y + r);
+  for (const [a, b] of [[-1, -1], [-0.4, -1], [-0.4, -0.4], [0.4, -0.4], [0.4, -1], [1, -1], [1, 1]]) ctx.lineTo(x + a * r, y + b * r);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
   ctx.restore();
 }
 
@@ -204,6 +251,7 @@ export function createMinimap(card, map, { onOpen } = {}) {
     ctx.drawImage(base, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawWeather(ctx, k, state);
+    drawFort(ctx, k, state);
     drawNests(ctx, k, state);
     drawSites(ctx, k, state);
     if (target) drawTarget(ctx, k, target);

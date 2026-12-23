@@ -7,8 +7,9 @@
 // ihrem Hafen liegt (staffShops in src/crew/crew.js). Die Angestellten werden
 // zusammen mit den Werkstätten gespeichert, ihre Aktionen (crew_...) stehen
 // in crew.mjs. Ebenso die Tagesaufträge (daily.mjs), die Armee (troops.mjs),
-// das Handelsbuch mit den Preisen, die der Spieler kennt (tradebook.mjs), und der
-// gekaufte Lagerraum je Hafen (depot.mjs).
+// das Handelsbuch mit den Preisen, die der Spieler kennt (tradebook.mjs), die
+// verborgenen Orte, die er entdeckt hat (discoveries.mjs), und der gekaufte
+// Lagerraum je Hafen (depot.mjs).
 //
 // Der Browser schickt { type: 'port', action: 'ws_...', ... }:
 //   ws_build   { kind }                    Werkstatt dieses Typs im aktuellen Hafen bauen
@@ -240,7 +241,7 @@ export function createWorkshops({ eco, blocked = () => false, portOf = () => nul
   const failed = new Map();        // Konten-Schnittstelle -> { text, at } (Migration fehlt oder Datenbank weg)
 
   function adopt(store, captain, saved, name) {
-    const e = { store, captain, name, all: WS.restoreWorkshops(saved?.data, now()), version: saved?.version ?? 0, at: now(), dirty: false, busy: 0, lock: Promise.resolve(), notes: new Map(), heard: [] };
+    const e = { store, captain, name, all: WS.restoreWorkshops(saved?.data, now()), version: saved?.version ?? 0, at: now(), dirty: false, busy: 0, lock: Promise.resolve(), notes: new Map(), heard: [], spots: entries.get(captain)?.spots ?? [] };
     entries.set(captain, e);
     return e;
   }
@@ -304,6 +305,7 @@ export function createWorkshops({ eco, blocked = () => false, portOf = () => nul
   /** Produktion bis jetzt weiterlaufen lassen */
   function run(e) {
     for (const n of e.heard.splice(0)) write(e, n.port, n.goods, n.at, n.by);
+    for (const { id, rec } of e.spots.splice(0)) { e.all.places[id] = rec; e.dirty = true; }
     const t = now(), seconds = Math.max(0, t - e.at) / 1000 * timeScale;
     e.at = t;
     const crew = e.all.crew, army = e.all.troops;
@@ -421,6 +423,14 @@ export function createWorkshops({ eco, blocked = () => false, portOf = () => nul
     depotRoom(captain, profile, port) {
       const e = entries.get(captain);
       return e ? depotRoom(e.all.depots, profile.items, port) : Infinity;
+    },
+
+    /** Verborgener Ort entdeckt oder besucht (discoveries.mjs), eingetragen wird wie bei learn */
+    placeFound(captain, id, rec) { entries.get(captain)?.spots.push({ id, rec: { ...rec } }); },
+    /** Orte, die dieser Kapitän kennt, als Kopie für seine Fahrt */
+    placesOf(captain) {
+      const e = entries.get(captain);
+      return e ? { ...structuredClone(e.all.places), ...Object.fromEntries(e.spots.map(s => [s.id, { ...s.rec }])) } : {};
     },
 
     /** Mannschaft des Spielers für die Anzeige */

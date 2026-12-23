@@ -121,13 +121,15 @@ export function createIslands3D(scene, map, q, { shapes, yard, spawn, flagTextur
   const lamps = [], smoke = [], spins = [], moored = [], buoys = [], birds = [], flags = [];
 
   // ---- Kacheln ----
+  /** Hier steht ein Bau aus gfx/sights.js, da wächst nichts */
+  const bare = (x, y) => sights.clearings.some(c => Math.hypot(x - c.x, y - c.y) < c.r);
   /** Pflanzen und Felsen auf einem leicht verwackelten Raster (gleiche Folge auf jeder Stufe) */
   function* plants(shape, x0, y0, group) {
     const rnd = seeded(hash(`${shape.land.id}/${x0}/${y0}`)), trees = [[], [], []], palms = [[], []], bushes = [], rocks = [], step = 12.5;
     for (let y = y0; y < y0 + TILE; y += step) {
       for (let x = x0; x < x0 + TILE; x += step) {
         const px = x + (rnd() - 0.5) * step, py = y + (rnd() - 0.5) * step, a = rnd(), b = rnd(), c = rnd(), t = -shape.coast(px, py);
-        if (t < -9) continue;
+        if (t < -9 || bare(px, py)) continue;
         const rot = b * 6.28;
         if (t < 5) { if (a < 0.085) rocks.push({ x: px, y: py, h: t * 0.12 - 0.3, s: 1.6 + c * c * 6.5, rot, rx: a * 40, sy: 0.75 }); continue; }
         if (a > q.trees && b < 0.98) continue;
@@ -157,7 +159,7 @@ export function createIslands3D(scene, map, q, { shapes, yard, spawn, flagTextur
     for (let y = y0; y < y0 + TILE; y += step) {
       for (let x = x0; x < x0 + TILE; x += step) {
         const px = x + (rnd() - 0.5) * step, py = y + (rnd() - 0.5) * step, a = rnd(), b = rnd(), c = rnd();
-        if (a > Math.min(1, q.trees * 1.3)) continue;
+        if (a > Math.min(1, q.trees * 1.3) || bare(px, py)) continue;
         const t = -shape.coast(px, py);
         if (t < 12 || b > shape.woodAt(px, py, t) * 0.95 || shape.townAt(px, py) > 0.05 || shape.fieldAt(px, py, t)) continue;
         const h = shape.height(px, py);

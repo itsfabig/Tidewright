@@ -76,9 +76,9 @@ test('Ferne Schiffe bekommen in der Ansicht den Rumpf ihrer Klasse', () => {
 
 test('Piraten: alle Stufen fahren mit Kopfgeld und Ware', () => {
   const w = createWorld({ random: seeded(), npcs: { traders: [] } });
-  ticks(w, 60 * 40);
+  ticks(w, 60 * 70);
   const ps = w.state.ships.filter(s => s.kind === 'pirate');
-  assert.deepEqual(ps.map(s => s.tier).sort(), [1, 1, 1, 2, 2, 2, 3, 3, 4, 4]);
+  assert.deepEqual(ps.map(s => s.tier).sort(), [1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 4], 'dazu Schaluppe und Brigg der Piratenfestung');
   for (const s of ps) {
     const t = Object.values(PIRATE_TYPES).find(x => x.tier === s.tier), hold = w.holds.get(s.id);
     assert.equal(s.bounty, t.bounty); assert.equal(s.hull, t.hull);
@@ -131,7 +131,7 @@ test('Piraten: die starken bleiben in ihren Gewässern, die kleinen draußen, un
       if (i % 60) continue;
       for (const s of w.state.ships) {
         if (!start.has(s.id)) start.set(s.id, { x: s.x, y: s.y });
-        if (s.tier < 3) { assert.ok(gap(MAP.pirateWaters, s) < 400, `kleiner Pirat bei ${Math.round(s.x)}, ${Math.round(s.y)}`); continue; }
+        if (s.tier < 3) { assert.ok(gap([...MAP.pirateWaters, MAP.narrows], s) < 400, `kleiner Pirat bei ${Math.round(s.x)}, ${Math.round(s.y)}`); continue; }
         assert.ok(gap(MAP.dangerWaters, s) < 400, `starker Pirat bei ${Math.round(s.x)}, ${Math.round(s.y)}`);
         moved = Math.max(moved, Math.hypot(s.x - start.get(s.id).x, s.y - start.get(s.id).y));
       }

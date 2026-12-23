@@ -147,7 +147,7 @@ export function createBarracksScreen(ui) {
     if (!r) return null;
     const isl = coveById(r.islet)?.name ?? 'einer Insel', nest = NESTS.levels[r.level].name;
     const goods = Object.entries(r.goods).filter(([, n]) => n > 0).map(([i, n]) => `${fmt(n)} ${GOODS[i].name}`).join(', ');
-    const text = r.state === 'kampf' ? ['', `${menLine(r.men)} kämpfen gegen das ${nest}. Liegt eins deiner Schiffe davor, geht es doppelt so schnell und weniger Leute fallen.`]
+    const text = r.state === 'kampf' ? ['', `${nest} wird angegriffen, ${menLine(r.men)} kämpfen an Land. Liegt eins deiner Schiffe davor, geht es doppelt so schnell und weniger Leute fallen.`]
       : r.state === 'sieg' ? ['good', `${nest} erobert! ${menLine(r.men)} warten am Strand${goods || r.gold ? ` mit ${[r.gold ? `${fmt(r.gold)} Gold` : '', goods].filter(Boolean).join(', ')}` : ''}. Segle hin und hol sie ab.`]
         : ['poor', `Der Angriff ist gescheitert. ${menLine(r.men)} warten am Strand darauf, dass du sie abholst.`];
     return el('div', { className: 'ws-paper' }, el('h3', {}, `Landung auf ${isl}`), el('p', { className: text[0] }, text[1]),

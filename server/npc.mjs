@@ -21,6 +21,9 @@
 // gefährlichen Gewässern (map.dangerWaters). Sie jagen alles außerhalb der Schutzzonen und sammeln danach die
 // Beute ein. Je höher die Stufe, desto mehr Kopfgeld und Ware an Bord.
 //
+// Zwei Schiffe gehören zur Piratenfestung (FORT.raiders) und lauern nur im Nadelöhr. Ist sie erobert
+// (nests.mjs), laufen sie nicht mehr aus, und auch die starken Piraten verlassen das Gewässer davor.
+//
 // Das Modul rechnet nur Kommandos aus (gleiches Format wie Spieler) und
 // meldet Ereignisse. Schiffe anlegen, entfernen und Kisten verwaltet die
 // Welt (world.mjs) über das übergebene `ctx`.
@@ -33,6 +36,8 @@ import { sellTotal } from '../src/port/rules.js';
 import { sailTo, courseTo, helm, fleeCourse, rayClear, bearingTo, portRoute } from '../src/world/nav.js';
 import { weatherAt } from '../src/world/weather.js';
 import { createMerchantHelm, pathDist } from './merchant.mjs';
+import { calmLeft } from './nests.mjs';
+import { FORT } from '../src/config/truppen.js';
 
 /** Händlertypen: Mannschaft, Kanonen je Seite, Laderaum, wann die Flagge gestrichen wird. prize: Schiffstyp, den ein Spieler nach dem Entern bekommt */
 export const TRADER_TYPES = {
@@ -73,6 +78,7 @@ export const NPC_RULES = {
   dangerRadius: 900,
   jettisonEvery: 25, jettisonShare: 0.3,
   pirateGiveUp: 2200,
+  leaveSight: 1800,            // Festung erobert: So weit muss jeder Spieler weg sein, damit ein Pirat abzieht
   chaseTime: 180,              // Sekunden: so lange jagt ein Pirat, ohne auf 450 heranzukommen
   patchRange: 200,             // näher am Gegner setzt sich kein starker Pirat zum Flicken ab, er böte nur sein Heck
   traderRespawn: 90,
@@ -86,6 +92,8 @@ const TRADER_NAMES = ['Gute Hoffnung', 'Maria Elena', 'Seestern', 'Fortuna', 'Ka
   'Morgenröte', 'Hansestern', 'Silberlachs', 'Treue Seele', 'Seerose', 'Salzperle', 'Anna Katharina', 'Glückauf', 'Sturmschwalbe', 'Brandung', 'Goldregen', 'Sankt Nikolaus',
   'Eintracht', 'Südwind', 'Libelle', 'Heimkehr', 'Meerjungfrau', 'Zuversicht'];
 const PIRATE_NAMES = ['Schwarze Witwe', 'Blutiger Hai', 'Rache der Anne', 'Totenkopf', 'Seeteufel', 'Kraken', 'Knochenbrecher', 'Rote Klinge', 'Schwarzer Peter', 'Henkersbraut'];
+
+const RAIDER_NAMES = ['Galgenvogel', 'Letzter Strick'];
 
 /** Zu welchem Reich der Händler mit dieser Nummer gehört */
 export const traderRealm = slot => Object.keys(REALMS)[slot % 2];
@@ -101,8 +109,9 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
  *   addCrate(x, y, items)
  *   dangerZones: [{ x, y, until }]
  *   empire: Das Reich (empire.mjs) baut verlorene Händler neu, oder null: Sie kommen von selbst wieder
+ * raiders: Schiffe der Piratenfestung. Mit eigener Piratenliste (Tests) gibt es keine
  */
-export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {}) {
+export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates, raiders = pirates === R.pirates ? FORT.raiders : [] } = {}) {
   const { map, random } = ctx;
   const list = [];
   let serial = 0;
@@ -118,6 +127,9 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
   const crew = Array.isArray(pirates) ? pirates : R.pirates.slice(0, pirates);
   for (const [i, type] of crew.entries()) {
     list.push({ role: 'pirate', type, name: `${PIRATE_TYPES[type].label} ${PIRATE_NAMES[i % PIRATE_NAMES.length]}`, state: 'dead', timer: 1 + i * 3, shipId: null, mem: {} });
+  }
+  for (const [i, type] of raiders.entries()) {
+    list.push({ role: 'pirate', type, fort: true, name: `${PIRATE_TYPES[type].label} ${RAIDER_NAMES[i % RAIDER_NAMES.length]}`, state: 'dead', timer: 5 + i * 60, shipId: null, mem: {} });
   }
 
   const merchant = createMerchantHelm(ctx, R);
@@ -220,10 +232,14 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
 
   // ------------------------------------------------------------ Piraten
 
+  /** Das Gewässer vor der Festung, solange sie erobert ist, sonst null */
+  const calmWaters = () => (calmLeft(ctx.eco) ? dangerAt(map, map.fort.landing) : null);
+
   /** Neues Revier: eines, in dem gerade am wenigsten Piraten dieser Art kreuzen */
   function pickWaters(npc) {
+    if (npc.fort) return map.narrows;
     const { rand } = PIRATE_TYPES[npc.type], crowd = w => list.filter(o => o !== npc && o.waters === w && o.shipId).length;
-    return (rand ? map.dangerWaters : map.pirateWaters).map(w => ({ w, n: crowd(w) + random() })).sort((a, b) => a.n - b.n)[0].w;
+    return (rand ? map.dangerWaters.filter(w => w !== calmWaters()) : map.pirateWaters).map(w => ({ w, n: crowd(w) + random() })).sort((a, b) => a.n - b.n)[0].w;
   }
 
   /** Zufälliger Punkt in diesen Gewässern */
@@ -232,7 +248,16 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
     return { x: Math.max(m, Math.min(map.w - m, x + Math.sin(a) * d)), y: Math.max(m, Math.min(map.h - m, y - Math.cos(a) * d)) };
   }
   /** Gehört dieser Ort zum Revier? Starke Piraten bleiben in den gefährlichen Gewässern */
-  const inTerritory = (t, o) => !t.rand || !!dangerAt(map, o);
+  const inTerritory = (npc, o) => (npc.fort ? dist(o, map.narrows) < map.narrows.r : !PIRATE_TYPES[npc.type].rand || !!dangerAt(map, o));
+
+  /** Festung erobert: Wer dort sein Revier hat, zieht ab, sobald ihm kein Spieler dabei zusieht. Rückgabe: true, wenn er weg ist */
+  function withdraw(npc, s) {
+    if (!calmLeft(ctx.eco) || (npc.waters !== map.narrows && npc.waters !== calmWaters())) return false;
+    if (ctx.state.ships.some(o => o.kind === 'player' && dist(o, s) < R.leaveSight)) return false;
+    ctx.removeShip(s.id);
+    Object.assign(npc, { shipId: null, state: 'dead', timer: 10 });
+    return true;
+  }
 
   function spawnPirate(npc) {
     const t = PIRATE_TYPES[npc.type];
@@ -241,7 +266,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
     for (let i = 0; i < 40; i++) {
       ({ x, y } = roamPoint(npc.waters));
       const nearPlayer = ctx.state.ships.some(o => o.kind === 'player' && Math.hypot(o.x - x, o.y - y) < 900);
-      if (!isBlocked(map, x, y, 200) && !nearPlayer && inTerritory(t, { x, y })) break;
+      if (!isBlocked(map, x, y, 200) && !nearPlayer && inTerritory(npc, { x, y })) break;
     }
     const s = ctx.spawnShip({ id: `k${++serial}`, team: 'piraten', kind: 'pirate', name: npc.name,
       x, y, heading: random() * Math.PI * 2, hull: t.hull, cap: t.cap, speedMul: t.speed });
@@ -266,7 +291,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
       // Jagd abbrechen: Ziel weg, in Sicherheit, zu weit oder seit langem nicht eingeholt
       if (npc.state === 'hunt') {
         if (cur && dist(cur, s) < 450) npc.closeAt = now;
-        if (!huntable(cur) || !inTerritory(type, cur) || dist(cur, s) > R.pirateGiveUp || now - npc.closeAt > R.chaseTime) {
+        if (!huntable(cur) || !inTerritory(npc, cur) || dist(cur, s) > R.pirateGiveUp || now - npc.closeAt > R.chaseTime) {
           if (cur) npc.ignore = { id: cur.id, until: now + 120 };
           npc.state = 'patrol'; npc.target = null;
         }
@@ -276,13 +301,13 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
         // Händler sind die liebste Beute
         let best = null, bs = Infinity;
         for (const o of ctx.state.ships) {
-          if (!huntable(o) || !inTerritory(type, o) || tooStrong(s, o) || (npc.ignore?.id === o.id && npc.ignore.until > now)) continue;
+          if (!huntable(o) || !inTerritory(npc, o) || tooStrong(s, o) || (npc.ignore?.id === o.id && npc.ignore.until > now)) continue;
           const sc = dist(o, s) * (o.kind === 'trader' ? 0.7 : 1);
           if (dist(o, s) < type.sight && sc < bs) { bs = sc; best = o; }
         }
         if (best) { npc.state = 'hunt'; npc.target = best.id; npc.closeAt = now; }
         else {
-          const crate = ctx.state.crates.filter(c => dist(c, s) < 1500 && !safeZoneAt(map, c.x, c.y) && inTerritory(type, c))
+          const crate = ctx.state.crates.filter(c => dist(c, s) < 1500 && !safeZoneAt(map, c.x, c.y) && inTerritory(npc, c))
             .sort((a, b) => dist(a, s) - dist(b, s))[0];
           npc.state = crate ? 'loot' : 'patrol';
           npc.crate = crate?.id ?? null;
@@ -346,7 +371,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
     if (!npc.wp || dist(npc.wp, s) < 220) {
       for (let i = 0; i < 20; i++) {
         npc.wp = roamPoint(npc.waters);
-        if (!isBlocked(map, npc.wp.x, npc.wp.y, 250) && inTerritory(type, npc.wp)) break;
+        if (!isBlocked(map, npc.wp.x, npc.wp.y, 250) && inTerritory(npc, npc.wp)) break;
       }
     }
     const cmd = sailTo(map, s, npc.wp, ctx.state.wind, npc.mem);
@@ -377,7 +402,8 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
           const out = islandById(npc.port).spawns[1], away = { x: out.x + Math.sin(out.heading) * 400, y: out.y - Math.cos(out.heading) * 400 };
           if (weatherAt(ctx.state, away.x, away.y).level >= 2) { npc.timer = R.stormWait; continue; }
           launchTrader(npc, events);
-        } else spawnPirate(npc);
+        } else if (npc.fort && calmLeft(ctx.eco)) npc.timer = 10;
+        else spawnPirate(npc);
         continue;
       }
       if (npc.state === 'lost') continue;
@@ -397,7 +423,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
         }
         const cmd = merchant.think(npc, s, dt, events);
         if (cmd) commands[s.id] = cmd;
-      } else {
+      } else if (!withdraw(npc, s)) {
         commands[s.id] = pirateThink(npc, s, dt);
       }
     }

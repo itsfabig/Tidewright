@@ -92,7 +92,7 @@ const ISLET_DEFS = [
   { id: 'zwillinge', name: 'Die Zwillinge', x: 6166, y: 8064, blobs: [[-180, -23, 163], [164, 20, 172]], cove: 0, color: '#7fa04c', relief: { peak: 45, wood: 0.5 }, mark: 'boot' },
   { id: 'schildkroeteninsel', name: 'Schildkröteninsel', x: 12071, y: 5605, blobs: [[-31, -15, 215], [21, 174, 120], [89, -144, 112]], cove: 270, color: '#5f9448', relief: { peak: 55, wood: 0.7 }, mark: 'steine' },
   { id: 'totenkopfinsel', name: 'Totenkopfinsel', x: 2006, y: 9212, blobs: [[-28, -10, 258], [170, -130, 172], [-131, 188, 155]], cove: 120, color: '#6d7350', relief: { peak: 120, wood: 0.4 }, mark: 'galgen' },
-  { id: 'alte_warte', name: 'Alte Warte', x: 3645, y: 11114, blobs: [[53, -20, 198], [-110, 40, 138]], cove: 45, color: '#84985a', relief: { peak: 65, wood: 0.35 }, mark: 'turm' },
+  { id: 'alte_warte', name: 'Alte Warte', x: 3645, y: 11114, blobs: [[53, -20, 198], [-110, 40, 138]], cove: 45, color: '#84985a', relief: { peak: 65, wood: 0.35 }, mark: 'leuchtturm' },
   { id: 'nebelkap', name: 'Nebelkap', x: 11743, y: 1493, blobs: [[39, -31, 206], [-99, 81, 129]], cove: 220, color: '#7c8468', relief: { peak: 105, wood: 0.2 }, mark: 'kreuz' },
   { id: 'sankt_elmo', name: 'Sankt Elmo', x: 10874, y: 11772, blobs: [[-38, 10, 146], [91, -24, 95]], cove: 340, color: '#a3ab68', relief: { peak: 26, wood: 0.2 }, mark: 'steine' },
 ];
@@ -108,6 +108,19 @@ const CAPE_DEFS = [
   { id: 'kap_dorn', name: 'Kap Dorn', land: 'schmuggelinsel', from: 175 },
   { id: 'kap_morgen', name: 'Kap Morgen', land: 'fischerinsel', from: 75 },
   { id: 'kap_kompass', name: 'Kap Kompass', land: 'windroseninsel', from: 80 },
+];
+
+/** Piratenfestung hoch über dem Nadelöhr: steht immer hier, anders als die Nester (Zahlen: FORT in src/config/truppen.js) */
+const FORT_DEF = { id: 'galgenfeste', name: 'Galgenberg', land: 'galgenberg', from: 60 };
+/** Hier lauern die Piraten der Festung: die Durchfahrt zwischen Galgenberg und Drachenrücken */
+const NARROWS = { name: 'Nadelöhr', x: 6990, y: 5480, r: 1000 };
+
+// Verborgene Orte: Die Seekarte zeigt sie erst, wenn der Spieler selbst dort war (server/discoveries.mjs,
+// Zahlen: PLACES in src/config/entdeckungen.js). Das Geisterschiff taucht mal hier, mal dort um seine Insel auf.
+const HIDDEN_DEFS = [
+  { id: 'bucht', name: 'Geheime Bucht', land: 'drachenruecken', from: 105 },
+  { id: 'leuchtturm', name: 'Alter Leuchtturm', land: 'alte_warte', from: 240 },
+  { id: 'geist', name: 'Geisterschiff', land: 'nebelkap', from: 160 },
 ];
 
 // Riffe: flaches Wasser, über das nur Schaluppen unbeschadet kommen (Zahlen: REEF in
@@ -188,10 +201,11 @@ function buildPort({ x, y, sea, ...def }) {
 }
 
 const islands = PORT_DEFS.map(buildPort);
-const capes = CAPE_DEFS.map(def => {
+const atCoast = def => {
   const l = land.find(o => o.id === def.land), landing = landingAt(l, def.from);
   return { ...def, x: Math.round(landing.x - Math.sin(landing.heading) * 180), y: Math.round(landing.y + Math.cos(landing.heading) * 180), landing };
-});
+};
+const capes = CAPE_DEFS.map(atCoast), fort = atCoast(FORT_DEF), hidden = HIDDEN_DEFS.map(atCoast);
 
 export const MAP = {
   id: MAP_ID,
@@ -205,6 +219,10 @@ export const MAP = {
   land,
   /** Landeplätze für Truppen: am Strand der kleinen Inseln und an abgelegenen Kaps der großen */
   coves: [...islets, ...capes],
+  /** Die Piratenfestung und die Durchfahrt, die sie bewacht */
+  fort, narrows: NARROWS,
+  /** Verborgene Orte, jeder mit Landeplatz */
+  hidden,
   /** Untiefen: gefährlich für alles außer Schaluppen */
   reefs: REEF_DEFS.map(buildReef),
   /** Hier kreuzen nur kleine Piraten */
@@ -218,8 +236,8 @@ export const MAPS = { [MAP_ID]: MAP };
 
 export const islandById = id => MAP.islands.find(i => i.id === id);
 export const landById = id => MAP.land.find(l => l.id === id);
-/** Landeplatz: kleine Insel oder Kap */
-export const coveById = id => MAP.coves.find(i => i.id === id);
+/** Landeplatz: kleine Insel, Kap, Piratenfestung oder verborgener Ort */
+export const coveById = id => [...MAP.coves, MAP.fort, ...MAP.hidden].find(i => i.id === id);
 
 /** Gewässer der starken Piraten an diesem Punkt oder null */
 export const dangerAt = (map, p) => map.dangerWaters.find(c => (p.x - c.x) ** 2 + (p.y - c.y) ** 2 < c.r ** 2) ?? null;

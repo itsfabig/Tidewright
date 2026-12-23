@@ -97,7 +97,9 @@ export function createObserver({ world, now = () => Date.now() }) {
       else if (e.type === 'weather') {
         const f = forecast(world.state, MAP).find(c => c.id === e.id);
         if (f) note('wetter', `${f.label} zieht auf, ${f.ports.length ? `Kurs auf ${f.ports.map(p => portName(p.id)).join(' und ')}` : `in der Nähe von ${portName(f.near)}`}`);
-      } else if (e.type === 'salvaged') note('hafen', `${shipName(e.ship)} ${e.kind === 'schatz' ? 'hebt einen Schatz' : 'birgt ein Wrack'}: ${goodsText(e.items)}`, { ship: e.ship, ...at });
+      } else if (e.type === 'found') note('hafen', `${shipName(e.ship)} entdeckt: ${e.name}`, { ship: e.ship, ...at });
+      else if (e.type === 'lamp') note('hafen', `${shipName(e.ship)} zündet das alte Leuchtfeuer an`, { ship: e.ship, ...at });
+      else if (e.type === 'salvaged') note('hafen', `${shipName(e.ship)} ${{ schatz: 'hebt einen Schatz', bucht: 'plündert die geheime Bucht', geist: 'räumt das Geisterschiff aus' }[e.kind] ?? 'birgt ein Wrack'}: ${goodsText(e.items)}`, { ship: e.ship, ...at });
       else if (e.type === 'jettison') note('kampf', `${shipName(e.ship)} wirft Ladung über Bord`, { ship: e.ship, ...at });
     }
   }
