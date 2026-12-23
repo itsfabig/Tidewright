@@ -8,10 +8,11 @@
 // wird erst nach „Kurs setzen“. Was gilt, entscheidet der Server.
 // =====================================================================
 
-import { islandById } from '../world/map.js';
+import { islandById, isletById } from '../world/map.js';
+import { NESTS } from '../config/truppen.js';
 import { COURSE_RULES, checkCourse, planRoute, courseSeconds } from '../world/course.js';
 import { sailTrim } from '../world/nav.js';
-import { drawSea, drawWeather, drawSites, drawShips, drawRoute, drawTarget } from './minimap.js';
+import { drawSea, drawWeather, drawSites, drawNests, drawShips, drawRoute, drawTarget } from './minimap.js';
 
 const PICK = 24;                        // so nah (in Pixeln) muss man einen Hafen oder Punkt treffen
 const DIRS = ['Norden', 'Nordosten', 'Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten'];
@@ -36,7 +37,7 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
   const canvas = el('canvas');
   canvas.setAttribute('aria-label', 'Seekarte: Hafen oder Punkt auf dem Meer antippen');
   const ports = el('div', 'chart-ports'), info = el('p', 'chart-info'), acts = el('div', 'chart-acts'), legend = el('div', 'chart-legend');
-  for (const [cls, text] of [['haendler', 'Händler'], ['reich', 'Kriegsschiffe des Reichs'], ['piraten', 'Piraten'], ['enemy', 'Spieler'], ['mine', 'Deine Leute'], ['kiste', 'Treibgut'], ['wrack', 'Wrack'], ['schatz', 'Dein Schatz'], ['riff', 'Riff'], ['zone', 'Schutzzone'], ['rand', 'Dahinter: starke Piraten']]) {
+  for (const [cls, text] of [['haendler', 'Händler'], ['reich', 'Kriegsschiffe des Reichs'], ['piraten', 'Piraten'], ['enemy', 'Spieler'], ['mine', 'Deine Leute'], ['kiste', 'Treibgut'], ['wrack', 'Wrack'], ['schatz', 'Dein Schatz'], ['nest', 'Piratennest'], ['riff', 'Riff'], ['zone', 'Schutzzone'], ['rand', 'Dahinter: starke Piraten']]) {
     const item = el('span', '', text);
     item.prepend(el('i', cls)); legend.append(item);
   }
@@ -90,8 +91,8 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
     if (hit >= 0) return change(draft.filter((_, i) => i !== hit));
     const isl = map.islands.find(i => near(i.port));
     if (isl) return pickPort(isl.id);
-    // Wrack oder Schatz angetippt: genau dorthin
-    const site = (state?.sites ?? []).find(near);
+    // Wrack, Schatz oder Piratennest angetippt: genau dorthin
+    const site = [...(state?.sites ?? []), ...(state?.nests ?? []).map(n => n.land)].find(near);
     if (site) { p.x = site.x; p.y = site.y; }
     // Punkte unterwegs kommen vor den Zielhafen
     const port = lastPort();
@@ -103,6 +104,12 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
   const ownSpeed = me => (me.speedMul || 1) / (auto ? sailTrim(skillOf(auto.mate)) * extra(auto.mate) : 1);
   /** m: wer steuert, der angestellte Steuermann { skill, speed } oder null für den einfachen Autopiloten */
   const seconds = (me, path, m = mate) => courseSeconds(me, path, state.wind, ownSpeed(me) * extra(m), me.cargoLoad, skillOf(m));
+
+  /** Liegt der Punkt vor einem Piratennest oder dem eigenen Lager? Dann sein Name mit Stärke */
+  function nestName(p) {
+    const n = (state?.nests ?? []).find(o => Math.hypot(o.land.x - p.x, o.land.y - p.y) < 5), L = n && NESTS.levels[n.level];
+    return !n ? null : n.kind === 'lager' ? `deine Truppen auf ${isletById(n.islet).name}` : `${L.name} auf ${isletById(n.islet).name} (Kraft ${L.strength})`;
+  }
 
   function refresh() {
     lastDraw = 0;
@@ -120,7 +127,7 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
     let text = 'Wähl einen Hafen oder tippe aufs Meer. Mehrere Punkte fährt der Steuermann nacheinander ab.';
     if (draft.length && me) {
       const path = planRoute(map, me, draft.map(place)), n = draft.filter(p => !p.port).length;
-      const goal = port ? islandById(port).name : 'Punkt auf See';
+      const goal = port ? islandById(port).name : nestName(draft.at(-1)) ?? 'Punkt auf See';
       text = `Ziel: ${goal}${n > (port ? 0 : 1) ? `, ${port ? n : n - 1} ${(port ? n : n - 1) > 1 ? 'Punkte' : 'Punkt'} unterwegs` : ''}. Fahrt ${duration(seconds(me, path))}. ${mate ? `${mate.name} steuert.` : 'Selbst gesegelt bist du schneller.'}`;
     }
     info.textContent = note || text;
@@ -146,7 +153,7 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
     }
     if (mail) drawTarget(ctx, k, islandById(mail).port, 12);
     if (me && draft.length) drawRoute(ctx, k, me, planRoute(map, me, draft.map(place)), { dots: 5 });
-    if (state) drawSites(ctx, k, state, 1.6);
+    if (state) { drawNests(ctx, k, state, 1.8); drawSites(ctx, k, state, 1.6); }
     drawShips(ctx, k, state, 1.5);
   }
 

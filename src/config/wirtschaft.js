@@ -11,7 +11,7 @@
 //
 // Drei Produktionsketten:
 //   Schiffbau   Holz -> Planken -> Rumpfteile (+ Eisen) · Hanf -> Tauwerk, Segeltuch
-//   Eisen       Eisenerz + Holzkohle (aus Holz) -> Eisen -> Kanonen, Werkzeug, Munition
+//   Eisen       Eisenerz + Holzkohle (aus Holz) -> Eisen -> Kanonen, Werkzeug, Waffen, Munition
 //   Genuss      Baumwolle -> Tuch -> Kleidung · Zucker -> Rum · Tabak -> Zigarren
 // =====================================================================
 
@@ -42,6 +42,7 @@ export const GOODS = {
   rumpfteile:  { name: 'Rumpfteile',  category: 'bauteil',     base: 70 },
   kanone:      { name: 'Kanone',      category: 'bauteil',     base: 120 },
   werkzeug:    { name: 'Werkzeug',    category: 'bauteil',     base: 32 },
+  waffen:      { name: 'Waffen',      category: 'bauteil',     base: 46 },
   kleidung:    { name: 'Kleidung',    category: 'handelsware', base: 52, luxury: true },
   rum:         { name: 'Rum',         category: 'handelsware', base: 28, luxury: true },
   zigarren:    { name: 'Zigarren',    category: 'handelsware', base: 34, luxury: true },
@@ -72,6 +73,7 @@ export const RECIPES = {
   kettenkugel: { in: { eisen: 1 },                    out: 10, seconds: 60,  wage: 1 },
   kartaetsche: { in: { eisen: 1 },                    out: 25, seconds: 60,  wage: 2 },
   kanone:      { in: { eisen: 4, holzkohle: 2 },      out: 1,  seconds: 180, wage: 6 },
+  waffen:      { in: { eisen: 2, holz: 1 },           out: 1,  seconds: 90,  wage: 3 },
   // Weberei
   tuch:        { in: { baumwolle: 2 },                out: 1,  seconds: 40,  wage: 1 },
   segeltuch:   { in: { hanf: 3 },                     out: 2,  seconds: 40,  wage: 1 },
@@ -103,15 +105,16 @@ export const WORKSHOP_TYPES = {
     needs: { rumpfteile: ['zuschnitt', 2] },
   },
   schmiede: {
-    name: 'Schmiede', about: 'Erz und Holzkohle werden zu Eisen, daraus Kanonen, Werkzeug und Munition',
+    name: 'Schmiede', about: 'Erz und Holzkohle werden zu Eisen, daraus Kanonen, Werkzeug, Waffen und Munition',
     start: ['eisen'],
     crafts: {
       verhuettung: { name: 'Verhüttung', items: ['eisen'] },
       werkzeugbau: { name: 'Werkzeug', items: ['werkzeug'] },
       munition: { name: 'Munition', items: ['rundkugel', 'kettenkugel', 'kartaetsche'] },
       geschuetze: { name: 'Kanonen', items: ['kanone'] },
+      waffenbau: { name: 'Waffen', items: ['waffen'] },
     },
-    needs: { werkzeug: ['verhuettung', 1], rundkugel: ['verhuettung', 1], kettenkugel: ['verhuettung', 1], kartaetsche: ['verhuettung', 1], kanone: ['verhuettung', 2] },
+    needs: { werkzeug: ['verhuettung', 1], rundkugel: ['verhuettung', 1], kettenkugel: ['verhuettung', 1], kartaetsche: ['verhuettung', 1], kanone: ['verhuettung', 2], waffen: ['verhuettung', 2] },
   },
   weberei: {
     name: 'Weberei', about: 'Baumwolle wird zu Tuch und Kleidung, Hanf zu Segeltuch und Tauwerk',
@@ -181,7 +184,7 @@ export const ISLANDS = {
   },
   eisenfels: {
     pop: 1500, popMin: 600, popMax: 3500,
-    produce: { eisenerz: 9, holzkohle: 5, eisen: 5, holz: 5, rundkugel: 25, kettenkugel: 6, kartaetsche: 6, werkzeug: 1, kanone: 0.14 },
+    produce: { eisenerz: 9, holzkohle: 5, eisen: 5, holz: 5, rundkugel: 25, kettenkugel: 6, kartaetsche: 6, werkzeug: 1, kanone: 0.14, waffen: 0.4 },
     start: {
       fisch: 0.8, getreide: 0.5, holz: 0.9, eisenerz: 2.5, hanf: 0.5, baumwolle: 1.7, zucker: 1.1, tabak: 0.9, holzkohle: 0.8, eisen: 1.1,
       planken: 0.8, tauwerk: 0.7, segeltuch: 1.2, tuch: 0.3, rumpfteile: 0.8, kanone: 1.3, werkzeug: 1.6, kleidung: 0.4, rum: 0.8, zigarren: 1,

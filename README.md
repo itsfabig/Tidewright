@@ -72,7 +72,7 @@ So spielt es sich:
   - **Material fehlt:** Hat auch der Markt zu wenig, kann die Werft nicht bauen. Sie zeigt, was fehlt und wo es das gibt.
   - **Reparaturen:** Je 10 % Schaden brauchen Schaluppen 1, Briggs und Fregatten 2 und schwere Fregatten 3 Planken (Rumpf) oder Segeltuch (Takelage). Mit Konto braucht das Migration 12.
 - **Vier Schiffsformen:** Schaluppe (ein Mast mit großem Gaffelsegel, flach), Brigg (zwei Masten, bauchig), Fregatte (drei Masten) und schwere Fregatte (drei Masten, hoher Rumpf) sind schon von Weitem zu unterscheiden, und man sieht so viele Kanonen, wie das Schiff trägt. Treffer rechnen mit der echten Form. Je weniger Masten, desto mehr hält jeder aus und desto mehr fehlt, wenn er fällt: Ohne Mast wird nur noch langsam gerudert.
-- **Waren und Ketten:** 24 Waren in drei Produktionsketten: Schiffbau (Holz → Planken → Rumpfteile, Hanf → Tauwerk und Segeltuch), Eisen (Erz und Holzkohle → Eisen → Kanonen, Werkzeug, Munition) und Genuss (Baumwolle → Tuch → Kleidung, Zucker → Rum, Tabak → Zigarren). Jede Insel hat Schwerpunkte, jeden Rohstoff gibt es auf mindestens zwei Inseln.
+- **Waren und Ketten:** 25 Waren in drei Produktionsketten: Schiffbau (Holz → Planken → Rumpfteile, Hanf → Tauwerk und Segeltuch), Eisen (Erz und Holzkohle → Eisen → Kanonen, Werkzeug, Waffen, Munition) und Genuss (Baumwolle → Tuch → Kleidung, Zucker → Rum, Tabak → Zigarren). Jede Insel hat Schwerpunkte, jeden Rohstoff gibt es auf mindestens zwei Inseln.
 - **Werkstätten:** *Werkstätten* in der Navigation des Hafens zeigt deine Betriebe. Es gibt fünf Handwerke: Sägewerk, Schmiede, Weberei, Brennerei und Tabakstube. Jede Werkstatt kann nur die Rezepte ihres Handwerks und darf in jedem Hafen stehen. Du kannst bis zu drei führen (250, 750 und 2.000 Gold). Ob sich ein Ort lohnt, zeigt die Anzeige „Holz hier: billig, Planken hier: gefragt“.
   - **Dauerproduktion:** Du wählst ein Rezept, und die Werkstatt stellt es in Schleife her. Sie arbeitet aber nur mit einem Verwalter oder solange du selbst in ihrem Hafen liegst, dann in einer Werkstatt gleichzeitig. Sie hält auch an, wenn Rohstoffe fehlen, das Lager voll, die Kasse leer oder dein Stopp-Ziel erreicht ist.
   - **Lager:** In der Ansicht *Lager* tippst du eine Ware an, wählst die Menge und verschiebst sie zwischen Laderaum, Hafenlager und Werkstatt. Das geht nur in dem Hafen, in dem die Werkstatt steht.
@@ -118,6 +118,13 @@ So spielt es sich:
   - **Segelkunst und Kampfkraft:** Billige Kapitäne kreuzen schlecht gegen den Wind, machen Umwege, brauchen länger und geben bei einem Überfall schneller auf. Gute sind teurer, schneller und erkennen Gefahr früher.
   - **Bezahlung:** Der ganze Preis wird sofort fällig. Etwa die Hälfte ist die Anzahlung, den Rest hebt der Wirt bis zur Ankunft auf. Geht das Schiff verloren, bekommst du den Rest zurück, die Ladung ist weg.
   - **Unterwegs:** Das Schiff segelt sichtbar über die Karte (auf der Minikarte grün) und kann überfallen werden. Alle Zahlen stehen in `src/config/kapitaene.js`.
+- **Armee:** Wähle im Hafen unter *Kaserne* eine der fünf Inseln als Heimathafen und bau dort deine Kaserne. Sie belegt keinen Werkstattplatz.
+  - **Ausbilden:** Aus Rekruten werden Landratten (T1), Musketiere (T2) und Seesoldaten (T3). Das kostet Gold, Proviant und Rum, ab T3 auch Waffen aus der Schmiede. Was im Hafenlager fehlt, kauft die Kaserne mit 15 % Aufschlag. Die Ausbildung läuft weiter, wenn du nicht da bist. Rekruten kommen aus der Bevölkerung: Große, satte Inseln schicken mehr.
+  - **Ausbau:** Jede der drei Stufen schaltet die nächste Truppenstufe frei und macht Platz für mehr Truppen (40, 80, 150). Ein Umzug kostet 1.500 Gold und 8 Stunden.
+  - **An Bord:** Truppen gehen nur im Heimathafen auf deine Schiffe, je nach Typ 10 bis 50. Sinkt das Schiff, sind sie verloren.
+  - **Entern:** Zerschieß Segel, Rumpf oder Mannschaft eines Gegners, geh längsseits und gleich seine Fahrt an. Dann erscheint ein Knopf (Taste `T`) mit der Aussicht auf Erfolg. Nach 12 Sekunden Kampf ist entschieden, wer gewinnt. Siegst du, segelt das Schiff mit der ganzen Ladung in den nächsten Hafen und gehört dir. Unterwegs kann es wieder verloren gehen. Ist deine Flotte voll oder das Schiff versichert, gibt es Gold dafür.
+  - **Piratennester:** Vier Nester in drei Größen liegen auf den kleinen Inseln, auf der Seekarte mit schwarzer Flagge. Halte im roten Ring an und setz deine Leute an Land. Der Kampf dauert 10 bis 45 Minuten. Bleibt eins deiner Schiffe in der Nähe, geht es doppelt so schnell und es fallen weniger. Danach warten sie mit der Beute am Strand, bis du sie abholst.
+  - Alle Zahlen stehen in `src/config/truppen.js`.
 - **NPCs:** 18 Händler fahren Waren, Kugeln und Proviant zwischen den Inseln, fliehen vor Gefahr und streichen notfalls die Flagge. Besiegte Schiffe hinterlassen Kisten mit Beute.
 - **Piraten in vier Stufen:** Schaluppe (I, 110 Gold Kopfgeld), Brigg (II, 200), Fregatte (III, 380) und schwere Fregatte (IV, 820). Höhere Stufen haben mehr Kanonen, Mannschaft und Beute. Stufe und Kopfgeld stehen in der Schiffskarte, auf der Minikarte ist der Punkt größer. In der Kartenmitte kreuzen nur Stufe I und II. Stufe III und IV lauern am Kartenrand hinter den Inseln (auf der Minikarte rot) und verfolgen niemanden nach innen. Stufe III und IV kämpfen wie erfahrene Kapitäne: Sie zielen sauber, zeigen dir weder Bug noch Heck, nutzen Doppelladung, Hartruder und Vollzeug und setzen sich einmal je Gefecht zum Flicken ab. Mit dem Startschiff ist die schwere Fregatte nur mit viel Können zu schlagen (am besten von achtern). Streicht ein Pirat die Flagge (Kartätschen auf die Mannschaft), bleibt mehr Beute übrig als beim Versenken.
 - **Treibgut:** Nach einem Sieg über einen Piraten treiben zwei Kisten im Wasser, vier Minuten lang: eine mit geraubter Ware (Rum, Zigarren, Tuch, Kleidung, Werkzeug), eine mit Planken, Segeltuch und Kugeln. Segle darüber, das Wertvollste kommt zuerst in den Laderaum. Kugeln ersetzen nur, was du seit dem Auslaufen verschossen hast. Die Beute ist mehr wert als das Kopfgeld, geht aber verloren, wenn du auf dem Heimweg sinkst.
@@ -243,6 +250,7 @@ Kurz: Supabase-Projekt anlegen, `supabase/migrations/*.sql` der Reihe nach im SQ
 | `V` | Hartruder: 3,5 s lang sehr enge Kurve, kostet Fahrt, danach 25 s Abklingzeit |
 | `B` | Doppelladung: die nächste Breitseite macht 60 % mehr Schaden, schlägt auf Distanz aber schlechter durch, danach 35 s Abklingzeit |
 | `F` / `G` | Rumpf / Takelage reparieren |
+| `T` | Truppen: entern, landen oder abholen, sobald die Leiste es anbietet |
 | `K` | Kamera wechseln: hinter dem Schiff mit Blick zum Horizont, oder schräg von oben |
 | Maus nach links / rechts | Nur hinter dem Schiff: Die Kamera schwenkt zur Breitseite |
 | Mausrad | Zoom (ganz nah senkt sich die Kamera Richtung Horizont) |
@@ -298,11 +306,14 @@ src/
     wirtschaft.js       Konfiguration: Waren, Rezepte, Werkstatttypen, Grund- und Fachlinien, Inseln (zum Nachbalancieren)
     kapitaene.js        Freie Kapitäne: wer unterwegs ist, Heuer, Ausrüstung
     mannschaft.js       Angestellte: Aufgaben, Löhne, Stufen, Perks, Freischaltung, Flotte
+    truppen.js          Armee: Truppen, Kaserne, Entern, Prisen, Piratennester
     wetter.js           Wetter: Sturmstufen, Flaute, Häufigkeit, Schäden, Notmast
     reich.js            Das Reich: Baumaterial seiner Schiffe, Kriegsflotte, Baustellen, Aufschlag für Lieferungen
     schiffe.js          Schiffe der Spieler: Wert, Baumaterial, Laderaum, Versicherung
   craft/
     workshop.js         Werkstatt-Regeln: Dauerproduktion, Verwalter, Ausbau in Stufen, Standortanzeige
+  army/
+    troops.js           Armee-Regeln: Rekruten, Ausbildung, Truppen an Bord, Kampf, Landung, Speicherformat
   crew/
     crew.js             Mannschaft-Regeln: Stufen, Lohn, Aufgaben, Handelsroute, Speicherformat, Umstieg
   client/               Alles, was nur im Browser läuft
@@ -319,6 +330,10 @@ src/
     taverne.css         Aussehen der Taverne
     mannschaft.js       Mannschaft: Angestellte, Route, Kasse, Hinweis zum Umstieg
     mannschaft.css      Aussehen der Mannschaft
+    kaserne.js          Kaserne: Ausbildung, Truppen an Bord, Ausbau, Umzug
+    kasernenart.js      Bilder der Kaserne: Hof und Soldaten
+    troopbar.js         Leiste auf See: Entern, Landen, Abholen
+    kaserne.css         Aussehen der Kaserne und der Leiste
     minimap.js          Minikarte mit Inseln, Schiffen, Schutzzonen und Postziel
     chart.js            Große Seekarte: Kurs für den Autopiloten, Leiste mit Alarm
     autopilot.css       Aussehen der Seekarte und der Leiste
@@ -360,6 +375,9 @@ server/
   captains.mjs          Freie Kapitäne in der Welt: Angebot, Ausrüstung, Fahrt, Reparatur
   charters.mjs          Frachtaufträge der Spieler an freie Kapitäne, Buchung und Speichern
   crew.mjs              Mannschaft: Aktionen der Spieler, Geschäft der Kapitäne im Hafen
+  troops.mjs            Armee: Aktionen in der Kaserne, Verluste, Landungen, Prisen buchen
+  boarding.mjs          Truppen auf See: Entern, Landen, Abholen, Fahrt der Prisen
+  nests.mjs             Piratennester auf den kleinen Inseln
   fleet.mjs             Schiffe der angestellten Kapitäne auf See: Handelsfahrt, Geleit, Kampf
   orders.mjs            Stadtaufträge mit Bonus und Postfahrten
   workshops.mjs         Lässt alle Werkstätten laufen, prüft und speichert die Aktionen der Spieler
@@ -384,6 +402,7 @@ test/ships.test.js      Tests für Schiffsverlust, Versicherung und Werft
 test/orders.test.js     Tests für Stadtaufträge, Postfahrten und Einführung
 test/workshop.test.js   Tests für Warenliste, Rezepte, Werkstatt (Regeln, Speicher-Konto, Server) und Händlerrouten
 test/crew.test.js       Tests für Mannschaft, Handelskapitäne, Geleit und Umstieg
+test/troops.test.js     Tests für Kaserne, Truppen, Entern, Prisen und Piratennester
 test/spieler-sim.test.js Tests der Spieler-Simulation und des Servers ohne eigene Uhr
 scripts/serve.mjs       Mini-Webserver für npm start (auch vom Server genutzt)
 scripts/bots.mjs        KI-Kapitäne, die sich wie Spieler verbinden (npm run bots)

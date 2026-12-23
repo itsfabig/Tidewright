@@ -124,7 +124,7 @@ h3+.port-help{margin-top:-30px;margin-bottom:6px}
   .mk-bar{top:-8px;margin:0 -10px;padding:6px 10px 0}
   .port-main .ws-hero{height:84px}
 }
-/* Handy hochkant: Navigation als zwei Reihen unten, der achte Platz ist „Auslaufen“ */
+/* Handy hochkant: Navigation als zwei Reihen unten, „Auslaufen“ nimmt die letzten zwei Plätze */
 @media(max-width:560px){
   .port-mood{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px;padding:7px 10px}
   .mood-text{grid-column:1/-1;padding-right:36px}
@@ -132,11 +132,11 @@ h3+.port-help{margin-top:-30px;margin-bottom:6px}
   .port-box{grid-template:"head" auto "main" minmax(0,1fr) "foot" auto "nav" auto / minmax(0,1fr)}
   .port-title{flex-basis:150px}
   .port-towns{order:5;flex:1 0 100%}
-  .port-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
-  .port-nav button{flex-direction:column;justify-content:center;gap:2px;min-height:50px;padding:4px 2px;font-size:12px;line-height:1.1;background:rgba(20,10,3,.3)}
+  .port-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+  .port-nav button{flex-direction:column;justify-content:center;gap:2px;min-height:50px;padding:4px 0;font-size:11.5px;letter-spacing:-.02em;line-height:1.1;background:rgba(20,10,3,.3)}
   .port-nav small{position:absolute;right:4px;top:3px;margin:0;min-width:17px;font-size:11px;line-height:17px}
   .port-dot{left:calc(50% + 8px);top:4px}
-  .port-nav button.port-sail{min-height:50px;margin:0;font-size:14px}
+  .port-nav button.port-sail{grid-column:span 2;min-height:50px;margin:0;font-size:15px;letter-spacing:0}
   .port-nav button.fern{grid-column:1/-1}
   .mk-tools{flex-direction:column;gap:6px}
   .mk-top{flex-wrap:nowrap;gap:8px}

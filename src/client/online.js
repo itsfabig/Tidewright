@@ -33,6 +33,7 @@ import { createMinimap } from './minimap.js';
 import { createChart } from './chart.js';
 import { createGuide } from './guide.js';
 import { createDiscovery } from './discovery.js';
+import { createTroopBar, troopBanner } from './troopbar.js';
 import { createOptions } from './options.js';
 import { createReconnect, reconnectText, createTicket } from './reconnect.js';
 
@@ -91,6 +92,8 @@ const banner = (text, sub, bad = false) => {
   b.className = ''; void b.offsetWidth; b.className = 'show' + (bad ? ' bad' : '');
 };
 const Discovery = createDiscovery(stage, MAP, { banner: (...a) => banner(...a), cue: name => Sound.cue(name) });
+const Troops = createTroopBar(stage, { onOrder: () => net?.send({ type: 'troops' }) });
+let troops = null;                   // Truppen an Bord und was sie tun können (snapshot.troops)
 const goodsText = items => Object.entries(items ?? {}).filter(([, n]) => n > 0)
   .map(([k, n]) => `${n} ${GOODS[k]?.name ?? k}`).join(', ');
 
@@ -159,6 +162,7 @@ net = connect(new URLSearchParams(location.search).get('server') || defaultUrl()
     else if (msg.type === 'autopilot') banner('Kurs nicht möglich', msg.error, true);
     else if (msg.type === 'charter') charterNews(msg);
     else if (msg.type === 'crew') crewMessage(msg);
+    else if (msg.type === 'troops') troopMessage(msg);
     else if (msg.type === 'daily') dailyNews(msg);
     else if (msg.type === 'kicked') kickedReason = msg.reason;
   },
@@ -227,6 +231,21 @@ function crewMessage(msg) {
   else banner('Nachricht aus der Mannschaft', msg.text, msg.bad);
 }
 
+/** Neues von den Truppen: Nest erobert, Prise im Hafen oder verloren. Auf See erst nach der Meldung vom Kampf */
+function troopMessage(msg) {
+  if (msg.profile) setCaptain(msg.profile);
+  if (port.isOpen) port.refresh();
+  else setTimeout(() => banner(msg.title ?? 'Nachricht von deinen Truppen', msg.text, msg.bad), 1200);
+}
+
+/** Truppen an Bord und die laufende Landung für die Statusleiste */
+function troopParts() {
+  const camp = (state.nests ?? []).find(n => n.kind === 'lager'), parts = [];
+  if (camp) parts.push(['Landung', camp.state === 'kampf' ? (camp.left < 60 ? '< 1 min' : `${Math.ceil(camp.left / 60)} min`) : 'Abholen', camp.state === 'niederlage' ? 'bad' : '']);
+  if (troops?.n) parts.push(['Truppen', String(troops.n), 'truppen']);
+  return parts;
+}
+
 /** Fortschritt bei einem Tagesauftrag. Auf See erst nach der Meldung vom Sieg, sonst überdeckt er sie. */
 function dailyNews(msg) {
   daily = msg.daily ?? daily;
@@ -247,7 +266,7 @@ function dailyParts() {
 
 function applySnapshot(msg) {
   const rename = toWorldView(msg, cache, Sim.createShip);
-  state = msg.state; me = msg.you; hold = msg.hold; auto = msg.auto ?? null;
+  state = msg.state; me = msg.you; hold = msg.hold; auto = msg.auto ?? null; troops = msg.troops ?? null;
   minimap.setRoute(auto?.path);
   clock.sync(state.time, performance.now() / 1000);
   const events = rename(msg.events);
@@ -265,6 +284,8 @@ function applySnapshot(msg) {
 function worldBanners(events) {
   for (const e of events) {
     if (e.ship === 'player') mastBanners(e);
+    const army = troopBanner(e, goodsText);
+    if (army) { Sound.cue(army[2] ? 'alarm' : 'ability'); banner(...army); }
     if (e.type === 'autopilot' && e.reason === 'ausweichen') { Sound.cue('alarm'); banner('Der Steuermann weicht aus', `Feind voraus, er hält auf ${islandById(e.port)?.name} zu`, true); }
     else if (e.type === 'autopilot') autopilotOff(e.reason);
     else if (e.type === 'loot' && e.ship === 'player') banner('Beute!', goodsText(e.items));
@@ -374,7 +395,7 @@ function updateSea(player) {
     parts.push([zone ? (player.protected ? 'Schutzzone' : 'Schutz kurz aufgehoben') : 'Nächster Hafen', `${island.name}, ${km(dist)}`, player.protected ? 'safe' : zone ? 'bad' : '']);
     const goal = mail && islandById(mail.to);
     if (goal) parts.push(['Post', `${goal.name}, ${km(Math.hypot(goal.port.x - player.x, goal.port.y - player.y))}`]);
-    parts.push(...dailyParts());
+    parts.push(...dailyParts(), ...troopParts());
     if (hold) parts.push(['Laderaum', `${Object.values(hold.items).reduce((a, n) => a + n, 0)} / ${hold.cap}`, 'laden']);
     if (player.rumUntil > state.time) parts.push(['Rum', `+${SHIP_RUM.speed * 100} % Tempo`, 'rum']);
     if (gold != null) parts.push(['Gold', fmt(gold), 'gold']);
@@ -434,7 +455,7 @@ function docked(msg) {
       : [`Deine ${l.ship} ist verloren, mit allem an Bord.`,
         l.payout ? `Die Versicherung zahlt ${fmt(l.payout)} Gold.` : 'Sie war nicht versichert.',
         l.replaced ? `In ${name} wartet kostenlos eine Schaluppe auf dich.` : `Du übernimmst deine ${ship?.typeName ?? ''} ${ship?.name ?? ''} in ${name}.`].join(' ');
-    showOverlay(msg.cause === 'Flagge gestrichen' ? 'Flagge gestrichen' : 'Versenkt',
+    showOverlay(msg.cause === 'Flagge gestrichen' || msg.cause === 'Geentert' ? msg.cause : 'Versenkt',
       `${l ? '' : 'Deine Ladung ist verloren. '}${fate}${msg.mailLost ? ' Auch die Post ist weg.' : ''}${extra ? ` Unterwegs: ${extra}.` : ''}`, 'Zum Hafen');
     return;
   }
@@ -459,6 +480,7 @@ muteBtn.addEventListener('click', toggleMute);
 Input.on('mute', toggleMute);
 Input.on('menu', () => (Chart.isOpen ? Chart.close() : Options.toggle()));
 Input.on('chart', Chart.toggle);
+Input.on('troops', () => { if (!Chart.isOpen) Troops.order(); });
 // Pause und Neustart gibt es online nicht: die Welt läuft für alle weiter
 
 /** Eigenes Kommando an den Server schicken (Einmal-Aktionen sofort) */
@@ -492,6 +514,7 @@ function frame(now) {
     Chart.update(state, me ? auto : null);
     Guide.update(state, !!me && !auto && ov.box.hidden);
     Discovery.update(state, me ? player : null, !!auto);
+    Troops.update(me && player?.alive && ov.box.hidden ? troops : null, { enemyId: state.enemyId, auto: !!auto });
     updateSea(player);
   }
   updateStatus();

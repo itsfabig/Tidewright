@@ -6,7 +6,8 @@
 // rechnet damit nur Vorschauen. Zahlen: src/config/wirtschaft.js.
 //
 // Alle Werkstätten eines Spielers liegen in einem Objekt:
-//   { v: 4, nextId, shops: [Werkstatt, ...], crew: Angestellte (src/crew/crew.js) }
+//   { v: 4, nextId, shops: [Werkstatt, ...], crew: Angestellte (src/crew/crew.js),
+//     daily: Tagesaufträge (src/pve/daily.js), troops: Armee (src/army/troops.js) }
 // Eine Werkstatt:
 //   id, port
 //   type      Schlüssel aus WORKSHOP_TYPES (null: alte Werkstatt, Handwerk noch nicht gewählt)
@@ -45,6 +46,7 @@ import { emptyCrew, restoreCrew, crewForOldShops } from '../crew/crew.js';
 import { unitPrice, buyTotal, sellTotal } from '../port/rules.js';
 import { moodSpeed } from '../world/economy.js';
 import { restoreDaily } from '../pve/daily.js';
+import { emptyTroops, restoreTroops } from '../army/troops.js';
 
 export { RECIPES, WORKSHOP, WORKSHOP_TYPES };
 export const LINES = WORKSHOP.lines;
@@ -76,7 +78,7 @@ const pull = (obj, item, n) => { obj[item] -= n; if (obj[item] <= 0) delete obj[
 // ------------------------------------------------------------ Anlegen und Laden
 
 export const newReport = now => ({ since: now, made: {}, bought: {}, sold: {}, wages: 0, masters: { n: 0, gold: 0 } });
-export const emptyWorkshops = () => ({ v: 4, nextId: 1, shops: [], crew: emptyCrew(), daily: null });
+export const emptyWorkshops = () => ({ v: 4, nextId: 1, shops: [], crew: emptyCrew(), daily: null, troops: emptyTroops() });
 
 export function createShop(id, port, type, now = 0) {
   return {
@@ -131,10 +133,10 @@ function fromNodes(d) {
   return { levels, perks: {}, xp: {}, upgrade: n ? { ...n, started: u.started, until: u.until, old: true } : null };
 }
 
-/** Der alte Zweig Handwerk schaltete Rezepte frei, heute tun das die Fachlinien: Was freigeschaltet war, bleibt es */
+/** Der alte Zweig Handwerk schaltete Rezepte frei, heute tun das die Fachlinien: Was freigeschaltet war, bleibt es. Waffen gab es damals noch nicht. */
 function keepRecipes(shop) {
   for (const [item, [craft, level]] of Object.entries(WORKSHOP_TYPES[shop.type]?.needs ?? {})) {
-    if (levelOf(shop, 'ausbeute') >= (item === 'kanone' ? 3 : 1)) shop.xp[craft] = Math.max(shop.xp[craft] ?? 0, craftWork(level));
+    if (levelOf(shop, 'ausbeute') >= (item === 'kanone' || item === 'waffen' ? 3 : 1)) shop.xp[craft] = Math.max(shop.xp[craft] ?? 0, craftWork(level));
   }
 }
 
@@ -193,6 +195,7 @@ export function restoreWorkshops(data, now = 0) {
     all.shops.push(s);
   }
   all.daily = restoreDaily(data.daily);
+  all.troops = restoreTroops(data.troops);
   all.nextId = Math.max(1, Number(data.nextId) | 0, ...all.shops.map(s => s.id + 1));
   // Vor Version 4 lief jede Werkstatt von allein
   all.crew = data.crew ? restoreCrew(data.crew, all.shops, item => ['nahrung', 'rohstoff', 'bauteil', 'handelsware'].includes(GOODS[item].category))

@@ -6,7 +6,7 @@
 // Eine Werkstatt läuft nur mit einem Verwalter oder solange der Spieler in
 // ihrem Hafen liegt (staffShops in src/crew/crew.js). Die Angestellten werden
 // zusammen mit den Werkstätten gespeichert, ihre Aktionen (crew_...) stehen
-// in crew.mjs.
+// in crew.mjs. Ebenso die Tagesaufträge (daily.mjs) und die Armee (troops.mjs).
 //
 // Der Browser schickt { type: 'port', action: 'ws_...', ... }:
 //   ws_build   { kind }                    Werkstatt dieses Typs im aktuellen Hafen bauen
@@ -36,6 +36,9 @@ import { islandById } from '../src/world/map.js';
 import * as Crew from '../src/crew/crew.js';
 import { planCrew } from './crew.mjs';
 import { planDaily } from './daily.mjs';
+import { planTroops, islandOf } from './troops.mjs';
+import { settle as settleTroops } from '../src/army/troops.js';
+import { ARMY_RULES } from '../src/config/truppen.js';
 import { rollDaily, nextReset } from '../src/pve/daily.js';
 import { playerError } from './accounts.mjs';
 
@@ -239,9 +242,10 @@ function plan(all, { action, args }, { profile, port, now, timeScale, remote = f
  * Alle laufenden Werkstätten.
  * eco(): Wirtschaftszustand. blocked(port, item): Stadtauftrag offen.
  * portOf(captain): Hafen, in dem der Spieler gerade liegt, null auf See oder offline.
+ * onTroops(captain, neuigkeit): Ausbildung oder Ausbau der Kaserne fertig.
  * note(text, port): Eintrag für den Beobachter. now: Uhr in ms (Tests).
  */
-export function createWorkshops({ eco, blocked = () => false, portOf = () => null, note = () => {}, log = () => {}, timeScale = 1, now = Date.now, random = Math.random }) {
+export function createWorkshops({ eco, blocked = () => false, portOf = () => null, onTroops = () => {}, note = () => {}, log = () => {}, timeScale = 1, now = Date.now, random = Math.random }) {
   const entries = new Map();       // Kapitän -> { store, name, all, version, at, dirty, busy, lock, broken }
   const failed = new Map();        // Konten-Schnittstelle -> { text, at } (Migration fehlt oder Datenbank weg)
 
@@ -291,7 +295,13 @@ export function createWorkshops({ eco, blocked = () => false, portOf = () => nul
   function run(e) {
     const t = now(), seconds = Math.max(0, t - e.at) / 1000 * timeScale;
     e.at = t;
-    const crew = e.all.crew;
+    const crew = e.all.crew, army = e.all.troops;
+    if (army.home) {
+      const waiting = army.queue && army.queue.qty - army.queue.done, news = settleTroops(army, t, islandOf(eco(), army.home), timeScale);
+      if (news.length || (army.queue && waiting !== army.queue.qty - army.queue.done)) e.dirty = true;
+      army.news = [...army.news, ...news].slice(-ARMY_RULES.newsMax);
+      for (const n of news) onTroops(e.captain, n);
+    }
     Crew.staffShops(e.all, portOf(e.captain), t);
     for (const shop of e.all.shops) {
       shop.mood = eco().ports[shop.port]?.mood ?? 0;
@@ -371,6 +381,7 @@ export function createWorkshops({ eco, blocked = () => false, portOf = () => nul
       return {
         shops: e.all.shops.map(s => ({ ...s, report: undefined, portName: portName(s.port) })),
         buildGold: WS.buildCost(e.all), now: now(), timeScale, crew: e.all.crew,
+        troops: e.all.troops,
         daily: e.all.daily && { list: e.all.daily.list, until: nextReset(now()) },
         news: withReport ? e.all.shops.filter(WS.hasNews).map(s => ({ id: s.id, type: s.type, portName: portName(s.port), halt: s.halt, recipe: s.recipe, ...s.report })) : [],
       };
@@ -406,13 +417,24 @@ export function createWorkshops({ eco, blocked = () => false, portOf = () => nul
           e.dirty = true;
           return {};
         }
+        if (req.action === 'troop_seen') { e.all.troops.news = []; e.dirty = true; return {}; }
         const { profile } = await store.portState(captain);
         const all = structuredClone(e.all);
-        const p = (req.action.startsWith('crew_') ? planCrew : req.action.startsWith('daily_') ? planDaily : plan)(all, req, { profile, port, now: now(), timeScale, remote });
-        const res = await book(e, captain, () => (p.ships
-          ? store.crewApply(captain, { version: e.version, data: all, gold: p.gold ?? 0, message: p.message, ...p.ships })
-          : store.workshopApply(captain, { version: e.version, port, data: all, gold: p.gold ?? 0, take: p.take, give: p.give, message: p.message, remote })));
+        const planner = req.action.startsWith('crew_') ? planCrew : req.action.startsWith('daily_') ? planDaily : req.action.startsWith('troop_') ? planTroops : plan;
+        const p = planner(all, req, { profile, port, now: now(), timeScale, remote, eco: eco() });
+        const at = p.port ?? port, stock = eco().ports[at].stock, bought = Object.entries(p.buy ?? {});
+        for (const [item, n] of bought) stock[item] -= n;                    // sofort reservieren
+        let res;
+        try {
+          res = await book(e, captain, () => (p.ships
+            ? store.crewApply(captain, { version: e.version, data: all, gold: p.gold ?? 0, message: p.message, ...p.ships })
+            : store.workshopApply(captain, { version: e.version, port: at, data: all, gold: p.gold ?? 0, take: p.take, give: p.give, message: p.message, remote: remote || at !== port })));
+        } catch (err) {
+          for (const [item, n] of bought) stock[item] += n;
+          throw err;
+        }
         e.all = all; e.version = res.workshop.version; e.dirty = false;
+        try { await p.after?.(captain, store); } catch (err) { log(`Nacharbeit zu ${req.action} fehlgeschlagen: ${err.message}`); }
         const { workshop, ...rest } = res;
         return rest;
       });
