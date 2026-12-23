@@ -1,7 +1,8 @@
 // =====================================================================
 // SEHENSWERTES zwischen den großen Inseln: Riffe, Wahrzeichen der kleinen
-// Inseln, Wracks und das Kreuz auf dem Strand. Wird von islands3d.js gerufen.
-// Lage der Riffe und Inseln: world/map.js, Wracks und Schatz: state.sites.
+// Inseln, Wracks, das Kreuz auf dem Strand und die Lager der Piraten und der
+// eigenen Truppen. Wird von islands3d.js gerufen. Lage der Riffe und Inseln:
+// world/map.js, Wracks und Schatz: state.sites, Lager: state.nests.
 // =====================================================================
 
 import * as THREE from 'three';
@@ -9,6 +10,7 @@ import { Builder, seeded, hash, noise } from './common.js';
 import { swellAt } from './sea.js';
 import { dress } from './comic.js';
 import { SALVAGE_WORK } from '../../config/entdeckungen.js';
+import { NESTS } from '../../config/truppen.js';
 import { reefGap } from '../../world/map.js';
 
 /** Riff wie eine Inselform für die Küstentextur: türkises Flachwasser mit Brandung, aber nie Land */
@@ -62,6 +64,29 @@ const MARKS = {
   },
 };
 
+/** Lager um den Nullpunkt: Zelte, Feuer, Palisade und Fahne. level: Größe, own: die eigenen Truppen statt Piraten */
+function buildCamp(b, level, own) {
+  const cloth = own ? '#fff6dd' : '#b08a68', shade = own ? '#e6d9b6' : '#94704f', tents = own ? 3 : 2 + level;
+  for (let i = 0; i < tents; i++) {
+    const a = 0.6 + i * 1.15, r = 15 + (i % 2) * 5;
+    b.at(Math.cos(a) * r, 0, Math.sin(a) * r, 0.5 - i * 0.5, 1.35);
+    b.quad([-5, 0, -6], [-5, 0, 6], [0, 8.5, 6], [0, 8.5, -6], null, cloth).quad([5, 0, 6], [5, 0, -6], [0, 8.5, -6], [0, 8.5, 6], null, shade);
+    b.tri([-5, 0, 6], [5, 0, 6], [0, 8.5, 6], null, cloth).tri([5, 0, -6], [-5, 0, -6], [0, 8.5, -6], null, shade).tri([-1.8, 0, 6.2], [1.8, 0, 6.2], [0, 6, 6.2], null, '#2a1c12');
+  }
+  b.at();
+  for (let i = 0; i < 6; i++) { const a = i * 1.05; b.tube([Math.cos(a) * 2.6, 0, Math.sin(a) * 2.6], [0, 4.5, 0], 0.5, 0.2, 5, null, i % 2 ? '#e0782a' : DARK); }
+  // Fahne auf beiden Seiten sichtbar, hoch genug für einen Blick vom Schiff
+  b.tube([-7, -2, 3], [-7, 44, 3], 0.9, 0.6, 7, null, DARK, true);
+  const flag = own ? '#3f9a63' : '#14100d', z = 3;
+  b.quad([-7, 28, z], [15, 27, z], [15, 41, z], [-7, 43, z], null, flag).quad([15, 27, z], [-7, 28, z], [-7, 43, z], [15, 41, z], null, flag);
+  if (own) return;
+  for (const s of [1, -1]) b.box(4, 34, z + 0.35 * s, 5.6, 5, 0.3, null, '#ffffff').box(4, 31.6, z + 0.35 * s, 3.2, 2.4, 0.3, null, '#ffffff');
+  const posts = 8 + level * 5;
+  for (let i = 0; i < posts; i++) { const a = 1.9 + i / posts * 4.6, r = 28, h = 7 + (i * 7 % 4); b.tube([Math.cos(a) * r, -3, Math.sin(a) * r], [Math.cos(a) * r, h, Math.sin(a) * r], 1.3, 0.9, 5, null, WOOD, true); }
+  for (let i = 0; i < level * 2; i++) b.at(-14 + i * 5.2, 0, -12 - (i % 2) * 5, i).box(0, 0, 0, 4, 4, 4, null, '#8a5f34');
+  b.at();
+}
+
 /**
  * root: Gruppe der Inseln, keep/add: wie in islands3d.js, yard: Schiffswerft,
  * shapes: Formen der kleinen Inseln
@@ -78,6 +103,8 @@ export function createSights3D(root, { map, shapes, yard, keep, add }) {
 
   const ringGeo = keep(new THREE.RingGeometry(SALVAGE_WORK.radius - 0.9, SALVAGE_WORK.radius + 0.9, 72).rotateX(-Math.PI / 2));
   const ringMat = keep(new THREE.MeshBasicMaterial({ color: '#ffd873', transparent: true, opacity: 0.45, depthWrite: false }));
+  const nestRing = keep(new THREE.RingGeometry(NESTS.radius - 1.6, NESTS.radius + 1.6, 96).rotateX(-Math.PI / 2));
+  const nestMat = keep(new THREE.MeshBasicMaterial({ color: '#ff5a3c', transparent: true, opacity: 0.5, depthWrite: false })), ownMat = keep(new THREE.MeshBasicMaterial({ color: '#7ce0a3', transparent: true, opacity: 0.5, depthWrite: false }));
   const crossMat = keep(new THREE.MeshLambertMaterial({ color: '#c3261b', emissive: '#5a0d08', side: THREE.DoubleSide })), poleMat = keep(new THREE.MeshLambertMaterial({ color: '#4a3524' })), crossGeo = keep(new THREE.BoxGeometry(19, 1, 3.8)), poleGeo = keep(new THREE.CylinderGeometry(0.3, 0.4, 15, 6)), pennantGeo = keep(new THREE.PlaneGeometry(7, 4));
   const live = new Map();                // Stelle -> { group, wreck }
 
@@ -93,24 +120,36 @@ export function createSights3D(root, { map, shapes, yard, keep, add }) {
     v.mat.hull.color.set('#6d6257'); v.mat.fit.color.set('#6d6257'); v.mat.sail.color.set('#8d8371');
     return { group, v };
   }
-  /** Kreuz auf dem Strand, vom Landeplatz aus gesehen gleich hinter der Wasserlinie */
-  function buildCross(site) {
-    const group = new THREE.Group(), shape = shapes.find(s => s.isl.id === site.islet), l = shape?.isl.landing;
+  /** Stelle an Land gegenüber vom Landeplatz, `deep` Meter hinter der Wasserlinie: { x, y, h } */
+  function ashore(site, deep) {
+    const shape = shapes.find(s => s.isl.id === site.islet), l = shape?.isl.landing;
     let x = site.x, y = site.y;
     if (l) {                                                  // vom Landeplatz auf den nächsten Hügel zu
       const c = shape.isl.blobs.reduce((p, q) => (Math.hypot(q.x - x, q.y - y) - q.r < Math.hypot(p.x - x, p.y - y) - p.r ? q : p)), n = Math.hypot(c.x - x, c.y - y);
-      for (let d = 0; d < n && shape.coast(x, y) > -22; d += 4) { x = l.x + (c.x - l.x) / n * d; y = l.y + (c.y - l.y) / n * d; }
+      for (let d = 0; d < n && shape.coast(x, y) > -deep; d += 4) { x = l.x + (c.x - l.x) / n * d; y = l.y + (c.y - l.y) / n * d; }
     }
-    const h = (shape ? Math.max(1, shape.height(x, y)) : 1) + 0.3;
+    return { x, y, h: (shape ? Math.max(1, shape.height(x, y)) : 1) + 0.3 };
+  }
+  function buildCross(site) {
+    const group = new THREE.Group(), { x, y, h } = ashore(site, 22);
     for (const a of [0.785, -0.785]) { const m = new THREE.Mesh(crossGeo, crossMat); m.position.set(x, h, y); m.rotation.y = a; m.castShadow = true; group.add(m); }
     const pole = new THREE.Mesh(poleGeo, poleMat), pennant = new THREE.Mesh(pennantGeo, crossMat);
     pole.position.set(x, h + 6, y); pennant.position.set(x + 3.6, h + 11.4, y); pole.castShadow = true;
     group.add(pole, pennant);
     return { group };
   }
+  /** Lager der Piraten oder der eigenen Truppen, die Fahne zeigt zum Landeplatz */
+  function buildNest(n) {
+    const b = new Builder(), { x, y, h } = ashore(n, 30), own = n.kind === 'lager';
+    buildCamp(b, n.level, own);
+    const group = new THREE.Group(), geo = b.build(), m = new THREE.Mesh(geo, mat);
+    m.castShadow = true; m.receiveShadow = true;
+    group.add(m); group.position.set(x, h - 0.4, y); group.rotation.y = Math.atan2(n.x - x, n.y - y);
+    return { group, geo, ringGeo: nestRing, ringMat: own ? ownMat : nestMat };
+  }
   function free(id) {
-    const { group, ring, v } = live.get(id);
-    root.remove(group, ring); live.delete(id);
+    const { group, ring, v, geo } = live.get(id);
+    root.remove(group, ring); live.delete(id); geo?.dispose();
     if (v) { for (const m of Object.values(v.mat)) m.dispose(); v.foam.material.dispose(); v.flag.geometry.dispose(); }
   }
 
@@ -118,14 +157,14 @@ export function createSights3D(root, { map, shapes, yard, keep, add }) {
     /** Möwen über den Wracks verraten sie von Weitem: wie `birds` in islands3d.js */
     birds: [],
     update(state, t, amp) {
-      const sites = state.sites ?? [];
+      const sites = [...(state.sites ?? []), ...(state.nests ?? []).map(n => ({ ...n, id: `${n.id}/${n.islet}`, x: n.land.x, y: n.land.y }))];
       for (const id of live.keys()) if (!sites.some(s => s.id === id)) free(id);
-      let fresh = this.birds.length !== live.size * 5;
+      let fresh = this.birds.length !== [...live.values()].filter(o => o.v).length * 5;
       for (const s of sites) {
         let o = live.get(s.id);
         if (!o) {
-          o = s.kind === 'wrack' ? buildWreck(s) : buildCross(s);
-          o.site = s; o.ring = new THREE.Mesh(ringGeo, ringMat); o.ring.position.set(s.x, 1.3, s.y); o.ring.renderOrder = 4;
+          o = s.kind === 'wrack' ? buildWreck(s) : s.kind === 'schatz' ? buildCross(s) : buildNest(s);
+          o.site = s; o.ring = new THREE.Mesh(o.ringGeo ?? ringGeo, o.ringMat ?? ringMat); o.ring.position.set(s.x, 1.3, s.y); o.ring.renderOrder = 4;
           root.add(o.group, o.ring); dress(o.group); live.set(s.id, o); fresh = true;
         }
         if (o.v) { const w = swellAt(s.x, s.y, t, amp); o.group.position.y = w.h * 0.35; o.v.root.rotation.z = Math.sin(t * 0.5) * 0.02; o.v.u.uTimeS.value = t; }

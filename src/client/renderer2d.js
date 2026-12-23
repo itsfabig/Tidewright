@@ -15,6 +15,7 @@ import { modelDims } from './gfx/shipform.js';
 import * as Sim from '../sim/index.js';
 import { SAFE_RADIUS, DOCK_RADIUS } from '../world/map.js';
 import { SALVAGE_WORK } from '../config/entdeckungen.js';
+import { NESTS } from '../config/truppen.js';
 import { weatherAt } from '../world/weather.js';
 import { drawRain } from './rain.js';
 
@@ -210,6 +211,12 @@ export function createRenderer2D(canvas, { banner, vignette }) {
     }
     ctx.fillStyle = '#8a5a2b';
     for (const c of state.crates ?? []) ctx.fillRect(c.x - 4, c.y - 4, 8, 8);
+    for (const n of state.nests ?? []) {
+      const own = n.kind === 'lager';
+      ctx.strokeStyle = own ? 'rgba(124,224,163,.8)' : 'rgba(255,110,85,.8)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(n.land.x, n.land.y, NESTS.radius, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = own ? '#7ce0a3' : '#16110d'; ctx.fillRect(n.x, n.y - 60, 44, 28); ctx.fillRect(n.x - 4, n.y - 60, 4, 70);
+    }
     for (const s of state.sites ?? []) {
       ctx.save(); ctx.translate(s.x, s.y);
       ctx.strokeStyle = 'rgba(255,216,115,.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, SALVAGE_WORK.radius, 0, Math.PI * 2); ctx.stroke();

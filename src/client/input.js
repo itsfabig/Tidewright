@@ -37,6 +37,7 @@ export function createInput(canvas) {
     if (k === 'KeyR') handlers.restart?.();
     if (k === 'KeyM') handlers.mute?.();
     if (k === 'KeyN') handlers.chart?.();
+    if (k === 'KeyT') handlers.troops?.();
     if (k === 'Digit1' || k === 'Numpad1') ammo = 'round';
     if (k === 'Digit2' || k === 'Numpad2') ammo = 'chain';
     if (k === 'Digit3' || k === 'Numpad3') ammo = 'grape';

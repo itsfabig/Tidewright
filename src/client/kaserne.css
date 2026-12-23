@@ -1,0 +1,53 @@
+/* =====================================================================
+   KASERNE (kaserne.js) und die Leiste der Truppen auf See (troopbar.js).
+   Der Rahmen kommt aus werkstatt.css, die Materialliste aus hafen.css.
+   ===================================================================== */
+.ws-screen[data-type=kaserne]{--trade:#a8382c}
+.ks-page{padding-top:12px}
+.ks-page>.ws-paper{margin-top:0}
+.ks-big{font:700 24px Cinzel,Georgia,serif;color:#7a4d08}
+.ks-tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:4px 0 8px}
+.ws-paper button.ks-tier{display:flex;flex-direction:column;align-items:center;gap:2px;height:auto;padding:6px 4px 8px;color:#33200f;text-shadow:none;background:rgba(255,248,226,.55);border:1px solid #b2905c;box-shadow:none}
+.ws-paper button.ks-tier.on{border-color:var(--trade);background:#fff3cf;box-shadow:inset 0 -5px 0 var(--trade)}
+.ks-tier b{font-size:14.5px}
+.ks-tier small{font-size:12px;font-weight:500;line-height:1.25;color:var(--muted)}
+.ks-tier.shut .ks-man{filter:grayscale(1) opacity(.6)}
+.ks-man svg{display:block;height:84px;margin:auto}
+.ks-now{display:flex;align-items:center;gap:14px;margin-bottom:8px}
+.ks-now>div:last-child{flex:1;min-width:0}
+.ks-now b{display:block;font-size:17px}
+.ks-now span{font-size:14px}
+.ks-now .ks-man svg{height:96px}
+.ks-raid{margin-bottom:8px}
+.ks-cost{margin:0 0 8px}
+.ks-ship{margin-top:6px}
+.ks-load{display:grid;grid-template-columns:minmax(0,1fr) 48px 48px auto;align-items:center;gap:6px;padding:4px 0 4px 12px;font-size:14.5px}
+.ks-load small{display:block;font-size:12.5px;color:var(--muted)}
+.ks-load button{padding:0 8px;white-space:nowrap}
+.ks-ports{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:6px;margin:0;padding:0;list-style:none}
+.ks-ports li{padding:7px 10px;border:1px solid #b2905c;border-radius:5px;background:rgba(255,248,226,.55)}
+.ks-ports li.on{border-color:var(--trade);box-shadow:inset 5px 0 0 var(--trade)}
+.ks-ports small{display:block;font-size:12.5px;line-height:1.3;color:var(--muted)}
+@media(max-width:760px){.ws-screen[data-type=kaserne] .ws-cols{grid-template-columns:minmax(0,1fr)}}
+
+/* ---- Auf See: was die Truppen gerade tun können, an der Stelle der Einführung ---- */
+#troopBar{position:absolute;left:50%;top:66px;transform:translateX(-50%);z-index:13;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 12px;width:max-content;max-width:min(520px,calc(100% - 640px));padding:7px 8px 7px 14px;border-radius:5px;border:1px solid var(--brass);background:rgba(43,24,10,.94);color:var(--ink);font-size:14px;line-height:1.3;pointer-events:none}
+#troopBar[hidden],#troopBar button[hidden],#troopBar i[hidden]{display:none}
+#troopBar b{display:block;font-size:15px}
+#troopBar span{color:var(--muted)}
+#troopBar em{font-style:normal;font-weight:700;color:#ffd873}
+#troopBar .gut em{color:#b7e08a}#troopBar .schlecht em{color:#ff9a80}
+#troopBar button{pointer-events:auto;min-height:44px;padding:0 16px;font-size:15px;white-space:nowrap}
+#troopBar i{grid-column:1/-1;height:7px;min-width:220px;border-radius:4px;background:#1b0e05;overflow:hidden}
+#troopBar i u{display:block;width:0;height:100%;background:linear-gradient(#ffb08a,#b9382a)}
+#troopBar.alarm{border-color:var(--red);background:rgba(122,28,16,.95)}
+#stage:has(#troopBar:not([hidden])) :is(#guide,#siteBar){visibility:hidden}
+@media(max-height:640px){body:not(.touch) #troopBar{top:60px}}
+@media(max-width:1000px){body:not(.touch) #troopBar{left:calc(50% + 85px);max-width:calc(100% - 200px)}}
+@media(orientation:landscape){body.touch #troopBar{left:calc(50% + 10px);top:auto;bottom:calc(40px + env(safe-area-inset-bottom));max-width:calc(100% - 510px);font-size:12.5px;padding:5px 6px 5px 10px;gap:2px 8px}body.touch #troopBar b{font-size:13.5px}}
+@media(orientation:portrait){
+  body.touch #troopBar{top:auto;bottom:calc(345px + env(safe-area-inset-bottom));max-width:calc(100% - 16px);font-size:13px}
+  body.touch .ruhig #troopBar,body.touch .ruhig~#troopBar{bottom:calc(250px + env(safe-area-inset-bottom))}
+  body.touch #seaStatus .truppen{display:none}
+}
+.chart-legend .nest{height:8px;border-radius:0;background:#16110d;border:1px solid #ff8a70}

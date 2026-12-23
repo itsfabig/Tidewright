@@ -9,7 +9,7 @@ import * as Army from '../src/army/troops.js';
 import { TROOPS, BARRACKS, ARMY_RULES, BOARDING, NESTS } from '../src/config/truppen.js';
 import { SHIP_RULES } from '../src/config/schiffe.js';
 import { MAP, isletById } from '../src/world/map.js';
-import { restoreWorkshops } from '../src/craft/workshop.js';
+import { restoreWorkshops, canMake } from '../src/craft/workshop.js';
 import { startServer, sanitizePortRequest } from '../server/index.mjs';
 
 const HOUR = 3600000, T0 = 1e9;
@@ -286,4 +286,25 @@ test('Speichern: Unsinn wird verworfen, alte Spielstände bekommen eine leere Ar
   assert.deepEqual(restoreWorkshops({ v: 4, nextId: 1, shops: [], crew: null }).troops, Army.emptyTroops());
   const t = Army.restoreTroops({ home: 'atlantis', level: 9, camp: { 1: -4, 2: 3, 9: 5 }, queue: { tier: 7, qty: 3 }, raid: { islet: 'nirgends' }, aboard: { a: { 1: 0 } } });
   assert.deepEqual([t.home, t.level, t.camp, t.queue, t.raid, t.aboard], [null, 0, { 2: 3 }, null, null, {}]);
+});
+
+test('Leiste auf See: nennt, was geht oder fehlt, und drängt sich bei fremden Händlern nicht auf', async () => {
+  const { troopHint, troopBanner } = await import('../src/client/troopbar.js');
+  const entern = { n: 10, fight: null, attacked: null, action: { kind: 'entern', target: 'h1', name: 'Brigg Anna', own: 26, enemy: 9, odds: 'gut', ready: false, why: 'Näher heran, längsseits gehen.' } };
+  assert.equal(troopHint(null), null);
+  assert.equal(troopHint(entern, { enemyId: 'h2' }), null, 'nur im Vorbeifahren');
+  assert.match(troopHint(entern, { enemyId: 'h1' }).text, /längsseits/);
+  assert.equal(troopHint(entern, { enemyId: 'h1' }).ready, false);
+  const ready = { ...entern, action: { ...entern.action, ready: true, why: null } };
+  assert.deepEqual([troopHint(ready).ready, troopHint(ready).text], [true, 'Kraft 26 gegen 9']);
+  assert.equal(troopHint(ready, { auto: true }), null, 'unter dem Steuermann nicht');
+  assert.ok(troopHint({ ...entern, attacked: { p: 0.4, name: 'Seeteufel' } }, { auto: true }).alarm, 'ein Überfall wird immer gezeigt');
+  assert.equal(troopBanner({ type: 'captured', ship: 'h1', by: 'p2', name: 'Anna', fell: 0 }, String), null, 'Sache anderer Spieler');
+  assert.match(troopBanner({ type: 'captured', ship: 'h1', by: 'player', name: 'Anna', fell: 1 }, String)[1], /1 deiner Leute ist gefallen/);
+});
+
+test('Alte Werkstätten: Waffen sind nur frei, wo schon Kanonen freigeschaltet waren', () => {
+  const smith = nodes => restoreWorkshops({ v: 2, nextId: 2, shops: [{ id: 1, port: 'eisenfels', type: 'schmiede', nodes }] }).shops[0];
+  assert.ok(!canMake(smith(['h1']), 'waffen'));
+  assert.ok(canMake(smith(['h1', 'h2']), 'waffen'));
 });

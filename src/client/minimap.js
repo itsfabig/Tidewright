@@ -103,6 +103,21 @@ export function drawSites(ctx, k, state, scale = 1) {
   ctx.restore();
 }
 
+/** Piratennester (schwarze Flagge) und das eigene Lager an Land (grüne Flagge), je am Landeplatz */
+export function drawNests(ctx, k, state, scale = 1) {
+  ctx.save();
+  for (const n of state.nests ?? []) {
+    const x = n.land.x * k, y = n.land.y * k, r = (3.2 + n.level * 0.6) * scale, own = n.kind === 'lager';
+    ctx.strokeStyle = '#fff3c4'; ctx.lineWidth = 1.2 * scale;
+    ctx.beginPath(); ctx.moveTo(x, y + r); ctx.lineTo(x, y - r * 1.6); ctx.stroke();
+    ctx.fillStyle = own ? '#7ce0a3' : '#16110d'; ctx.strokeStyle = own ? '#0c3a22' : '#ff8a70'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.rect(x, y - r * 1.6, r * 2, r * 1.4); ctx.fill(); ctx.stroke();
+    if (own) continue;
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x + r, y - r * 0.95, r * 0.38, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
 /** Ziel der Postfahrt: pulsierender grüner Kreis */
 export function drawTarget(ctx, k, p, r = 7) {
   ctx.strokeStyle = '#7ce0a3'; ctx.lineWidth = 2;
@@ -174,6 +189,7 @@ export function createMinimap(card, map, { onOpen } = {}) {
     ctx.drawImage(base, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawWeather(ctx, k, state);
+    drawNests(ctx, k, state);
     drawSites(ctx, k, state);
     if (target) drawTarget(ctx, k, target);
     const me = state.ships.find(s => s.id === 'player');

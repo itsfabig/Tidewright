@@ -133,10 +133,10 @@ function fromNodes(d) {
   return { levels, perks: {}, xp: {}, upgrade: n ? { ...n, started: u.started, until: u.until, old: true } : null };
 }
 
-/** Der alte Zweig Handwerk schaltete Rezepte frei, heute tun das die Fachlinien: Was freigeschaltet war, bleibt es */
+/** Der alte Zweig Handwerk schaltete Rezepte frei, heute tun das die Fachlinien: Was freigeschaltet war, bleibt es. Waffen gab es damals noch nicht. */
 function keepRecipes(shop) {
   for (const [item, [craft, level]] of Object.entries(WORKSHOP_TYPES[shop.type]?.needs ?? {})) {
-    if (levelOf(shop, 'ausbeute') >= (item === 'kanone' ? 3 : 1)) shop.xp[craft] = Math.max(shop.xp[craft] ?? 0, craftWork(level));
+    if (levelOf(shop, 'ausbeute') >= (item === 'kanone' || item === 'waffen' ? 3 : 1)) shop.xp[craft] = Math.max(shop.xp[craft] ?? 0, craftWork(level));
   }
 }
 

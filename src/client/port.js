@@ -1,6 +1,6 @@
 // =====================================================================
 // HAFEN im Browser: Markt, Aufträge, Werft und Ausrüstung. Werkstätten
-// (workshop.js), Mannschaft (mannschaft.js) und Taverne (tavern.js) bringen ihre Seiten selbst mit.
+// (workshop.js), Mannschaft (mannschaft.js), Kaserne (kaserne.js) und Taverne (tavern.js) bringen ihre Seiten selbst mit.
 //
 // Aufbau: Kopf (Stadt, Schiff, Gold), Navigation mit allen Orten und
 // „Auslaufen“, daneben die Seite. Kopf und Navigation bleiben immer stehen.
@@ -22,7 +22,9 @@ import { GOODS, MOOD, SHIP_RUM } from '../config/wirtschaft.js';
 import { SHIP_TYPES, SHIP_RULES, insuranceCost, insurancePays, resaleValue, builtIn, insurable, freeCover, sellable } from '../config/schiffe.js';
 import { createWorkshopScreen, newsView } from './workshop.js';
 import { createCrewScreen, crewNews } from './mannschaft.js';
+import { createBarracksScreen, troopNews } from './kaserne.js';
 import { createTavernScreen, tavernNews } from './tavern.js';
+import { armySize } from '../army/troops.js';
 import { titleOf, hintOf } from '../pve/daily.js';
 import { moodSpeed } from '../world/economy.js';
 
@@ -37,7 +39,7 @@ const CATEGORY = {
   nahrung: 'Nahrung', rohstoff: 'Rohstoffe', bauteil: 'Bauteile', handelsware: 'Handelswaren', munition: 'Munition', proviant: 'Proviant',
 };
 const CARGO = new Set(['nahrung', 'rohstoff', 'bauteil', 'handelsware']);
-// Orte im Hafen: [id, Name, Bild]. workshop, crew und tavern sind eigene Bildschirme (screens)
+// Orte im Hafen: [id, Name, Bild]. workshop, crew, barracks und tavern sind eigene Bildschirme (screens)
 const NAV = [
   ['market', 'Markt', '<path d="M4 9h16l-1.5-5h-13z"/><path d="M5 11h2v9H5zM17 11h2v9h-2zM7 14h10v6H7z"/>'],
   ['jobs', 'Aufträge', '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path class="l" d="M9 8h6M9 12h6"/>'],
@@ -45,9 +47,10 @@ const NAV = [
   ['equip', 'Ausrüstung', '<circle cx="7.5" cy="16" r="4.5"/><circle cx="16.5" cy="16" r="4.5"/><circle cx="12" cy="8" r="4.5"/>'],
   ['workshop', 'Werkstätten', '<path d="M4 4h11l4 3-4 3H4z"/><path d="M8 11h4v10H8z"/>'],
   ['crew', 'Mannschaft', '<circle cx="8.5" cy="7.5" r="3.8"/><path d="M1.5 20c0-5 3-7.5 7-7.5s7 2.5 7 7.5z"/><circle cx="17" cy="9" r="2.8"/><path d="M17 13c3 0 5.5 2 5.5 6h-5c0-2.5-.8-4.3-2-5.5z"/>'],
+  ['barracks', 'Kaserne', '<path d="M5 2h2v20H5z"/><path d="M8 3h12l-3 4 3 4H8z"/><path class="l" d="M11 21l8-7M19 21l-8-7"/>'],
   ['tavern', 'Taverne', '<path d="M5 7h11v14H5z"/><path class="l" d="M16 10h2.5a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H16"/><circle cx="7" cy="6" r="2.6"/><circle cx="11" cy="5" r="3"/><circle cx="14.5" cy="6.3" r="2.2"/>'],
 ];
-const NAV_AWAY = new Set(['yard', 'equip', 'crew']);          // gibt es nur dort, wo das Schiff liegt
+const NAV_AWAY = new Set(['yard', 'equip', 'crew', 'barracks']);          // gibt es nur dort, wo das Schiff liegt
 
 /** Restzeit als Text: 45 s, 3:05 min, 2 h 10 min */
 export function fmtLeft(ms) {
@@ -318,7 +321,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
   const withData = (e, d) => { Object.assign(e.dataset, d); return e; };
   const share = (from, until) => `${Math.max(0, Math.min(100, 100 * (serverNow() - from) / Math.max(1, until - from)))}%`;
 
-  // Eigene Bildschirme. place: null (Hafenfenster) | 'workshop' | 'crew' | 'tavern'
+  // Eigene Bildschirme. place: null (Hafenfenster) | 'workshop' | 'crew' | 'barracks' | 'tavern'
   const ui = {
     el, fmt, fmtLeft, btn, act, gold, count, market,
     data: () => data, busy: () => busy, render, message: () => ({ text: message, bad }), clearMessage: () => { message = ''; },
@@ -338,7 +341,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     left: (until, prefix = '') => withData(el('span', { className: 'ws-left' }, prefix + fmtLeft(until - serverNow())), { until: String(until), prefix }),
     bar: (from, until) => withData(el('div', { className: 'ws-prog' }, el('i', { style: `width:${share(from, until)}` })), { from: String(from), until: String(until) }),
   };
-  const screens = { workshop: createWorkshopScreen(ui), crew: createCrewScreen(ui), tavern: createTavernScreen(ui) };
+  const screens = { workshop: createWorkshopScreen(ui), crew: createCrewScreen(ui), barracks: createBarracksScreen(ui), tavern: createTavernScreen(ui) };
   const enter = id => { place = id; message = ''; screens[id].open(); render(); };
   const openWorkshop = () => enter('workshop'), openTavern = view => { enter('tavern'); if (view) screens.tavern.show(view); };
 
@@ -553,6 +556,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     body.replaceChildren(...[
       remote() ? null : tip(),
       crewNews({ el, btn, act }, data.crew, ui.openCrew),
+      troopNews({ el, btn, act }, data.barracks?.news, () => { enter('barracks'); if (town) visit(null); }),
       tavernNews({ el, btn, act }, data.tavern?.news),
       newsView({ el, fmt, btn, act }, data.workshop?.news, openWorkshop),
       tab === 'market' ? marketView() : tab === 'jobs' ? jobsView() : tab === 'yard' ? yardView() : equipView(),
@@ -584,7 +588,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       jobs: data.workshop?.daily?.list.some(j => j.done && !j.paid) && 'Belohnung abholen',
       yard: why.length > 0 && broken > 0 && 'Reparieren', equip: why.length > broken && 'Fehlt zum Auslaufen',
     };
-    const number = { workshop: data.workshop?.shops?.length, crew: data.crew?.list.length, tavern: data.tavern?.captains.length };
+    const number = { workshop: data.workshop?.shops?.length, crew: data.crew?.list.length, barracks: data.barracks && armySize(data.barracks), tavern: data.tavern?.captains.length };
     const active = away ? place : tab;
     nav.replaceChildren(
       ...NAV.filter(([id]) => !(remote() && NAV_AWAY.has(id)) && (!screens[id] || id === 'workshop' || data[id])).map(([id, label, icon]) => {
@@ -667,7 +671,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       busy = false;
       if (msg.error) { message = msg.error; bad = true; }
       else {
-        data = { profile: msg.profile, port: msg.port, home: msg.home ?? msg.port?.id, towns: msg.towns ?? [], market: msg.market, board: msg.board, workshop: msg.workshop, crew: msg.workshop?.crew ?? null, tavern: msg.tavern, orders: msg.orders ?? [], forecast: msg.forecast ?? [], mail: msg.mail ?? null };
+        data = { profile: msg.profile, port: msg.port, home: msg.home ?? msg.port?.id, towns: msg.towns ?? [], market: msg.market, board: msg.board, workshop: msg.workshop, crew: msg.workshop?.crew ?? null, barracks: msg.workshop?.troops ?? null, army: msg.army ?? null, tavern: msg.tavern, orders: msg.orders ?? [], forecast: msg.forecast ?? [], mail: msg.mail ?? null };
         if (msg.workshop?.now) clockOffset = msg.workshop.now - Date.now();
         refreshAsked = false;
         message = msg.message || note; note = ''; if (!quiet) bad = false;

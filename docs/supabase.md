@@ -232,6 +232,18 @@ Die Migration bucht eigenes Baumaterial und den Schiffskauf angemeldeter Spieler
 
 Ohne sie läuft das Spiel weiter. Eigenes Baumaterial bucht der Server dann in mehreren Schritten statt in einem ab, und Reparaturen verbrauchen so viel wie früher. Gäste haben alles sofort.
 
+## Migration 13 einspielen: Armee
+
+Die Migration bringt die neue Ware Waffen in die Datenbank und bucht geenterte Schiffe angemeldeter Spieler samt Ladung in einem Schritt. Kaserne und Truppen selbst brauchen keine neue Tabelle, sie liegen beim Spielstand der Werkstätten. Spielstände bleiben unverändert. Voraussetzung sind die Migrationen 1 bis 9 und 11.
+
+1. Neueste Dateien holen (**Fetch origin** bzw. **Pull origin**).
+2. Inhalt von `supabase/migrations/20261231000000_truppen.sql` komplett kopieren.
+3. Im Supabase-Dashboard **SQL Editor** → **New query**, einfügen, **Run**.
+4. Unten sollte **Success. No rows returned** stehen.
+5. Den Spielserver neu starten.
+
+Ohne sie laufen Kaserne, Landratten, Musketiere und Piratennester trotzdem. Waffen lassen sich dann aber nicht lagern, und für ein geentertes Schiff gibt es immer Gold statt des Schiffs. Gäste haben alles sofort.
+
 ### So spielt sich die offene Welt
 
 - **Fünf Inseln** mit eigenem Charakter: Port Royal (Hauptstadt: Rum, Zigarren, Kleidung, Proviant), Eichenholm (Holz, Planken, Hanf, Holzkohle, Rumpfteile), Eisenfels (Erz, Eisen, Kanonen, Werkzeug, Kugeln), Zuckerbucht (Zucker, Tabak, Baumwolle, Getreide, Tuch) und Fischerhuk (Fisch, Getreide, Segeltuch, Tuch, Proviant). Von Rand zu Rand segelt man etwa 5 bis 10 Minuten.

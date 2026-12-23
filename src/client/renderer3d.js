@@ -44,6 +44,7 @@ import { SUN } from './gfx/common.js';
 import { MOODS, setComic, dress } from './gfx/comic.js';
 import { createIslandShape } from './gfx/coast.js';
 import { reefShape } from './gfx/sights.js';
+import { NESTS } from '../config/truppen.js';
 import { createWater, coastTexture, createSky, createReflection, skyEnvironment, SKY_COLORS } from './gfx/water.js';
 import { swellAt } from './gfx/sea.js';
 import { CHASE, VIEWS, savedView, saveView, glanceFor, chasePose } from './view.js';
@@ -709,6 +710,10 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
     if (!observer || cam.dist < 6000) for (const o of [...map.islets, ...map.reefs]) label(o.x, o.patches ? 14 : 75, o.y, o.name, '#d9ece6', 1300);
     ctx.font = '700 13px Barlow, sans-serif';
     for (const s of state.sites ?? []) label(s.x, 40, s.y, s.kind === 'schatz' ? 'Schatz' : 'Wrack', '#ffd873', 2200);
+    for (const n of state.nests ?? []) {
+      const own = n.kind === 'lager', left = n.state === 'kampf' ? `noch ${n.left < 60 ? '< 1' : Math.ceil(n.left / 60)} min` : 'abholen';
+      label(n.land.x, 58, n.land.y, own ? `Deine Truppen (${left})` : NESTS.levels[n.level].name, own ? '#9ff0bd' : '#ff9f88', 2200);
+    }
   }
 
   /** Beobachter: Punkt über jedem Schiff (aus der Ferne sonst kaum zu sehen), Rahmen um das gewählte */
