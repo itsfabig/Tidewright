@@ -35,13 +35,10 @@ const HTML = `
       <button type="button" data-repair="hull">Rumpf <small></small></button>
       <button type="button" data-repair="rig">Takel <small></small></button>
     </div>
-    <div class="tGroup tUtil">
-      <button type="button" data-act="pause" aria-label="Pause">II</button>
-      <button type="button" data-act="mute" aria-label="Ton an oder aus">♪</button>
-      <button type="button" data-act="fullscreen" aria-label="Vollbild">⛶</button>
-      <button type="button" data-act="camera" aria-label="Kamera zurücksetzen">⟲</button>
-      <button type="button" data-act="menu" aria-label="Optionen: Kamera, Grafik, Ton">☰</button>
-    </div>
+  </div>
+  <div class="tGroup" id="tUtil">
+    <button type="button" data-act="pause" aria-label="Pause">II</button>
+    <button type="button" data-act="menu" aria-label="Optionen: Kamera, Grafik, Ton, Vollbild">☰</button>
   </div>
   <div id="tLeft">
     <div id="tPortRow">
@@ -63,7 +60,7 @@ const HTML = `
     </div>
     <button type="button" class="tFire" data-fire="starboard"><b>Steuerbord</b><small></small></button>
   </div>
-  <div id="tInfo"><span></span><small></small></div>
+  <div id="tInfo"><span></span></div>
   <div id="tHint">Handy quer halten für mehr Übersicht</div>`;
 
 export function createTouch({ input, renderer, stage, canvas, canPause = false }) {
@@ -94,10 +91,9 @@ export function createTouch({ input, renderer, stage, canvas, canPause = false }
       fire: { port: q('[data-fire="port"]'), starboard: q('[data-fire="starboard"]') },
       rudder: q('#tRudder'), rudderShip: q('#tRudder i'), rudderThumb: q('#tRudder b'),
       aim: q('#tAim .track'), aimThumb: q('#tAim i'), aimTxt: q('#tAim span'),
-      sailTxt: q('#tSail span'), info: q('#tInfo span'), status: q('#tInfo small'),
+      sailTxt: q('#tSail span'), info: q('#tInfo span'),
     };
     if (!canPause) q('[data-act="pause"]').remove();
-    if (!document.fullscreenEnabled) q('[data-act="fullscreen"]').remove();
 
     // Text im Start-Overlay passend zur Bedienung
     const ovText = document.getElementById('ovText');
@@ -125,9 +121,6 @@ export function createTouch({ input, renderer, stage, canvas, canPause = false }
       if (d.repair) input.press.repair(d.repair);
       if (d.ability) input.press.ability(d.ability);
       if (d.act === 'pause') input.press.handler('pause');
-      if (d.act === 'mute') input.press.handler('mute');
-      if (d.act === 'camera') renderer.camera?.reset();
-      if (d.act === 'fullscreen') toggleFullscreen();
       if (d.act === 'menu') input.press.handler('menu');
       b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit');   // kurzes Aufblinken
       navigator.vibrate?.(d.fire ? 25 : 8);
@@ -135,17 +128,6 @@ export function createTouch({ input, renderer, stage, canvas, canPause = false }
     // Kein Klick-Ereignis hinterher (sonst würden Fokus-Ringe und doppelte Aktionen stören)
     root.addEventListener('click', e => e.preventDefault());
     root.addEventListener('contextmenu', e => e.preventDefault());
-  }
-
-  async function toggleFullscreen() {
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else {
-        await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
-        await screen.orientation?.lock?.('landscape').catch(() => {});
-      }
-    } catch { /* Browser hat abgelehnt, egal */ }
-    setTimeout(() => renderer.resize(), 200);
   }
 
   /** Zieht ein Bedienfeld mit einem Finger: onMove(relX, relY) mit 0..1, onEnd() beim Loslassen */
@@ -270,14 +252,15 @@ export function createTouch({ input, renderer, stage, canvas, canPause = false }
     ui.repair.forEach(b => {
       const r = p.repair[b.dataset.repair];
       b.classList.toggle('busy', r.t > 0);
-      b.classList.toggle('on', r.t === 0 && r.cd === 0 && r.charges > 0);
+      b.classList.toggle('noetig', b.dataset.repair === 'hull' ? p.structure < p.structureMax || !!p.leaks || p.water > 0 || p.fire > 0 : p.sails < p.sailsMax || p.masts.some(m => !m.up || m.jury));
+      b.classList.toggle('wait', r.t === 0 && (r.cd > 0 || !r.charges));
       set(b.lastElementChild, 'textContent', r.t > 0 ? `${Math.ceil(r.t)} s` : r.cd > 0 ? `${Math.ceil(r.cd)} s` : `×${r.charges}`);
     });
     ui.ability.forEach(b => {
       const a = p.abilities[b.dataset.ability];
       b.classList.toggle('busy', a.t > 0);
-      b.classList.toggle('on', a.t === 0 && a.cd === 0);
-      set(b.lastElementChild, 'textContent', a.t > 0 ? `${Math.ceil(a.t)} s` : a.cd > 0 ? `${Math.ceil(a.cd)} s` : 'bereit');
+      b.classList.toggle('wait', a.t === 0 && a.cd > 0);
+      set(b.lastElementChild, 'textContent', a.t > 0 ? `${Math.ceil(a.t)} s` : a.cd > 0 ? `${Math.ceil(a.cd)} s` : '');
     });
     set(ui.sailTxt, 'textContent', `${Math.round(p.sailTarget * 100)} %`);
     ui.rudderShip.style.left = (50 + p.rudder * 40) + '%';
@@ -287,8 +270,6 @@ export function createTouch({ input, renderer, stage, canvas, canPause = false }
     const pos = Sim.pointOfSail(p, state.wind);
     set(ui.info, 'textContent', `${fmt(p.speed * C.knots)} kn · ${pos.label}`);
     ui.info.classList.toggle('warn', pos.key === 'irons');
-    const net = document.getElementById('netStatus');
-    set(ui.status, 'textContent', net ? net.textContent : '');
   }
 
   return { update, enable };

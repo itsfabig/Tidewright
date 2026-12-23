@@ -18,11 +18,6 @@ body{background:var(--seams),var(--grain),linear-gradient(#3a2414,#22140a) fixed
 h1,header button{display:none}                     /* Grafik und Ton stehen in den Optionen */
 body:not(.touch){overflow:hidden}
 body:not(.touch) #stage{position:fixed;inset:0;height:auto;min-height:0;border-radius:0;box-shadow:none}
-body:not(.touch) header{position:fixed;right:14px;bottom:8px;z-index:6;padding:0;margin:0;max-width:calc(50% - 446px);pointer-events:none}
-body:not(.touch) header p{font-size:12.5px;line-height:1.3;text-align:right;color:var(--ink);text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.7)}
-/* Neben dem Hafenfenster schmaler, bei wenig Platz weg: Gold steht auch im Fenster */
-body:not(.touch):has(#stage.docked) header{max-width:calc(50% - 430px)}
-@media(max-width:1160px){body:not(.touch):has(#port:not([hidden])) header{display:none}}
 body>main>#controls{display:none}
 
 /* ---- Holztafel: Grundlage aller Karten ---- */
@@ -39,24 +34,14 @@ body>main>#controls{display:none}
 .val.good{color:var(--ok)}
 
 /* ---- Wind und Seekarte ---- */
-#windCard{width:124px;padding:10px 8px 8px}
-#windCard .lbl{display:none}
-#compass{width:96px;height:96px}
 #compass .rim{fill:#e9d8b0;stroke:var(--brass);stroke-width:5}
 #compass text{fill:#5a3b1d;text-shadow:none}
 #compass #windArrow{fill:#2d6f95;stroke:#173f57;stroke-width:.8}
 #compass #shipNeedle{fill:#8f2e1d;stroke:#3c1008}
-#windTxt{font-size:13px;line-height:1.25}
-#wxTxt{font-size:13px;font-weight:700;color:#f3cd74}
 #wxTxt:empty{display:none}
 #wxTxt.bad{color:#ff9a80}
 .port-weather{margin:0;padding:0 0 6px;font-size:14px;color:#f0dcb2}
 .port-weather b{color:#ff9a80}
-#mapCard{left:148px;width:158px;padding:10px}
-#mapCard canvas{border-radius:3px;box-shadow:0 0 0 2px var(--brass),0 0 0 3px #1b0e05}
-#mapCard .lbl{font-size:9.5px;margin-top:6px;white-space:nowrap;letter-spacing:-.01em}
-#seaStatus{border-radius:5px;color:var(--ink);padding:5px 16px;text-shadow:0 1px 1px #000}
-#seaStatus.safe{color:var(--ok)}
 #guide{border-radius:5px;border-color:var(--brass);color:var(--ink);text-shadow:0 1px 1px #000}
 #guide b,.port-tip b{color:#f3cd74}
 
@@ -78,29 +63,11 @@ body>main>#controls{display:none}
 .ship .bar span b{display:inline;font-size:inherit;color:inherit}
 .status{min-height:0;line-height:1.3}
 .status:empty{display:none}
-#shipsCard{width:226px;padding:12px 14px}
 .ship+.ship{border-top:1px solid rgba(0,0,0,.55);box-shadow:inset 0 1px 0 rgba(255,220,165,.16)}
-body:not(.touch) #shipsCard{display:contents}
-body:not(.touch) #shipsCard::before{content:none}
-body:not(.touch) .ship:not([hidden]){position:absolute;width:186px;margin:0;padding:7px 11px 8px;border-radius:7px;pointer-events:none;color:var(--ink);text-shadow:0 1px 1px rgba(0,0,0,.7);
-  background:var(--grain),linear-gradient(180deg,#6a4427,#4b2e1a 55%,#3c2413);border:1px solid #1b0e05;box-shadow:inset 0 1px 0 rgba(255,220,165,.28),inset 0 -2px 3px rgba(0,0,0,.45),0 3px 9px rgba(0,0,0,.45)}
-body:not(.touch) #pPanel{left:12px;bottom:12px}
-body:not(.touch) #ePanel{right:12px;top:12px}
-body:not(.touch) #stage.docked .ship{display:none}
-body:not(.touch) .ship>b{font-size:13px}
-body:not(.touch) .ship .row{grid-template-columns:22px minmax(0,1fr);gap:9px;margin-top:3px}
-body:not(.touch) .diag{width:22px;height:52px}
-body:not(.touch) .ship .bar{margin-top:3px}
-body:not(.touch) .ship .bar:first-child{margin-top:0}
 
 /* ---- Steuerstand: Breitseiten und Visier, darunter eine Leiste aus Feldern ---- */
-#helmCard{width:max-content;padding:8px 14px 9px;gap:6px 14px;align-items:center;
-  grid-template-columns:104px 1fr 62px 1fr 104px;grid-template-areas:"speed port aim star sail" "speed slots slots slots sail"}
 #helmCard .lbl{font-size:11px;line-height:1.25;white-space:nowrap}
-.h-speed{grid-area:speed}.h-aim{grid-area:aim;text-align:center}.h-sail{grid-area:sail;display:grid;gap:4px}.slots{grid-area:slots}
-#rlPort{grid-area:port}#rlStar{grid-area:star}
 #helmCard .val{font-size:15px;line-height:1.1;white-space:nowrap}
-#speedTxt{font-size:22px!important;color:var(--brass);margin-bottom:3px}
 #helmCard #posTxt{white-space:normal;color:var(--ink)}#helmCard #posTxt.good{color:var(--ok)}#helmCard #posTxt.warn{color:var(--red)}
 #sailPips,#rudder{margin:0}
 #sailPips i,#rudder{background:#1f1208;box-shadow:inset 0 1px 2px #000}
@@ -112,13 +79,13 @@ body:not(.touch) .ship .bar:first-child{margin-top:0}
 .reload .lbl{display:flex;justify-content:space-between;gap:8px}.reload .lbl b{color:var(--ink)}
 
 .slots,.slots>div{display:flex;gap:4px}.slots{gap:14px;justify-content:center}
-.slot{position:relative;width:67px;height:50px;border-radius:5px;border:1px solid #1b0e05;background:rgba(20,10,3,.55);box-shadow:inset 0 1px 3px rgba(0,0,0,.7);overflow:hidden;color:var(--muted);text-align:center}
+.slot{position:relative;width:70px;height:50px;border-radius:5px;border:1px solid #1b0e05;background:rgba(20,10,3,.55);box-shadow:inset 0 1px 3px rgba(0,0,0,.7);overflow:hidden;color:var(--muted);text-align:center}
 .slot>*{position:relative}
 .slot i{position:absolute;inset:auto 0 0 0;height:0;background:rgba(217,162,74,.34)}
 .slot kbd{position:absolute;left:3px;top:3px;min-width:15px;padding:0 3px;border-width:1px;border-radius:3px;font-size:10px;line-height:13px}
 .slot svg{display:block;width:23px;height:23px;margin:7px auto 0;fill:currentColor}
 .slot svg .l{fill:none;stroke:currentColor;stroke-width:2.2}
-.slot b{display:block;font-size:10.5px;line-height:14px;font-weight:600;letter-spacing:-.01em;white-space:nowrap}
+.slot b{display:block;font-size:10.5px;line-height:14px;font-weight:600;letter-spacing:-.02em;white-space:nowrap}
 .slot span{position:absolute;right:4px;top:2px;font-size:11px;font-weight:700;line-height:14px;color:var(--ink)}
 .slot.ready{color:var(--ink);border-color:#5d8b43}.slot.ready i{background:rgba(126,176,92,.3)}
 .slot.active{color:#fff3cf;border-color:var(--brass)}.slot.active i{background:rgba(240,199,94,.5)}
@@ -126,20 +93,6 @@ body:not(.touch) .ship .bar:first-child{margin-top:0}
 .slot.on span{color:var(--dark)}
 .slot.empty{opacity:.75}.slot.empty span{color:var(--red)}
 .slot.on.empty{opacity:1;background:linear-gradient(#b8452f,#7f2817);color:#fff}.slot.on.empty span{color:#fff}
-
-@media(min-width:701px) and (max-width:1150px){body:not(.touch) #stage:not(.docked) #seaStatus{left:318px;transform:none;max-width:calc(100% - 566px)}}
-/* Schmales Fenster: eigenes Schiff über den Steuerstand, Kontozeile weg */
-@media(max-width:1270px){
-  body:not(.touch) #pPanel{bottom:122px}
-  body:not(.touch) header{right:14px;bottom:122px;max-width:260px}
-}
-@media(max-width:700px){
-  #mapCard{left:auto;right:12px;top:12px;width:120px}#windCard{width:104px}
-  body:not(.touch) #ePanel{top:158px}
-  #helmCard{width:calc(100% - 16px);bottom:8px;padding:8px;gap:6px 8px;grid-template-columns:1fr 56px 1fr;grid-template-areas:"speed . sail" "port aim star" "slots slots slots"}
-  .slots{gap:6px;justify-content:space-between}.slots>div{gap:2px;flex:3}.slots>#repChips{flex:2}.slot{width:auto;flex:1;min-width:0}.slot b{font-size:9px}
-  body:not(.touch) #pPanel,body:not(.touch) header{bottom:168px}
-}
 
 /* ---- Optionen (Esc) ---- */
 #options{position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:12px;background:radial-gradient(rgba(16,9,3,.35),rgba(16,9,3,.7))}
@@ -171,7 +124,7 @@ button{border-radius:6px;border:1px solid #3a2208;background:linear-gradient(#f0
   box-shadow:inset 0 1px 0 rgba(255,250,225,.7),0 2px 4px rgba(0,0,0,.45)}
 button:hover:not(:disabled){filter:brightness(1.08)}
 button:active:not(:disabled){transform:translateY(1px)}
-.acc-tabs button,.port-tabs button,.port-towns button,.port-x,.port-qty button{background:var(--grain),linear-gradient(#6f4829,#4a2d19);color:var(--ink);border:1px solid #1b0e05;text-shadow:0 1px 1px #000;box-shadow:inset 0 1px 0 rgba(255,220,165,.25),0 1px 3px rgba(0,0,0,.4)}
+.acc-tabs button,.port-towns button,.port-x,.port-qty button{background:var(--grain),linear-gradient(#6f4829,#4a2d19);color:var(--ink);border:1px solid #1b0e05;text-shadow:0 1px 1px #000;box-shadow:inset 0 1px 0 rgba(255,220,165,.25),0 1px 3px rgba(0,0,0,.4)}
 .acc-link{box-shadow:none;border:0;background:none;text-shadow:none}
 .acc-submit{background:linear-gradient(#f0d592,#c99a48 60%,#a97a30)}
 kbd{background:linear-gradient(#f1e3c2,#cdb88c);color:var(--dark);border-color:#5b4322;text-shadow:none}
@@ -181,12 +134,8 @@ kbd{background:linear-gradient(#f1e3c2,#cdb88c);color:var(--dark);border-color:#
 #overlay,#port{background:radial-gradient(rgba(16,9,3,.45),rgba(16,9,3,.78))}
 #overlay>div,.port-box{position:relative;border-radius:9px;box-shadow:inset 0 1px 0 rgba(255,220,165,.3),inset 0 0 0 1px rgba(0,0,0,.4),0 14px 44px rgba(0,0,0,.65)}
 #overlay h2,.port-head h2{color:var(--brass);text-shadow:0 2px 0 #1a0d04}
-.port-box{width:min(820px,100%);padding:16px 18px}
 .port-gold,.acc-gold{color:#f3cd74;text-shadow:0 1px 1px #000}
 .port-x{border-radius:6px}
-.port-tabs{margin-bottom:-1px;gap:4px;padding:0 10px}
-.port-tabs button{border-radius:7px 7px 0 0;color:var(--muted)}
-.port-tabs button.on{background:#ead9b2;color:#3a2410;text-shadow:none;border-color:#1b0e05;border-bottom-color:#ead9b2;box-shadow:inset 0 1px 0 #fff6dc}
 .acc-tabs button.on,.port-towns button.on{border-color:var(--brass);color:var(--brass)}
 .acc-form input{background:#efe1bf;color:#2f1c0b;border-color:#1b0e05;box-shadow:inset 0 1px 3px rgba(60,30,0,.5)}
 .port-body{--ink:#33200f;--muted:#6b4f31;--line:rgba(90,58,24,.32);--ok:#3d6b22;--red:#9c2c17;--sky:#1f5f80;
@@ -201,7 +150,6 @@ kbd{background:linear-gradient(#f1e3c2,#cdb88c);color:var(--dark);border-color:#
 .port-foot button.sell{border-color:#1b0e05}
 .port-tip{border-color:var(--brass);border-radius:5px;background:rgba(20,10,3,.45);color:var(--ink)}
 .port-foot{border-top:0}
-.port-foot .port-sail{border-radius:7px;padding:0 34px;font-size:17px}
 .port-msg{background:rgba(20,10,3,.5);border:1px solid #1b0e05;border-radius:4px}
 .port-msg.bad{background:rgba(110,28,12,.55);color:#ffd9cd}
 
@@ -223,45 +171,4 @@ kbd{background:linear-gradient(#f1e3c2,#cdb88c);color:var(--dark);border-color:#
 #tRudder i{background:var(--sail)}
 #tRudder em:nth-child(2){display:none}
 #tAim i{background:linear-gradient(#f0d592,#a97a30);box-shadow:0 0 0 1px #1b0e05}
-@media(max-width:560px),(max-height:500px){.port-box{padding:10px 12px;border-radius:0}.port-box::before{display:none}.port-body{padding:8px 10px}.port-tabs{padding:0 4px}}
-@media(max-height:500px){.port-tabs{margin-bottom:-1px}}
-/* Handy quer: Name, Schiff und Gold in einer Zeile, Reiter als Leiste links, die Höhe gehört der Liste */
-@media(max-height:500px) and (orientation:landscape){
-  .port-box:has(>.port-tabs){display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-rows:repeat(6,auto) minmax(150px,1fr) auto auto;overflow-y:auto;
-    grid-template-areas:"name ship gold x" "wx wx wx wx" "towns towns towns towns" "tip tip tip tip" "cap cap cap cap" "news news news news" "tabs body body body" "msg msg msg msg" "foot foot foot foot";
-    padding:6px max(12px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
-  .port-box>.port-head{display:contents}
-  .port-head h2{grid-area:name;align-self:center;margin-right:12px}
-  .port-box>.port-ship{grid-area:ship;align-self:center;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .port-head .port-gold{grid-area:gold;align-self:center;margin:0 10px}
-  .port-head .port-x{grid-area:x}
-  .port-box>.port-weather{grid-area:wx;padding:2px 0 0;font-size:12.5px}
-  .port-box>.port-tip{grid-area:tip;margin:4px 0 0;padding:3px 8px;font-size:13px;line-height:1.2}
-  .port-box>.ws-news{grid-area:news;margin:4px 0 0;padding:4px 10px;font-size:13px;min-height:64px;max-height:80px}
-  .port-box>.tv-news{grid-area:cap}
-  .port-box>.port-towns{grid-area:towns;margin:4px 0 0}
-  .port-box>.port-tabs{grid-area:tabs;flex-direction:column;gap:3px;margin:5px -1px 0 0;padding:4px 0}
-  .port-box>.port-tabs button{flex:1 1 0;min-height:26px;max-height:44px;padding:0 10px;font-size:14px;border-radius:7px 0 0 7px}
-  .port-box>.port-tabs button.on{border-color:#1b0e05;border-right-color:#ead9b2}
-  .port-box>.port-body{grid-area:body;margin-top:5px;padding:4px 10px}
-  .port-box>.port-msg{grid-area:msg}
-  .port-box>.port-foot{grid-area:foot;padding-top:2px}
-  .port-load{display:none}
-  .port-row{padding:5px 0}
-  .port-name{flex-basis:130px}
-  .port-btns button{padding:0 10px}
-}
-
-/* Handy: Statuszeile unten über die Fahrtanzeige, damit oben nichts übereinander liegt */
-body.touch #seaStatus{top:auto;bottom:calc(58px + env(safe-area-inset-bottom));font-size:12px;padding:3px 10px;max-width:calc(100% - 500px)}
-@media(orientation:landscape){
-  body.touch #mapCard{top:calc(8px + env(safe-area-inset-top));left:calc(104px + env(safe-area-inset-left))}
-  #tTop{left:calc(204px + env(safe-area-inset-left));right:calc(160px + env(safe-area-inset-right));transform:none;width:auto;max-width:none}
-  body.touch #seaStatus{white-space:normal;text-align:center;width:max-content;bottom:calc(46px + env(safe-area-inset-bottom))}
-  #tInfo small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  body.touch #guide{left:calc(50% + 16px);top:auto;bottom:calc(94px + env(safe-area-inset-bottom));max-width:calc(100% - 500px);padding:4px 10px;line-height:1.25}
-}
-@media(orientation:portrait){
-  body.touch #seaStatus{bottom:calc(402px + env(safe-area-inset-bottom));max-width:calc(100% - 20px)}
-  body.touch #guide{top:auto;bottom:calc(315px + env(safe-area-inset-bottom));padding:4px 10px;line-height:1.25}
-}
+@media(max-width:560px),(max-height:500px){.port-box{padding:10px 12px;border-radius:0}.port-box::before{display:none}.port-body{padding:8px 10px}}

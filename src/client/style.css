@@ -17,7 +17,6 @@ canvas{display:block;width:100%;height:100%;cursor:crosshair}
 #compass #windArrow{fill:var(--sky)}
 #compass #shipNeedle{fill:var(--sail);stroke:#062a33;stroke-width:1}
 #windTxt{font-weight:700}
-#shipsCard{top:12px;right:12px;width:260px}
 .ship .row{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;align-items:start;margin-top:4px}
 .diag{width:44px;height:96px;display:block}
 .diag .hullBg{fill:#2b1d12;stroke:rgba(255,255,255,.35);stroke-width:.8}
@@ -33,7 +32,6 @@ canvas{display:block;width:100%;height:100%;cursor:crosshair}
 .bar i{position:absolute;inset:0 auto 0 0;background:var(--ok);border-radius:7px;transition:width .2s}
 .bar.sails i{background:var(--sail)}
 .bar span{position:relative;display:block;font-size:11px;line-height:14px;padding-left:7px;color:#062a33;font-weight:700;mix-blend-mode:normal;text-shadow:0 0 3px rgba(255,255,255,.6)}
-#helmCard{left:50%;bottom:12px;transform:translateX(-50%);width:min(620px,calc(100% - 24px));display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 14px}
 .lbl{color:var(--muted);font-size:12px}
 .val{font-weight:700;font-size:17px;line-height:1.2}
 .val.warn{color:var(--red)}
@@ -107,18 +105,6 @@ button:disabled{opacity:.6;cursor:default}
   padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
 #port[hidden]{display:none}
 .port-box{width:min(720px,100%);max-height:100%;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;backdrop-filter:blur(4px);user-select:text;-webkit-user-select:text;touch-action:pan-y}
-.port-head{display:flex;align-items:center;gap:12px}
-.port-head h2{font:700 26px/1.1 Cinzel,Georgia,serif;margin:0;flex:1}
-.port-gold{color:#f0c75e;font-weight:700;font-size:18px;white-space:nowrap}
-.port-x{min-height:40px;width:40px;padding:0;border-radius:50%;background:rgba(255,255,255,.1);color:var(--ink);font-size:24px;line-height:1}
-.port-ship{color:var(--muted);font-size:14px;margin:2px 0 8px}
-.port-towns{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
-.port-towns button{display:flex;flex-direction:column;align-items:flex-start;line-height:1.2;padding:6px 12px;text-align:left}
-.port-towns small{font-size:12px;opacity:.8}
-.port-tabs{display:flex;gap:6px;margin-bottom:8px}
-.port-tabs button{flex:1;min-height:40px;padding:0 8px;background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:10px;font-size:15px}
-.port-tabs button.on{background:rgba(233,245,242,.12);color:var(--ink);border-color:var(--sail)}
-.port-body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-right:4px}
 .port-group{margin:4px 0 14px}
 .port-group h3{font:700 13px Barlow,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 6px}
 .port-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:8px 0;border-top:1px solid var(--line)}
@@ -142,26 +128,7 @@ button:disabled{opacity:.6;cursor:default}
 .port-meter span{position:relative;display:block;padding-left:10px;font-size:13px;font-weight:700;line-height:22px;color:#062a33;text-shadow:0 0 3px rgba(255,255,255,.7)}
 .port-msg{margin:8px 0 0;padding:6px 10px;border-radius:8px;background:rgba(126,224,161,.15);color:var(--ok);font-size:14px}
 .port-msg.bad{background:rgba(255,90,78,.15);color:var(--red)}
-.port-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
 .port-why{flex:1 1 220px;margin:0;color:var(--red);font-size:13px}
-.port-foot .port-sail{min-height:46px;padding:0 26px;font-size:16px;border-radius:23px}
-@media(max-width:560px),(max-height:500px){
-  #port{padding:0}
-  .port-box{width:100%;height:100%;max-height:none;border-radius:0;border:0;padding:10px 12px}
-  .port-head h2{font-size:21px}
-}
-/* Handy quer: wenig Höhe, also Kopf und Fuß schlank halten */
-@media(max-height:500px){
-  .port-intro{display:none}
-  .port-ship{font-size:13px;margin:0 0 4px}
-  .port-head .port-x{min-height:34px;width:34px;font-size:20px}
-  .port-tabs{margin-bottom:4px}.port-tabs button{min-height:34px}
-  .port-qty{margin:2px 0 4px}.port-qty button{min-height:32px}
-  .port-foot{margin-top:4px;padding-top:6px}
-  .port-foot .port-sail{min-height:40px}
-  .port-msg{margin-top:4px;padding:4px 8px}
-}
-
 #controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px 22px;margin-top:16px;color:var(--muted);font-size:15px}
 #controls div{display:flex;gap:10px;align-items:center}
 kbd{display:inline-block;min-width:28px;text-align:center;padding:2px 7px;border-radius:6px;background:rgba(255,255,255,.1);border:1px solid var(--line);border-bottom-width:3px;color:var(--ink);font:700 13px Barlow,sans-serif}
@@ -178,8 +145,6 @@ kbd{display:inline-block;min-width:28px;text-align:center;padding:2px 7px;border
 @media(max-width:700px){
   #stage{min-height:520px}
   .card{font-size:12px;padding:8px}
-  #windCard{width:104px}#compass{width:76px;height:76px}
-  #shipsCard{width:200px}.ship .row{grid-template-columns:32px minmax(0,1fr)}.diag{width:32px;height:70px}
   .val{font-size:14px}
 }
 
@@ -196,8 +161,6 @@ body.touch main{padding:0;max-width:none}
 body.touch #stage{position:fixed;inset:0;height:100%;min-height:0;border-radius:0;box-shadow:none;-webkit-touch-callout:none}
 body.touch #helmCard{display:none}
 body.touch #overlay{z-index:20}
-body.touch #windCard{top:calc(8px + env(safe-area-inset-top));left:calc(8px + env(safe-area-inset-left));transform:scale(.72);transform-origin:top left}
-body.touch #shipsCard{top:calc(8px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));transform:scale(.66);transform-origin:top right}
 body.touch #touchUI{display:block;position:absolute;inset:0;pointer-events:none;z-index:10;
   --pad-l:calc(10px + env(safe-area-inset-left));--pad-r:calc(10px + env(safe-area-inset-right));--pad-b:calc(10px + env(safe-area-inset-bottom))}
 #touchUI button,#touchUI #tRudder,#touchUI #tAim{pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent}
@@ -210,9 +173,7 @@ body.touch #touchUI{display:block;position:absolute;inset:0;pointer-events:none;
 #touchUI button.hit{animation:tHit .25s ease-out}
 @keyframes tHit{0%{filter:brightness(1.8);transform:scale(.92)}100%{filter:none;transform:none}}
 
-#tTop{position:absolute;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 330px);display:flex;flex-wrap:wrap;justify-content:center;gap:6px 10px}
 .tGroup{display:flex;gap:4px}
-.tUtil button{min-width:40px;padding:0}
 
 #tLeft,#tRight{position:absolute;bottom:var(--pad-b);display:flex;gap:10px;align-items:flex-end}
 #tLeft{left:var(--pad-l);flex-direction:column;align-items:flex-start}
@@ -224,7 +185,6 @@ body.touch #touchUI{display:block;position:absolute;inset:0;pointer-events:none;
 .tFire.ready{background:radial-gradient(circle at center,rgba(10,70,48,.94) 58%,transparent 59%),conic-gradient(var(--ok) 1turn,var(--ok) 0) !important;border-color:var(--ok) !important}
 .tFire.ready small{color:var(--ok) !important}
 
-body.touch #salvo{top:50%}
 #tPortRow{display:flex;gap:8px;align-items:center}
 #tAbility{display:flex;gap:4px}
 #tAbility button{width:50px;height:50px;padding:0;font-size:12px;line-height:1.2}
@@ -249,27 +209,19 @@ body.touch #salvo{top:50%}
 #tAim .track{padding:0}
 #tAim span{font-weight:700;font-size:13px;white-space:nowrap;text-shadow:0 1px 3px #000}
 
-#tInfo{position:absolute;left:50%;bottom:var(--pad-b);transform:translateX(-50%);text-align:center;pointer-events:none;font-weight:700;font-size:14px;text-shadow:0 1px 3px #000;max-width:calc(100% - 520px);line-height:1.25}
-#tInfo span.warn{color:var(--red)}
-#tInfo small{display:block;font-size:11px;color:var(--muted);font-weight:600}
 #tHint{display:none}
 
 /* Niedriger Bildschirm (Handy quer): HUD-Karten kleiner */
 @media (max-height:430px){
-  body.touch #shipsCard{transform:scale(.56)}
-  body.touch #windCard{transform:scale(.6)}
   .tFire{width:84px;height:84px}
   #tAim .track{height:110px}
 }
 /* Hochkant: Knöpfe über die Bedienung statt nach oben */
 @media (orientation:portrait){
-  #tTop{top:auto;bottom:calc(var(--pad-b) + 215px);max-width:calc(100% - 20px)}
-  #tInfo{bottom:calc(var(--pad-b) + 350px);max-width:calc(100% - 20px)}
   #tHint{display:block;animation:tFade 7s forwards;position:absolute;left:50%;top:calc(50% - 40px);transform:translateX(-50%);font-size:12px;color:var(--muted);background:var(--panel);padding:2px 10px;border-radius:10px;white-space:nowrap}
   #tRudder{width:min(170px,42vw)}
   .tFire{width:80px;height:80px}
   #tRight{gap:6px}
-  body.touch #salvo{top:48%}
   #tAbility{flex-direction:column}#tAbility button{width:58px;height:40px}
 }
 @keyframes tFade{0%,75%{opacity:1}100%{opacity:0;visibility:hidden}}
@@ -277,17 +229,9 @@ body.touch #salvo{top:50%}
 /* ---------------------------------------------------------------------
    Offene Welt: Seekarte, Händler/Piraten im HUD, Preistafel, Hafenmodus
    --------------------------------------------------------------------- */
-#mapCard{top:12px;left:174px;width:154px;padding:8px}
-#mapCard canvas{display:block;width:136px;height:136px;border-radius:6px}
-#mapCard .lbl{font-size:10px;margin-top:4px;line-height:1.3}
 .ship.trader b{color:#f0c75e}
 .ship.pirate b{color:#ff8a7a}
 .ship[hidden]{display:none}
-#stage.docked #helmCard,#stage.docked #shipsCard,#stage.docked #windCard{display:none}
-#stage.docked #mapCard{left:12px}
-#seaStatus{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:4px 14px;font-size:13px;font-weight:600;pointer-events:none;white-space:nowrap;max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis}
-#seaStatus:empty{display:none}
-#seaStatus.safe{color:var(--ok)}
 .port-name em.made{color:var(--sky);font-weight:600;font-size:13px}
 .port-board{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .port-board table{border-collapse:collapse;font-size:13px;width:100%;min-width:480px}
@@ -298,28 +242,12 @@ body.touch #salvo{top:50%}
 .port-board td.cheap{color:var(--ok);font-weight:700}
 .port-board td.dear{color:#f0c75e;font-weight:700}
 .port-board td.cheap.dear{color:var(--ink)}
-@media(max-width:700px){#mapCard{left:auto;right:12px;top:auto;bottom:150px;width:120px}#mapCard canvas{width:104px;height:104px}#mapCard .lbl{display:none}}
-body.touch #mapCard{left:calc(8px + env(safe-area-inset-left));right:auto;bottom:auto;top:calc(140px + env(safe-area-inset-top));width:154px;transform:scale(.6);transform-origin:top left}
-body.touch #mapCard canvas{width:136px;height:136px}
-body.touch #mapCard .lbl{display:none}
-body.touch #stage.docked #mapCard{display:none}
-.port-tabs{overflow-x:auto;scrollbar-width:none;flex-shrink:0}
-.port-tabs button{flex:1 0 auto}
-@media (max-width:520px){.port-tabs{gap:4px}.port-tabs button{padding:0 9px;font-size:14px}}
 /* Erste Schritte (guide.js): auf See unter der Statuszeile, im Hafen über den Reitern */
-#guide{position:absolute;left:50%;top:48px;transform:translateX(-50%);width:max-content;max-width:min(460px,calc(100% - 640px));padding:6px 14px;border-radius:10px;background:var(--panel);border:1px solid #f0c75e;font-size:14px;line-height:1.35;text-align:center;pointer-events:none}
 #guide[hidden]{display:none}
-#guide:not([hidden])~#salvo,#salvo:has(~#guide:not([hidden])){top:122px}
-@media(max-width:1000px){#guide{top:auto;bottom:250px;max-width:calc(100% - 24px);font-size:13px}}
-body.touch #guide{top:104px;bottom:auto;max-width:min(400px,calc(100% - 330px));font-size:12px}
-body.touch #salvo{top:50%}
-@media(orientation:portrait){body.touch #guide{top:215px;max-width:calc(100% - 24px)}body.touch #salvo{top:48%}}
 .port-tip{display:flex;align-items:center;gap:10px;margin:0 0 8px;padding:6px 10px;border-radius:8px;border:1px solid #f0c75e;background:rgba(240,199,94,.1);font-size:14px}
 .port-tip p{margin:0;flex:1}.port-tip b{color:#f0c75e}
 .port-tip button{min-height:32px;padding:0 10px;font-size:13px;background:transparent;color:var(--muted);border:1px solid var(--line)}
 .port-row small.port-order{color:var(--ok)}
-/* Zwischen Minikarte und Schiffskarte mittig, damit die längere Zeile mit Postziel nichts verdeckt */
-@media(min-width:1001px){body:not(.touch) #seaStatus{left:calc(50% + 28px)}}
 
 /* Tagesaufträge */
 .port-row.daily.paid{opacity:.55}

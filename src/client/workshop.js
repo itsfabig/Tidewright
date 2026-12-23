@@ -447,12 +447,10 @@ facts.map(t => ` · ${t}`)) : el('p', {}, 'Such dir ein Handwerk aus'),
       const msg = ui.message();
       const many = shops().length >= WS.MAX_SHOPS;
       top.replaceChildren(
-        el('button', { type: 'button', onclick: ui.close }, '‹ Zum Hafen'),
         el('div', { className: 'ws-places', role: 'group', ariaLabel: 'Deine Werkstätten' },
           shops().map(s => el('button', { type: 'button', className: s === shop ? 'on' : '', ariaPressed: String(s === shop), onclick: () => select(s.id) },
             el('i', { className: status(s)[0] }), nameOf(s), el('small', {}, s.portName))),
-          w.unavailable || many ? null : el('button', { type: 'button', className: shop ? '' : 'on', onclick: () => select('new') }, '+ Neue Werkstatt', el('small', {}, `Platz ${shops().length + 1} von ${WS.MAX_SHOPS}`))),
-        el('span', { className: 'port-gold' }, `${fmt(ui.gold())} Gold`));
+          w.unavailable || many ? null : el('button', { type: 'button', className: shop ? '' : 'on', onclick: () => select('new') }, '+ Neue Werkstatt', el('small', {}, `Platz ${shops().length + 1} von ${WS.MAX_SHOPS}`))));
       drawHero(shop);
       page.replaceChildren(
         shop?.type ? el('div', { className: 'ws-views', role: 'tablist' }, VIEWS.map(([id, label]) => el('button', {

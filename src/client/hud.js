@@ -9,6 +9,26 @@ import { weatherAt, isRowing, STORM_LEVELS, CALM_RULES } from '../world/weather.
 
 const C = Sim.CONFIG;
 
+const QUIET_AFTER = 8;                     // Sekunden ohne Gefahr, dann verschwinden die Kampfanzeigen
+const KEY = 'tidewright-kampfanzeigen';
+let always = false;
+try { always = localStorage.getItem(KEY) === 'immer'; } catch { /* privater Modus */ }
+/** Kampfanzeigen immer zeigen (true) oder nur bei Gefahr. Ohne Wert: nur nachsehen */
+export function fightDisplay(value) {
+  if (value !== undefined) {
+    always = value;
+    try { localStorage.setItem(KEY, value ? 'immer' : 'gefahr'); } catch { /* gilt dann bis zum Neuladen */ }
+  }
+  return always;
+}
+
+/** Braucht der Spieler gerade seine Kanonen? p: eigenes Schiff, e: das nächste andere Schiff oder null */
+export function inDanger(p, e) {
+  if (p.reload.port > 0 || p.reload.starboard > 0 || p.abilities.double.t > 0) return true;      // er schießt gerade
+  if (!e || !e.alive || e.struck || e.mine || p.protected) return false;
+  return Math.hypot(e.x - p.x, e.y - p.y) < (e.team === 'haendler' ? 500 : 1300);
+}
+
 export function createHUD() {
   const $ = id => document.getElementById(id);
   const cards = ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'];
@@ -61,11 +81,12 @@ export function createHUD() {
   };
   const slot = (kind, key, tip) => `<div class="slot" data-k="${kind}" title="${tip}"><i></i><kbd>${key}</kbd><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[kind]}</svg><b></b><span></span></div>`;
   $('helmCard').innerHTML = `
-    <div class="h-speed"><div class="val" id="speedTxt"></div><div class="lbl" id="posTxt"></div></div>
     <div class="reload" id="rlPort"><div class="lbl"><b>Backbord</b> <span></span></div><div class="bar"><i></i></div></div>
     <div class="h-aim" title="Schussweite, mit der Maus einstellen"><div class="val" id="aimTxt"></div><div class="lbl">Visier</div></div>
     <div class="reload" id="rlStar"><div class="lbl"><b>Steuerbord</b> <span></span></div><div class="bar"><i></i></div></div>
-    <div class="h-sail"><div class="lbl" id="sailTxt"></div><div id="sailPips"><i></i><i></i></div><div class="lbl">Ruder</div><div id="rudder"><i></i></div></div>
+    <div class="h-sail"><div><span class="val" id="speedTxt"></span> <span class="lbl" id="posTxt"></span></div>
+      <div class="h-line"><span class="lbl" id="sailTxt"></span><div id="sailPips"><i></i><i></i></div></div>
+      <div class="h-line"><span class="lbl">Ruder</span><div id="rudder"><i></i></div></div></div>
     <div class="slots">
       <div id="ammoChips" aria-label="Munition">${slot('round', 1, 'Rundkugel: gegen den Rumpf')}${slot('chain', 2, 'Kettenkugel: gegen Segel und Masten')}${slot('grape', 3, 'Kartätsche: gegen die Mannschaft')}</div>
       <div id="abilities" aria-label="Fähigkeiten">${slot('sprint', 'X', 'Vollzeug: kurzer Sprint')}${slot('turn', 'V', 'Hartruder: sehr enge Kurve, kostet Fahrt')}${slot('double', 'B', 'Doppelladung: nächste Breitseite trifft härter')}</div>
@@ -82,7 +103,7 @@ export function createHUD() {
     rl: { port: $('rlPort'), starboard: $('rlStar') },
     ammo: slots('ammoChips'), rep: slots('repChips'), aim: $('aimTxt'),
   };
-  for (const { k, name } of el.abilities) name.textContent = C.abilities[k].label;
+  for (const { k, name } of el.abilities) name.textContent = k === 'double' ? 'Doppel' : C.abilities[k].label;
 
   const wxTxt = document.createElement('div');
   wxTxt.id = 'wxTxt';
@@ -94,6 +115,8 @@ export function createHUD() {
     set(wxTxt, 'textContent', wx.level ? `${STORM_LEVELS[wx.level].name} (${wx.level})` : wx.calm > CALM_RULES.rowFrom ? (isRowing(wx, p) ? 'Flaute, ihr rudert' : 'Flaute') : '');
   }
 
+  /** Gibt es hier nichts zu reparieren? */
+  const whole = (p, k) => (k === 'hull' ? p.structure >= p.structureMax && !p.leaks && !(p.water > 0) && !(p.fire > 0) : p.sails >= p.sailsMax && p.masts.every(m => m.up && !m.jury));
   function bar(id, value, max, label, shown) {
     $(id).style.width = Math.max(0, Math.min(100, 100 * value / max)) + '%';
     set($(id + 'T'), 'innerHTML', `${label}<b>${shown}</b>`);
@@ -124,7 +147,7 @@ export function createHUD() {
     bar(prefix + 'Crew', s.crew, s.crewMax, 'Mannschaft', Math.ceil(s.crew));
     bar(prefix + 'Wat', s.water, C.ship.waterMax, 'Wasser', `${Math.round(s.water)} %`);
     const st = [];
-    if (s.tier) st.push(`Stufe ${TIER[s.tier]} von IV, ${s.bounty} Gold Kopfgeld`);
+    if (s.tier) st.push(`Stufe ${TIER[s.tier]}, ${s.bounty} Gold Kopfgeld`);
     if (!s.alive) st.push(`<b>${s.cause}</b>`);
     if (s.strain > 0) st.push('<b>Mast reißt!</b>');
     if (s.alive && !s.masts.some(m => m.up)) st.push('<b>Kein Mast mehr</b>');
@@ -137,21 +160,32 @@ export function createHUD() {
     set($(prefix + 'Stat'), 'innerHTML', st.join(' · '));
   }
 
+  // Am PC steht das eigene Schiff mit auf der Tafel unten, am Handy oben rechts beim Gegner
+  const own = $('pPanel'), stage = $('stage');
+  let quietSince = -Infinity, handy = null;
+  function layout(state, p, e) {
+    const touch = document.body.classList.contains('touch');
+    if (touch !== handy) { handy = touch; $(touch ? 'shipsCard' : 'helmCard').prepend(own); }
+    if (always || !state.openWorld || inDanger(p, e) || state.time < quietSince - QUIET_AFTER) quietSince = state.time;
+    stage.classList.toggle('ruhig', state.time - quietSince > QUIET_AFTER);
+  }
+
   function update(state) {
     const p = Sim.getShip(state, 'player'), e = Sim.getShip(state, state.enemyId ?? 'enemy'), w = state.wind;
+    layout(state, p, e);
     el.wind.setAttribute('transform', `rotate(${deg(w.from + Math.PI).toFixed(1)})`);
     el.needle.setAttribute('transform', `rotate(${deg(p.heading).toFixed(1)})`);
-    set(el.windTxt, 'textContent', `Wind aus ${cards[Math.round(deg(w.from) / 45) % 8]} (${Math.round(deg(w.from))}°)`);
+    set(el.windTxt, 'textContent', `Wind aus ${cards[Math.round(deg(w.from) / 45) % 8]}`);
 
     weatherText(state, p);
     const kn = p.speed * C.knots;
     set(el.speed, 'textContent', `${fmt(kn)} kn${kn < -0.05 ? ' achteraus' : ''}`);
     const pos = Sim.pointOfSail(p, w);
     const full = Sim.sailsFull(p, w);
-    set(el.pos, 'textContent', full ? `${pos.label}, Segel voll` : pos.label);
+    set(el.pos, 'textContent', pos.label);
     el.pos.classList.toggle('good', full);
     el.pos.classList.toggle('warn', pos.key === 'irons');
-    set(el.sailTxt, 'textContent', `Segel ${Math.round(p.sailTarget * 100)} %`);
+    set(el.sailTxt, 'textContent', full ? 'Segel voll' : 'Segel');
     el.pips[0].classList.toggle('on', p.sail > 0.25);
     el.pips[1].classList.toggle('on', p.sail > 0.75);
     el.rudder.style.left = (50 + p.rudder * 50) + '%';
@@ -174,6 +208,7 @@ export function createHUD() {
     ['hull', 'rig'].forEach((k, i) => {
       const r = p.repair[k], { box, fill, name, txt } = el.rep[i];
       box.classList.toggle('active', r.t > 0);
+      box.classList.toggle('heil', r.t === 0 && whole(p, k));
       box.classList.toggle('ready', r.t === 0 && r.cd === 0 && r.charges > 0);
       box.classList.toggle('empty', r.charges === 0 && r.t === 0);
       fill.style.height = (r.t > 0 ? 100 * (1 - r.t / C.ship.repair[k].time) : r.cd > 0 ? 100 * (1 - r.cd / C.ship.repair[k].cooldown) : 0) + '%';
