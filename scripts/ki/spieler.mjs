@@ -264,14 +264,16 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
     return keep;
   }
 
+  /** Gewinn pro Stunde, den eine eigene Werkstatt gerade verspricht */
+  const promise = s => (s.type ? Math.max(0, Plan.bestRecipe(s, view.board, S.local).perHour) : 0);
+
   /** Lohnt sich ein anderes Handwerk viel mehr (etwa Rum, wenn er überall fehlt), gibt er eine kaum ausgebaute Werkstatt hier auf und baut neu */
   async function rethink() {
     if (view.workshop.shops.length < S.shops || prebuilt || view.profile.gold < 1500) return;
-    const now = s => (s.type ? Math.max(0, Plan.bestRecipe(s, view.board, S.local).perHour) : 0);
-    const shop = shopsHere().filter(s => !s.upgrade && WS.levelsUsed(s) <= 3).sort((a, b) => now(a) - now(b))[0];
+    const shop = shopsHere().filter(s => !s.upgrade && WS.levelsUsed(s) <= 3).sort((a, b) => promise(a) - promise(b))[0];
     if (!shop) return;
     const best = Plan.bestSite(view.board, { local: S.local, ports: S.local ? [home] : undefined });
-    if (best.type === shop.type || best.perHour < now(shop) * 2 + 150) return;
+    if (best.type === shop.type || best.perHour < promise(shop) * 2 + 150) return;
     if (await act({ action: 'ws_close', shop: shop.id }, 'kasse') != null) delete plannedLine[shop.id];
   }
 
@@ -474,7 +476,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
     for (const s of shopsHere()) if (s.halt === 'rezept') await tend(s);
     if (S.crew.length && !total(hold())) {
       const war = S.hunts || style === 'geleit';
-      await manageCrew({ roles: S.crew, view: () => view, act, hulls: war ? (guild ? ['schwer', 'fregatte', 'brigg'] : ['fregatte', 'brigg']) : ['brigg'], reserve: RESERVE + 300 });
+      await manageCrew({ roles: S.crew, view: () => view, act, worth: promise, hulls: war ? (guild ? ['schwer', 'fregatte', 'brigg'] : ['fregatte', 'brigg']) : ['brigg'], reserve: RESERVE + 300 });
     }
     if (view.profile.gold < 50) await act({ action: 'aid' });
 

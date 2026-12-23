@@ -430,7 +430,7 @@ export function createWorkshopScreen(ui) {
       bar = ui.bar(w.now - (b.total - b.left) / speed, w.now + b.left / speed);
     }
     const now = shop?.type && (b?.item ?? shop.recipe) ? WS.batchOf(shop, b?.item ?? shop.recipe) : null;
-    const facts = now ? [`Tempo ${Math.round(now.speed / WS.WORKSHOP.autoSpeed * 100)} %`, now.bonus && `Ausbeute +${pct(now.bonus / now.out)} %`, now.quality && `Meisterstücke ${pct(now.quality)} %`, moodFact(shop)].filter(Boolean) : [];
+    const facts = now ? [`Tempo ${Math.round(now.speed / WS.WORKSHOP.autoSpeed * 100)} %`, now.bonus && `Ausbeute +${pct(now.bonus / now.out)} %`, now.quality && `Meisterstücke ${pct(now.quality)} %`, st === 'run' && moodFact(shop)].filter(Boolean) : [];
     const key = `${shop?.type ?? ''}:${st === 'run'}`;
     if (key !== sceneKey) { sceneKey = key; hero.replaceChildren(sceneOf(shop?.type ?? null, st === 'run'), title); }
     title.replaceChildren(

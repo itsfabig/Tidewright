@@ -33,9 +33,10 @@ export function veterans(all, roles, level) {
 /**
  * Bei jedem Hafenbesuch: einstellen, Schiffe kaufen und übergeben, Route und Kasse prüfen.
  * roles: gewünschte Aufgaben. view(): letzte Antwort des Hafens, act(msg, konto): Aktion schicken
+ * worth(shop): Gewinn pro Stunde, den eine Werkstatt gerade verspricht
  * hulls: Schiffstypen für die Kapitäne, die besten zuerst. reserve: so viel Gold behält er
  */
-export async function manageCrew({ roles, view, act, hulls, reserve = 300 }) {
+export async function manageCrew({ roles, view, act, hulls, worth = () => 0, reserve = 300 }) {
   const crew = () => view().workshop.crew, gold = () => view().profile.gold, member = id => crew().list.find(e => e.id === id);
   const port = view().port.id;
 
@@ -51,8 +52,10 @@ export async function manageCrew({ roles, view, act, hulls, reserve = 300 }) {
     let e = member(id);
     for (const level of C.openPerks(e)) await act({ action: 'crew_perk', id, level, pick: PERK[e.role + level] }, 'kasse');
     if (e.role === 'verwalter') {
-      const shop = view().workshop.shops.find(s => !crew().list.some(m => m.shop === s.id));
-      if (shop && !view().workshop.shops.some(s => s.id === e.shop)) await act({ action: 'crew_shop', id, shop: shop.id }, 'kasse');
+      // Er führt die Werkstatt, die am meisten verspricht. Ohne ihn läuft sie nur, solange der Spieler dort liegt.
+      const shops = view().workshop.shops, own = shops.find(s => s.id === e.shop);
+      const shop = shops.filter(s => !crew().list.some(m => m.shop === s.id)).sort((a, b) => worth(b) - worth(a))[0];
+      if (shop && (!own || worth(shop) > worth(own) * 1.5 + 50)) await act({ action: 'crew_shop', id, shop: shop.id }, 'kasse');
       continue;
     }
     if (C.ROLES[e.role].place !== 'ship' || e.hurtUntil > view().workshop.now) continue;
