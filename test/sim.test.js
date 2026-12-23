@@ -73,6 +73,15 @@ test('Schiff reagiert schnell: 85 % der Fahrt in 3 s, halbe Wende in unter 10 s'
   assert.ok(t < 10, `Wende um 180° dauert ${t.toFixed(1)} s`);
 });
 
+test('Nachladen: mit gehaltener Feuertaste kommt alle 7 Sekunden eine Breitseite je Seite', () => {
+  const state = Sim.createState(), at = [];
+  for (let i = 0; i < 60 * 20; i++) {
+    if (Sim.step(state, { player: { fire: 'port' } }, 1 / 60).some(e => e.type === 'broadside' && e.ship === 'player')) at.push(state.time);
+  }
+  assert.equal(at.length, 3);
+  for (let i = 1; i < at.length; i++) assert.ok(Math.abs(at[i] - at[i - 1] - 7) < 0.1, `Abstand ${at[i] - at[i - 1]}`);
+});
+
 test('Breitseite startet Nachladezeit und erzeugt Kugeln', () => {
   const state = Sim.createState(1);
   const events = Sim.step(state, { player: { fire: 'port' } }, STEP);

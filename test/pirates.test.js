@@ -175,7 +175,9 @@ function duels(type, hull, n) {
     Object.assign(p, { x: at.x + Math.sin(a) * 450, y: at.y - Math.cos(a) * 450, heading: i * 0.9 });
     for (let t = 0; t < 60 * 400 && me.alive && p.alive; t++) {
       if (t % 6 === 0) {
-        const { aimRange, ...cmd } = Sim.think(w.state, me.id, p.id, 0.1);
+        const order = Sim.think(w.state, me.id, p.id, 0.1);
+        if (!order) break;                                  // in einen Hafen geraten und eingelaufen: kein Sieg
+        const { aimRange, ...cmd } = order;
         w.input(1, { ...cmd, aim: { x: me.x + Math.sin(me.heading) * aimRange, y: me.y - Math.cos(me.heading) * aimRange } });
       }
       w.tick();
