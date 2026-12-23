@@ -120,7 +120,7 @@ test('Piraten: eine Schaluppe lässt große Händler in Ruhe, jagt aber kleine',
 test('Piraten: die starken bleiben am Kartenrand, die kleinen in der Mitte', () => {
   const ow = MAP.outerWaters;
   for (const seed of [3, 8]) {
-    const w = createWorld({ random: seeded(seed), npcs: { traders: [] } });
+    const w = createWorld({ random: seeded(seed), npcs: { traders: [] }, discoveries: false });
     let near = Infinity, far = 0, moved = 0;
     const start = new Map();
     for (let i = 0; i < 60 * 60 * 6; i++) {
