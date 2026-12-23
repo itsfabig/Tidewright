@@ -169,7 +169,7 @@ export const ISLANDS = {
   // Krone: Holz, Erz und Eisen, Waffen und Kleidung. Zucker und Tabak wachsen hier kaum
   port_royal: {
     pop: 3000, popMin: 1200, popMax: 6000, luxury: 1.5,
-    produce: { kleidung: 1.1, waffen: 0.25, werkzeug: 0.5, proviant: 3, fisch: 4, tuch: 1, tabak: 1, rum: 0.6 },
+    produce: { kleidung: 1.1, waffen: 0.25, werkzeug: 0.5, proviant: 3, fisch: 4, tuch: 1, tabak: 1.5, rum: 0.6 },
     start: {
       fisch: 1.2, getreide: 0.8, holz: 0.5, eisenerz: 1.5, hanf: 1.6, baumwolle: 0.3, zucker: 0.7, tabak: 0.8, holzkohle: 1.8,
       eisen: 0.5, planken: 1.2, tuch: 0.8, waffen: 2.2, kleidung: 2.2, rum: 0.7, zigarren: 0.3, proviant: 2.1, kartaetsche: 1.2,
@@ -177,7 +177,7 @@ export const ISLANDS = {
   },
   kornfelde: {
     pop: 1600, popMin: 650, popMax: 3800,
-    produce: { getreide: 16, fisch: 6, baumwolle: 7, tuch: 3, proviant: 4, zucker: 1.2, kleidung: 0.2 },
+    produce: { getreide: 19, fisch: 6, baumwolle: 10, tuch: 3, proviant: 4, zucker: 1.2, kleidung: 0.2 },
     start: {
       fisch: 2.3, getreide: 2.3, eisenerz: 1.6, hanf: 1.6, baumwolle: 0.9, zucker: 1.2, tabak: 0.5, holzkohle: 1.5, eisen: 0.8,
       segeltuch: 0.8, werkzeug: 1.2, waffen: 0.8, kleidung: 1.3, rum: 0.5, zigarren: 0.4, proviant: 3, rundkugel: 0.4, kettenkugel: 0.6,
@@ -194,7 +194,7 @@ export const ISLANDS = {
   },
   eisenfels: {
     pop: 1500, popMin: 600, popMax: 3500,
-    produce: { eisenerz: 11, eisen: 6.5, holzkohle: 5, holz: 5, kanone: 0.17, werkzeug: 0.8, waffen: 0.3, rundkugel: 10 },
+    produce: { eisenerz: 12, eisen: 8.5, holzkohle: 6, holz: 5, kanone: 0.17, werkzeug: 0.8, waffen: 0.3, rundkugel: 10 },
     start: {
       fisch: 0.8, getreide: 0.8, holz: 0.9, eisenerz: 2.2, hanf: 1.5, baumwolle: 0.6, zucker: 0.6, tabak: 0.6, eisen: 1,
       planken: 1.2, waffen: 1.8, kleidung: 0.5, rum: 0.3, zigarren: 0.4, proviant: 1.5, rundkugel: 1.8,
@@ -219,7 +219,7 @@ export const ISLANDS = {
   },
   zuckerbucht: {
     pop: 1700, popMin: 700, popMax: 4000,
-    produce: { zucker: 14, baumwolle: 15, getreide: 9, rum: 1, tuch: 1.5 },
+    produce: { zucker: 16, baumwolle: 19, getreide: 11, rum: 1, tuch: 1.5 },
     start: {
       fisch: 1.3, getreide: 2.3, holz: 1.4, eisenerz: 1.5, hanf: 2, baumwolle: 2.8, zucker: 2.7, holzkohle: 1.8, eisen: 0.7,
       planken: 1.2, segeltuch: 0.8, tuch: 2, waffen: 1.2, kleidung: 0.8, rum: 1.2, rundkugel: 0.8, kartaetsche: 0.8,
@@ -227,7 +227,7 @@ export const ISLANDS = {
   },
   goldblatt: {
     pop: 1500, popMin: 600, popMax: 3500,
-    produce: { tabak: 13, zigarren: 2, baumwolle: 7, getreide: 6, tuch: 1, planken: 0.6 },
+    produce: { tabak: 17, zigarren: 2, baumwolle: 9, getreide: 6, tuch: 1, planken: 0.6 },
     start: {
       getreide: 1.8, holz: 0.8, eisenerz: 1.4, hanf: 1.7, baumwolle: 2.3, zucker: 1.4, tabak: 2.3, holzkohle: 1.8, planken: 2.2,
       tuch: 1.7, waffen: 1.2, proviant: 1.5, rundkugel: 1.9, kettenkugel: 1.2, kartaetsche: 1.2,
@@ -244,7 +244,7 @@ export const ISLANDS = {
   },
   fischerhuk: {
     pop: 1600, popMin: 650, popMax: 3800,
-    produce: { fisch: 14, segeltuch: 1.1, hanf: 4, tuch: 2.5, eisenerz: 3, eisen: 1.6, holzkohle: 1.5, holz: 3, kettenkugel: 3, kartaetsche: 4, rundkugel: 9, getreide: 3 },
+    produce: { fisch: 14, segeltuch: 1.1, hanf: 4, tuch: 2.5, eisenerz: 4, eisen: 2.4, holzkohle: 2, holz: 3, kettenkugel: 3, kartaetsche: 4, rundkugel: 9, getreide: 3 },
     start: {
       fisch: 2.7, getreide: 1.2, holz: 1.3, eisenerz: 2.2, hanf: 2.8, baumwolle: 0.2, tabak: 0.8, eisen: 1, segeltuch: 1.9,
       rum: 0.7, zigarren: 0.8, kettenkugel: 1.7, kartaetsche: 2.2,
