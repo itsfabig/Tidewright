@@ -197,7 +197,12 @@ function patchSail(m, u, lit) {
           if (hn < uHoles) discard;
           diffuseColor.rgb *= mix(0.35, 1.0, smoothstep(uHoles, uHoles + 0.035, hn));`)
         // Sonne scheint durch das Tuch
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(0.20, 0.17, 0.12);');
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        #ifdef COMIC
+          totalEmissiveRadiance += diffuseColor.rgb * vec3(0.40, 0.35, 0.26);
+        #else
+          totalEmissiveRadiance += diffuseColor.rgb * vec3(0.20, 0.17, 0.12);
+        #endif`);
     }
   };
   return m;
@@ -231,9 +236,16 @@ const FOAM_FRAG = /* glsl */`
   uniform sampler2D uNoise; uniform float uTime, uSpeed; varying vec2 vUv; varying vec2 vP;
   void main() {
     float n = texture2D(uNoise, vP / 17.0 + vec2(0.0, -uTime * 0.05 * uSpeed)).b * 0.6 + texture2D(uNoise, vP / 9.0 + vec2(0.0, -uTime * 0.11 * uSpeed)).g * 0.7;
+  #ifdef COMIC
+    n = texture2D(uNoise, vP / 48.0 + vec2(0.0, -uTime * 0.05 * uSpeed)).b * 0.5 + texture2D(uNoise, vP / 60.0 + vec2(0.0, -uTime * 0.04 * uSpeed)).g * 0.8;
+  #endif
     float bow = 1.0 - smoothstep(0.05, 0.5, vUv.y);
     float a = (1.0 - smoothstep(0.1, 1.0, vUv.x)) * smoothstep(0.42 - 0.3 * bow * uSpeed, 0.95, n + 0.35 * (1.0 - vUv.x)) * (0.18 + 0.82 * uSpeed);
+  #ifdef COMIC
+    gl_FragColor = vec4(vec3(0.93, 0.98, 1.0), smoothstep(0.24, 0.32, a) * 0.95);
+  #else
     gl_FragColor = vec4(vec3(0.86, 0.93, 0.93), clamp(a, 0.0, 0.92));
+  #endif
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`;

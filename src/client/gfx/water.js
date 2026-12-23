@@ -9,13 +9,19 @@ import * as THREE from 'three';
 import { SUN, noiseTexture, waveTexture } from './common.js';
 import { FAR } from './coast.js';
 import { SEA_GLSL, SWELL_GLSL } from './sea.js';
+import { COMIC_WATER, COMIC_SKY } from './comicwater.js';
+import { cloudTexture, strokeTexture } from './comic.js';
 
 /** Ziehende Wolkenschatten, auch für das Gelände */
 export const CLOUD_GLSL = /* glsl */`
   ${SEA_GLSL}
   float cloudShade(vec2 p, float t) {
     float n = texture2D(uNoise, p / 3100.0 - SEA * t * 0.0035).r * 0.75 + texture2D(uNoise, p / 900.0 - SEA * t * 0.009).r * 0.25;
+  #ifdef COMIC
+    return 1.0 - 0.26 * smoothstep(0.62, 0.65, n);      // klarer Rand
+  #else
     return 1.0 - 0.3 * smoothstep(0.52, 0.72, n);
+  #endif
   }`;
 
 const VERT = /* glsl */`
@@ -63,6 +69,9 @@ const FRAG = /* glsl */`
   #include <shadowmap_pars_fragment>
   #include <shadowmask_pars_fragment>
   ${CLOUD_GLSL}
+#ifdef COMIC
+  ${COMIC_WATER}
+#else
   const vec3 DEEP = vec3(0.004, 0.055, 0.105);
   const vec3 MID = vec3(0.008, 0.155, 0.205);
   const vec3 LAGOON = vec3(0.045, 0.46, 0.44);
@@ -151,7 +160,8 @@ const FRAG = /* glsl */`
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     #include <fog_fragment>
-  }`;
+  }
+#endif`;
 
 export const SKY_COLORS = { horizon: new THREE.Color('#c3dfe6'), zenith: new THREE.Color('#2f78b8') };
 
@@ -168,6 +178,9 @@ const SKY_FRAG = /* glsl */`
   uniform sampler2D uNoise;
   varying vec3 vDir;
   ${SEA_GLSL}
+#ifdef COMIC
+  ${COMIC_SKY}
+#else
   void main() {
     vec3 d = normalize(vDir);
     float h = max(d.y, 0.0);
@@ -185,16 +198,18 @@ const SKY_FRAG = /* glsl */`
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
-  }`;
+  }
+#endif`;
 
 export function createSky() {
   const mat = new THREE.ShaderMaterial({
     vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { uHorizon: { value: SKY_COLORS.horizon }, uZenith: { value: SKY_COLORS.zenith }, uSun: { value: SUN },
-      uNoise: { value: noiseTexture() }, uTime: { value: 0 }, uStorm: { value: 0 } },
+      uNoise: { value: noiseTexture() }, uTime: { value: 0 }, uStorm: { value: 0 }, uClouds: { value: null } },
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), mat);
-  mesh.renderOrder = -10; mesh.frustumCulled = false;
+  mesh.renderOrder = -10; mesh.userData.paintClouds = () => { mat.uniforms.uClouds.value = cloudTexture(); };   // erst malen, wenn der Comic-Stil an ist
+  mesh.frustumCulled = false;
   return mesh;
 }
 
@@ -239,13 +254,15 @@ export function createWater() {
     uHorizon: { value: SKY_COLORS.horizon }, uZenith: { value: SKY_COLORS.zenith },
     uNoise: { value: noiseTexture() }, uWaves: { value: waveTexture() }, uCoast: { value: null }, uMap: { value: new THREE.Vector2(1, 1) },
     uCenter: { value: new THREE.Vector2() }, uSpan: { value: new THREE.Vector2(700, 20000) },
-    uReflTex: { value: null }, uReflMat: { value: new THREE.Matrix4() }, uReflect: { value: 1 }, uStorm: { value: 0 },
+    uReflTex: { value: null }, uReflMat: { value: new THREE.Matrix4() }, uReflect: { value: 1 }, uStorm: { value: 0 }, uStrokes: { value: null },
   });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2, 1, 1), mat);
   mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.renderOrder = 0;
   let grid = 0;
   return {
     mesh, mat,
+    /** Gezeichnete Wellen erst malen, wenn der Comic-Stil an ist */
+    paintStrokes() { mat.uniforms.uStrokes.value = strokeTexture(); },
     setGrid(n) {
       if (n === grid) return;
       grid = n; mesh.geometry.dispose();

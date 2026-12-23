@@ -1,17 +1,22 @@
 // =====================================================================
-// OPTIONEN (Esc): Kamera, Grafikstufe, Ton, Vollbild und die Liste der Tasten.
+// OPTIONEN (Esc): Kamera, Grafikstufe, Stil, Ton, Vollbild und die Liste der Tasten.
 // So bleibt das Spielfeld frei. Die Tastenliste steht als #controls in der
 // HTML-Seite, weil sie sich je Seite unterscheidet, und zieht hierher um.
 // =====================================================================
 
 import { LEVELS, ORDER, saveChoice } from './quality.js';
 import { VIEWS } from './view.js';
+import { LOOKS, saveLook } from './look.js';
 
 const HINTS = {
   auto: 'Passt sich an: Ruckelt es, wird die Grafik von selbst einfacher.',
   niedrig: 'Am flüssigsten, für ältere Geräte.',
   mittel: 'Schatten und feinere Wellen, für Laptops.',
   hoch: 'Alles an, auch Spiegelungen. Für PCs mit Grafikkarte.',
+};
+const LOOK_HINTS = {
+  klassisch: 'Natürliches Wasser und weiches Licht.',
+  comic: 'Wie gemalt: kräftige Farben, klare Schatten, gezeichnete Wellen und Wolken.',
 };
 
 /**
@@ -30,6 +35,8 @@ export function createOptions(stage, { renderer, isMuted, toggleMute, note = '',
         `<button type="button" data-view="${k}">${label}</button>`).join('')}</div><small></small></section>
       <section class="opt-gfx"><h3>Grafik</h3><div class="opt-row">${ORDER.map(k =>
         `<button type="button" data-gfx="${k}">${LEVELS[k]?.label ?? 'Auto'}</button>`).join('')}</div><small></small></section>
+      <section class="opt-look"><h3>Stil</h3><div class="opt-row">${Object.entries(LOOKS).map(([k, label]) =>
+        `<button type="button" data-look="${k}">${label}</button>`).join('')}</div><small></small></section>
       <section><h3>Ton und Bild</h3><div class="opt-row"><button type="button" data-mute></button><button type="button" data-full></button></div></section>
       <section class="opt-keys"><h3>Steuerung</h3></section>
     </div>
@@ -39,9 +46,10 @@ export function createOptions(stage, { renderer, isMuted, toggleMute, note = '',
   if (keys) box.querySelector('.opt-keys').append(keys);
   stage.append(box);
 
-  const mute = box.querySelector('[data-mute]'), full = box.querySelector('[data-full]'), hint = box.querySelector('.opt-gfx small'), camHint = box.querySelector('.opt-cam small');
+  const mute = box.querySelector('[data-mute]'), full = box.querySelector('[data-full]'), hint = box.querySelector('.opt-gfx small'), camHint = box.querySelector('.opt-cam small'), lookHint = box.querySelector('.opt-look small');
   if (!renderer.setView) box.querySelector('.opt-cam').hidden = true;
   if (!renderer.setQuality) box.querySelector('.opt-gfx').hidden = true;      // 2D-Ansicht kennt keine Stufen
+  if (!renderer.setLook) box.querySelector('.opt-look').hidden = true;
   if (!document.fullscreenEnabled) full.hidden = true;
 
   function refresh() {
@@ -59,6 +67,13 @@ export function createOptions(stage, { renderer, isMuted, toggleMute, note = '',
         b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
       }
       hint.textContent = HINTS[q.choice] + (q.auto ? ` Gerade: ${q.label}.` : '');
+    }
+    if (renderer.look) {
+      for (const b of box.querySelectorAll('[data-look]')) {
+        const on = b.dataset.look === renderer.look;
+        b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+      }
+      lookHint.textContent = LOOK_HINTS[renderer.look];
     }
     mute.textContent = isMuted() ? 'Ton ist aus' : 'Ton ist an';
     mute.classList.toggle('on', !isMuted()); mute.setAttribute('aria-pressed', String(!isMuted()));
@@ -88,6 +103,7 @@ export function createOptions(stage, { renderer, isMuted, toggleMute, note = '',
     if (!b) return;
     if (b.dataset.view) renderer.setView(b.dataset.view);
     else if (b.dataset.gfx) { saveChoice(b.dataset.gfx); renderer.setQuality(b.dataset.gfx); renderer.onQuality(); }
+    else if (b.dataset.look) { saveLook(b.dataset.look); renderer.setLook(b.dataset.look); }
     else if (b === mute) toggleMute();
     else if (b === full) (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
     refresh();

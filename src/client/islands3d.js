@@ -66,7 +66,7 @@ export function createIslands3D(scene, map, q, { shapes, yard, spawn }) {
     return m;
   };
 
-  const plant = keep(plantMaterial(q.extras)), n = q.leaves;
+  const plant = keep(plantMaterial(q.extras, q.comic)), n = q.leaves;
   const treeGeos = [treeGeometry(1, n), treeGeometry(2, n, { h: 18, r: 7, flat: 0.95 }), treeGeometry(3, n, { h: 13, r: 9, flat: 0.55 })].map(keep);
   const bushGeo = keep(treeGeometry(4, Math.max(5, n >> 1), { h: 3, r: 3.6, flat: 0.7, bush: true }));
   const palmGeos = [palmGeometry(5, q.fronds), palmGeometry(6, q.fronds)].map(keep);
@@ -79,7 +79,7 @@ export function createIslands3D(scene, map, q, { shapes, yard, spawn }) {
 
   for (const shape of shapes) {
     const { isl } = shape, rnd = seeded(hash(isl.id)), { box, town } = shape;
-    add(keep(terrain(shape, q.terrain)), keep(groundMaterial(isl.color)), false);
+    add(keep(terrain(shape, q.terrain)), keep(groundMaterial(isl.color, q.comic)), false);
 
     // ---- Pflanzen auf einem leicht verwackelten Raster (gleiche Folge auf jeder Stufe) ----
     const trees = [[], [], []], palms = [[], []], bushes = [], rocks = [], step = 12.5;
