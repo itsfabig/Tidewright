@@ -207,7 +207,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
   if (accounts?.workshopsAll) await workshops.loadAll(accounts);
   const charters = createCharters({
     eco: () => world.economy, captains: () => world.captains, orders, log,
-    known: workshops.knownRow, learn: (owner, port) => workshops.learn(owner, port, 'kapitaen'),
+    learn: (owner, port) => workshops.learn(owner, port, 'kapitaen'),
     ...(manual ? { now: () => world.state.time } : {}),
     note: (text, port) => observer.note('auftrag', text, { port }),
     onNews(owner, { text, bad, profile }) {

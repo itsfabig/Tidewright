@@ -6,8 +6,10 @@
 //   cap_hire { captain, to, cargo: { hold, store, market }, sell, back, max }
 //        cargo: Ware { ware: menge } aus Laderaum, Hafenlager und frisch vom Markt
 //        sell:  am Ziel verkaufen (true) oder ins eigene Hafenlager legen
-//        back:  Rückfahrt in den Starthafen { cargo: { store, market }, sell } oder null. Die Ware
+//        back:  Rückfahrt in den Starthafen { cargo: { store, market }, sell, limits } oder null. Die Ware
 //               kommt aus dem eigenen Hafenlager am Ziel oder wird dort frisch gekauft.
+//               limits: Höchstpreis je Stück { ware: gold } für alles aus market. Das geht auch in Häfen,
+//               deren Preise der Spieler nicht kennt.
 //               Mit Rückfahrt darf die Hinfahrt leer sein (Ware abholen).
 //        max:   Gesamtpreis, den der Spieler gesehen hat. Ist es teurer geworden, passiert nichts.
 //   cap_seen                       Berichte gelesen
@@ -15,8 +17,8 @@
 // Geld: Der ganze Preis verlässt sofort die Kasse des Spielers. Die Anzahlung
 // bekommt der Kapitän (davon rüstet er aus), der Rest liegt beim Wirt. Kommt
 // das Schiff an, bekommt ihn der Kapitän, sinkt es, geht er zurück.
-// Für Ware, die er am Ziel kaufen soll, bekommt er Einkaufsgeld mit (Preis von
-// jetzt plus Reserve). Was davon übrig bleibt, kommt nach dem Einkauf zurück.
+// Für Ware, die er am Ziel kaufen soll, bekommt er Einkaufsgeld mit (Menge
+// mal Höchstpreis). Teurer kauft er nicht. Was davon übrig bleibt, kommt nach dem Einkauf zurück.
 //
 // Rückfahrt: Am Ziel wird die Hinfahrt gebucht und der Auftrag umgeschrieben
 // (charter_leg), Start und Ziel sind dann vertauscht. Ab da ist er ein ganz
@@ -37,13 +39,14 @@ import { MAP, islandById } from '../src/world/map.js';
 import * as Eco from '../src/world/economy.js';
 import { CAPTAIN_RULES as R, purseFor } from '../src/config/kapitaene.js';
 import { SHIP_TYPES } from '../src/config/schiffe.js';
-import { buyTotal } from '../src/port/rules.js';
+import { countBelow } from '../src/port/rules.js';
 import { playerError } from './accounts.mjs';
 
 const { GOODS, isCargo } = Eco;
 const RETRY = 30;                // Sekunden, bis eine gescheiterte Buchung wiederholt wird
 const NEWS_MAX = 10;
 const SOURCES = ['hold', 'store', 'market'], BACK_SOURCES = ['store', 'market'];
+const LIMIT_MAX = 100000;        // höchster Höchstpreis je Stück, den der Server annimmt
 const NOBODY = '00000000-0000-0000-0000-000000000000';
 
 const total = items => Object.values(items).reduce((a, n) => a + n, 0);
@@ -86,7 +89,13 @@ export function sanitizeCharterRequest(msg) {
   if (msg.back != null) {
     const load = readCargo(msg.back.cargo, BACK_SOURCES);
     if (!load) return null;
-    back = { cargo: load, sell: msg.back.sell === true };
+    const limits = {};
+    for (const item of Object.keys(load.market)) {
+      const g = msg.back.limits?.[item];
+      if (!Number.isInteger(g) || g < 1 || g > LIMIT_MAX) return null;
+      limits[item] = g;
+    }
+    back = { cargo: load, sell: msg.back.sell === true, limits };
   }
   return { action: 'cap_hire', args: { captain: msg.captain, to: msg.to, cargo, sell: msg.sell === true, back, max: msg.max } };
 }
@@ -94,11 +103,11 @@ export function sanitizeCharterRequest(msg) {
 /**
  * eco(), captains(): Wirtschaft und freie Kapitäne der Welt (captains.mjs).
  * orders: Stadtaufträge (orders.mjs), damit auch eine Lieferung per Kapitän den Bonus bekommt.
- * known(owner, port, item): Marktzeile, so weit der Spieler sie kennt, oder null. learn(owner, port): Er erfährt die Preise dort.
+ * learn(owner, port): Der Spieler erfährt die Preise dort.
  * onNews(owner, { text, bad, profile? }): etwas ist passiert, der Spieler soll es sofort erfahren.
  * note(text, port): Eintrag für den Beobachter. now(): Uhr in Sekunden.
  */
-export function createCharters({ eco, captains, orders, known, learn = () => {}, onNews = () => {}, note = () => {}, log = () => {}, now = () => Date.now() / 1000 }) {
+export function createCharters({ eco, captains, orders, learn = () => {}, onNews = () => {}, note = () => {}, log = () => {}, now = () => Date.now() / 1000 }) {
   const list = new Map();          // Auftrags-ID -> Auftrag
   const news = new Map();          // Kapitän (Spieler) -> [{ text, bad }]
   const failed = new Map();        // Konten-Schnittstelle -> Text (Migration fehlt oder Datenbank weg)
@@ -167,17 +176,11 @@ export function createCharters({ eco, captains, orders, known, learn = () => {},
         goodsGold += Eco.buy(eco(), port, item, n);
         bought.push([item, n]);
       }
-      // Einkauf am Ziel nach dem Handelsbuch: Der echte Preis kann höher sein, darum mit Reserve.
-      // Wie es dort jetzt wirklich aussieht, darf auch eine Ablehnung nicht verraten.
-      let there = 0;
-      for (const [item, n] of Object.entries(back?.cargo.market ?? {})) {
+      // Was es am Ziel gibt und kostet, zeigt sich erst dort. Vorher darf auch eine Ablehnung nichts davon verraten.
+      for (const item of Object.keys(back?.cargo.market ?? {})) {
         if (orders.find(to, item)) throw playerError(`${GOODS[item].name} wird in ${portName(to)} dringend gesucht. Die Stadt gibt nichts davon ab.`);
-        const row = known(owner, to, item);
-        if (!row) throw playerError(`Die Preise in ${portName(to)} kennst du nicht. Hör dich zuerst in der Taverne um.`);
-        if (row.stock < n) throw playerError(`Nach deinem Handelsbuch gibt es in ${portName(to)} nur ${row.stock} ${GOODS[item].name}.`);
-        there += buyTotal(row, n);
       }
-      const purse = purseFor(there);
+      const purse = back ? purseFor(back.cargo.market, back.limits) : 0;
       const q = captains().quote(c, to, !!back);
       if (q.kit.missing) throw playerError(`Hier gibt es nicht genug Proviant. ${c.name} kann nicht auslaufen.`);
       const gold = q.price + goodsGold + purse;
@@ -240,24 +243,29 @@ export function createCharters({ eco, captains, orders, known, learn = () => {},
     const c = captains().get(ch.captainId), { cargo } = res;
     Object.assign(ch, r.next, { cargo, result: null });
     captains().sendOn(c, ch.to, cargo, ch);
-    const missing = Object.fromEntries(Object.entries(r.want).map(([item, n]) => [item, n - (cargo[item] ?? 0)]).filter(([, n]) => n > 0));
+    const missing = Object.fromEntries(Object.entries(r.want).map(([item, n]) => [item, n - (cargo[item] ?? 0) - (r.dear[item] ?? 0)]).filter(([, n]) => n > 0));
     const load = total(cargo) ? `Zurück nach ${portName(ch.to)} geht es mit ${goodsText(cargo)}.` : `Zurück nach ${portName(ch.to)} fährt das Schiff leer.`;
-    const short = total(missing) ? ` Nicht zu bekommen: ${goodsText(missing)}.` : '';
+    const short = `${total(r.dear) ? ` Teurer als dein Höchstpreis: ${goodsText(r.dear)}.` : ''}${total(missing) ? ` Nicht zu bekommen: ${goodsText(missing)}.` : ''}`;
     const change = r.change ? ` ${r.change} Gold Einkaufsgeld sind übrig und wieder bei dir.` : '';
-    report(ch, `${r.text} ${load}${short}${change}`, { bad: r.bad || total(missing) > 0, profile: res.profile });
+    report(ch, `${r.text} ${load}${short}${change}`, { bad: r.bad || !!short, profile: res.profile });
   }
 
-  /** Einkauf für die Rückfahrt mit dem Einkaufsgeld, so viel wie dafür zu haben ist. Rückgabe: { goods, spent } */
-  function shop(port, wanted, purse) {
-    const goods = {};
+  /**
+   * Einkauf für die Rückfahrt, so viel wie bis zum Höchstpreis und mit dem Einkaufsgeld zu haben ist.
+   * limits fehlt bei Aufträgen von früher. Rückgabe: { goods, spent, dear }, dear: lag da, war aber zu teuer
+   */
+  function shop(port, wanted, limits, purse) {
+    const goods = {}, dear = {};
     let spent = 0;
     for (const [item, want] of Object.entries(wanted)) {
       if (orders.find(port, item)) continue;
-      let n = Math.min(want, Math.floor(eco().ports[port].stock[item]));
+      const there = Math.min(want, Math.floor(eco().ports[port].stock[item]));
+      let n = countBelow(Eco.marketRow(eco(), port, item), there, limits?.[item] ?? Infinity);
       while (n > 0 && Eco.quoteBuy(eco(), port, item, n) > purse - spent) n--;
       if (n > 0) { spent += Eco.buy(eco(), port, item, n); goods[item] = n; }
+      if (n < there) dear[item] = there - n;
     }
-    return { goods, spent };
+    return { goods, spent, dear };
   }
 
   /** Kapitän ist am Ziel: Ware ausladen oder verkaufen, danach vielleicht zurück */
@@ -284,12 +292,13 @@ export function createCharters({ eco, captains, orders, known, learn = () => {},
 
   /** Hinfahrt ist zu Ende: einkaufen und den Auftrag für die Rückfahrt vorbereiten. Gebucht wird in turn(). */
   function planReturn(ch, c) {
-    const r = ch.result, { cargo, sell } = ch.back, { goods, spent } = shop(r.port, cargo.market, ch.purse);
+    const r = ch.result, { cargo, sell, limits } = ch.back, { goods, spent, dear } = shop(r.port, cargo.market, limits, ch.purse);
     r.free = captains().reserve(c);
     captains().restock(c);
     r.change = ch.purse - spent;
     r.gold += r.change;
     r.take = cargo.store;
+    r.dear = dear;
     r.want = sum(cargo.store, cargo.market);
     r.next = {
       kind: ch.kind, from: r.port, to: ch.from, cargo: goods, sell, price: ch.price, advance: ch.advance, rest: ch.rest, goodsGold: spent,
@@ -326,7 +335,7 @@ export function createCharters({ eco, captains, orders, known, learn = () => {},
     const c = captains().get(ch.captainId);
     return {
       id: ch.id, captainId: ch.captainId, captain: ch.captainName, look: ch.captain.look, ship: ch.shipName, from: ch.from, to: ch.to, cargo: ch.cargo, sell: ch.sell,
-      leg: ch.leg ?? 'hin', back: ch.back ? { cargo: sum(...BACK_SOURCES.map(src => ch.back.cargo[src])), sell: ch.back.sell } : null,
+      leg: ch.leg ?? 'hin', back: ch.back ? { cargo: sum(...BACK_SOURCES.map(src => ch.back.cargo[src])), sell: ch.back.sell, limits: ch.back.limits ?? {} } : null,
       price: ch.price, rest: ch.rest, purse: ch.purse ?? 0, seconds: ch.result ? 0 : captains().remaining(c),
       state: ch.result ? 'booking' : c.state === 'fleeing' ? 'fleeing' : c.shipId ? 'sailing' : 'shelter', at: c.shipId ? null : c.port,
     };

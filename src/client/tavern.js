@@ -10,8 +10,8 @@
 
 import { GOODS, ISLANDS } from '../config/wirtschaft.js';
 import { BOOK_RULES, SOURCES } from '../trade/book.js';
-import { dangerLabel, purseFor } from '../config/kapitaene.js';
-import { buyTotal, sellTotal, yardBonus } from '../port/rules.js';
+import { dangerLabel, purseFor, suggestLimit } from '../config/kapitaene.js';
+import { buyTotal, countBelow, lastPrice, sellTotal, yardBonus } from '../port/rules.js';
 import { tavernScene, portrait } from './tavernart.js';
 
 const SAIL_TEXT = ['segelt schlecht am Wind und macht Umwege', 'kommt an, nimmt aber nicht den besten Kurs', 'segelt ordentlich', 'nutzt den Wind gut', 'holt aus jedem Wind das Beste heraus'];
@@ -29,7 +29,7 @@ const allOf = cargo => { const load = {}; for (const src in cargo) for (const [i
 export function createTavernScreen(ui) {
   const { el, fmt, btn, act } = ui;
   let view = 'captains', chosen = null, to = null, cargo = emptyCargo(), sell = true, hiring = false;
-  let round = false, backCargo = emptyBack(), backSell = true;       // Rückfahrt
+  let round = false, backCargo = emptyBack(), backSell = true, limits = {};       // Rückfahrt, limits: selbst eingetippte Höchstpreise
   const all = { out: false, back: false };                           // Marktliste ganz zeigen
 
   const title = el('div', { className: 'ws-title' });
@@ -46,7 +46,7 @@ export function createTavernScreen(ui) {
   const captain = () => tavern().captains.find(c => c.id === chosen) ?? null;
   const goods = items => Object.entries(items).map(([i, n]) => `${fmt(n)} ${good(i)}`).join(', ');
   const change = fn => () => { fn(); ui.clearMessage(); ui.render(); };
-  const reset = () => { to = null; cargo = emptyCargo(); round = false; backCargo = emptyBack(); all.out = all.back = false; };
+  const reset = () => { to = null; cargo = emptyCargo(); round = false; backCargo = emptyBack(); limits = {}; all.out = all.back = false; };
   const choose = id => { chosen = id; reset(); scroll.scrollTop = 0; ui.clearMessage(); ui.render(); };
   const show = id => { view = id; scroll.scrollTop = 0; ui.clearMessage(); ui.render(); };
 
@@ -84,9 +84,10 @@ export function createTavernScreen(ui) {
   /** Die beiden Strecken: wo geladen wird, wohin es geht, welche Ware an Bord soll */
   const legOut = () => ({ id: 'out', cargo, from: here(), to, market: ui.market, own: { hold: ui.goodsAt('ship'), store: ui.goodsAt('port') } });
   const legBack = () => ({ id: 'back', cargo: backCargo, from: to, to: here(), market: item => marketAt(to, item), own: { store: ui.goodsIn(to) } });
-  /** Ware am Markt, die man nicht kaufen darf oder kann, hat max 0 */
+  /** Ware am Markt, die man nicht kaufen darf oder kann, hat max 0. Am Ziel darf man alles bestellen: Was dann da ist, zeigt sich erst dort */
   function available(leg, src, item) {
     if (src !== 'market') return leg.own[src][item] ?? 0;
+    if (leg.id === 'back') return orderFor(leg.from, item) ? 0 : 1000;
     const m = leg.market(item);
     return !m || m.order ? 0 : Math.min(1000, Math.floor(m.stock));
   }
@@ -97,29 +98,53 @@ export function createTavernScreen(ui) {
   }
   /** Wie alt sind die Preise, mit denen gerechnet wird? */
   const basis = id => (known(id)?.live ? 'mit den Preisen von jetzt' : `mit Preisen ${ui.since(known(id))}`);
-  const income = leg => Object.entries(allOf(leg.cargo)).reduce((a, [i, n]) => a + proceeds(leg.to, i, n), 0);
+  /** So viel kommt wohl an: Beim Einkauf am Ziel nur, was es laut Handelsbuch bis zum Höchstpreis gibt */
+  const likely = leg => (leg.id === 'back' && known(to) ? { ...leg.cargo, market: Object.fromEntries(Object.entries(leg.cargo.market).map(([i, n]) => [i, countBelow(marketAt(to, i), n, limitOf(i, n))])) } : leg.cargo);
+  const income = leg => Object.entries(allOf(likely(leg))).reduce((a, [i, n]) => a + proceeds(leg.to, i, n), 0);
   const purchase = leg => Object.entries(leg.cargo.market).reduce((a, [i, n]) => a + buyTotal(leg.market(i), n), 0);
+  /** Höchstpreis je Stück für den Einkauf am Ziel: eingetippt oder ein Vorschlag nach dem Handelsbuch, sonst nach dem üblichen Preis */
+  function limitOf(item, n) {
+    const m = marketAt(to, item);
+    return limits[item] ?? suggestLimit(m?.stock >= 1 ? lastPrice(m, Math.max(1, Math.min(n, Math.floor(m.stock)))) : GOODS[item].base);
+  }
+  const limitsNow = () => Object.fromEntries(Object.entries(backCargo.market).map(([i, n]) => [i, limitOf(i, n)]));
+  /** Was der Einkauf am Ziel nach dem Handelsbuch wohl kostet. Kennt man die Preise nicht, das ganze Einkaufsgeld */
+  const expected = (back, purse) => (known(to) ? Object.entries(likely(back).market).reduce((a, [i, n]) => a + (n ? buyTotal(marketAt(to, i), n) : 0), 0) : purse);
+
+  /** Zeile unter einer bestellten Ware: Höchstpreis je Stück */
+  function limitRow(item, n) {
+    const limit = limitOf(item, n), m = marketAt(to, item), k = m && countBelow(m, n, limit);
+    const input = el('input', { type: 'number', inputMode: 'numeric', min: 1, max: 100000, step: 1, value: String(limit), disabled: ui.busy(), ariaLabel: `Höchstpreis je Stück ${good(item)}` });
+    input.addEventListener('change', () => { const v = Math.min(100000, Math.round(Number(input.value))); if (v >= 1) limits[item] = v; else delete limits[item]; ui.clearMessage(); ui.render(); });
+    return el('label', { className: 'tv-limit' }, 'Höchstens ', input, ' G je Stück',
+      m && k < n ? el('span', { className: 'poor' }, k ? `Laut Handelsbuch bekommt er dafür nur ${fmt(k)}.` : 'Laut Handelsbuch bekommt er dafür nichts.') : null);
+  }
 
   function goodsRow(c, leg, src, item) {
-    const { cargo } = leg, have = available(leg, src, item), n = Math.min(cargo[src][item] ?? 0, have), room = Math.max(0, c.cap - total(allOf(cargo)) + n), max = Math.min(have, room);
+    const { cargo } = leg, order = leg.id === 'back' && src === 'market', have = available(leg, src, item), n = Math.min(cargo[src][item] ?? 0, have), room = Math.max(0, c.cap - total(allOf(cargo)) + n), max = Math.min(have, room);
     const set = v => { const k = Math.max(0, Math.min(max, Math.round(v) || 0)); if (k) cargo[src][item] = k; else delete cargo[src][item]; ui.clearMessage(); ui.render(); };
     const input = el('input', { type: 'number', inputMode: 'numeric', min: 0, max, step: 1, value: String(n), disabled: ui.busy() || !max, ariaLabel: `Menge ${good(item)}` });
     input.addEventListener('change', () => set(Number(input.value)));
-    const m = leg.market(item), there = known(leg.to) ? proceeds(leg.to, item, 10) / 10 : null, cost = src === 'market' && have >= 10 ? buyTotal(m, 10) / 10 : null;
+    const m = leg.market(item), stock = order ? Math.floor(m?.stock ?? 0) : have, most = order && m ? Math.min(max, stock) : max, there = known(leg.to) ? proceeds(leg.to, item, 10) / 10 : null, cost = src === 'market' && stock >= 10 ? buyTotal(m, 10) / 10 : null;
     const price = x => x.toLocaleString('de-DE', { maximumFractionDigits: 1 });
     return el('div', { className: `ws-row${n ? ' tv-picked' : ''}` },
       el('span', {}, el('b', {}, good(item)),
-        el('small', {}, `${fmt(have)} da`, cost != null ? ` · ${leg.id === 'out' ? 'hier' : 'dort'} ${price(cost)} G` : '', leg.id === 'out' ? ' · dort ' : ' · hier ', there == null ? 'unbekannt' : el('span', { className: cost == null ? '' : there > cost ? 'good' : 'poor' }, `${price(there)} G`))),
+        el('small', {}, order && !m ? `${ISLANDS[leg.from].produce[item] ? 'wird dort hergestellt' : 'vielleicht da'} · üblich ${price(GOODS[item].base)} G` : `${fmt(stock)} da`, cost != null ? ` · ${leg.id === 'out' ? 'hier' : 'dort'} ${price(cost)} G` : '', leg.id === 'out' ? ' · dort ' : ' · hier ', there == null ? 'unbekannt' : el('span', { className: cost == null ? '' : there > cost ? 'good' : 'poor' }, `${price(there)} G`))),
       el('span', { className: 'ws-acts' }, input,
-        btn('Max', () => set(max), { cls: 'plain', disabled: !max || n === max }),
-        n ? btn('×', () => set(0), { cls: 'plain', title: `${good(item)} weglassen` }) : null));
+        btn('Max', () => set(most), { cls: 'plain', disabled: !most || n === most }),
+        n ? btn('×', () => set(0), { cls: 'plain', title: `${good(item)} weglassen` }) : null),
+      order && n ? limitRow(item, n) : null);
   }
 
   function cargoView(c, leg) {
     const box = (src, label, items) => items.length ? [el('h4', {}, label), items.map(i => goodsRow(c, leg, src, i))] : null;
     const own = src => Object.keys(leg.own[src] ?? {}).filter(ui.isCargo);
-    // Vom Markt zuerst, was am Ziel am meisten einbringt
-    const gain = i => proceeds(leg.to, i, 20) - (available(leg, 'market', i) >= 20 ? buyTotal(leg.market(i), 20) : Infinity);
+    // Vom Markt zuerst, was am Ziel am meisten einbringt. Ohne bekannte Preise zuerst, was dort hergestellt wird
+    const gain = i => {
+      const m = leg.market(i);
+      if (!m) return proceeds(leg.to, i, 20) - 20 * GOODS[i].base + (ISLANDS[leg.from].produce[i] ? 1e6 : 0);
+      return proceeds(leg.to, i, 20) - (m.stock >= 20 ? buyTotal(m, 20) : Infinity);
+    };
     const market = ui.data().market.map(m => m.item).filter(i => ui.isCargo(i) && available(leg, 'market', i) > 0).sort((a, b) => gain(b) - gain(a));
     const shown = all[leg.id] ? market : market.filter((i, k) => k < SHOWN || leg.cargo.market[i]);
     const out = leg.id === 'out', where = portName(leg.from);
@@ -127,8 +152,8 @@ export function createTavernScreen(ui) {
       el('h3', {}, `${out ? round ? 'Ladung hin' : 'Ladung' : `Ladung zurück nach ${portName(leg.to)}`} (${fmt(total(allOf(leg.cargo)))} von ${fmt(c.cap)})`),
       out && round ? el('p', { className: 'hint' }, 'Ohne Ladung segelt das Schiff leer hin und holt nur die Ware für die Rückfahrt.') : null,
       box('hold', 'Aus deinem Laderaum', own('hold')), box('store', out ? 'Aus deinem Hafenlager' : `Aus deinem Hafenlager in ${where}`, own('store')),
-      box('market', out ? 'Frisch vom Markt, auf deine Kosten' : known(leg.from) ? `Vom Markt in ${where}, Bestand und Preis ${ui.since(known(leg.from))}` : '', shown),
-      out || known(leg.from) ? null : el('p', { className: 'hint' }, `Was es in ${where} zu kaufen gibt, weißt du nicht. `, btn('In der Taverne nachfragen', () => show('rumors'), { cls: 'plain' })),
+      out || known(leg.from) ? null : el('p', { className: 'hint' }, `Die Preise in ${where} kennst du nicht. Gib vor, was er höchstens zahlen darf. `, btn('In der Taverne nachfragen', () => show('rumors'), { cls: 'plain' })),
+      box('market', out ? 'Frisch vom Markt, auf deine Kosten' : `Einkaufen in ${where}${known(leg.from) ? `, Bestand und Preis ${ui.since(known(leg.from))}` : ''}`, shown),
       market.length > SHOWN ? el('p', {}, btn(all[leg.id] ? 'Weniger zeigen' : `Alle ${market.length} Waren zeigen`, change(() => { all[leg.id] = !all[leg.id]; }), { cls: 'plain' })) : null);
   }
 
@@ -146,7 +171,7 @@ export function createTavernScreen(ui) {
     for (const leg of legs) for (const src in leg.cargo) for (const item in leg.cargo[src]) { const n = Math.min(leg.cargo[src][item], available(leg, src, item)); if (n > 0) leg.cargo[src][item] = n; else delete leg.cargo[src][item]; }
     const offer = id => (round ? c.quotes[id].round : c.quotes[id]), q = offer(to);
     const n = total(allOf(cargo)), m = back ? total(allOf(backCargo)) : 0;
-    const goodsGold = purchase(out), purse = back ? purseFor(purchase(back)) : 0, sum = q.price + goodsGold + purse;
+    const goodsGold = purchase(out), purse = back ? purseFor(backCargo.market, limitsNow()) : 0, sum = q.price + goodsGold + purse;
     const earned = (sell ? income(out) : 0) + (back && backSell ? income(back) : 0), blind = sell && n > 0 && !known(to);
     const full = tavern().mine.length >= tavern().max;
     const why = !c.fit ? 'Das Schiff wird noch repariert' : q.missing ? 'Hier fehlt Proviant für die Fahrt' : full ? `Schon ${tavern().max} Fahrten unterwegs` : round && !m ? 'Erst Ladung für die Rückfahrt wählen' : !round && !n ? 'Erst Ladung wählen' : n > c.cap || m > c.cap ? 'Zu viel Ladung' : ui.gold() < sum ? `Kostet ${fmt(sum)} G, zu wenig Gold` : null;
@@ -161,7 +186,7 @@ export function createTavernScreen(ui) {
       el('h3', {}, 'Wohin?'),
       tavern().oneWay ? null : pickOne([[false, 'Nur hin'], [true, 'Hin und zurück']], round, v => { round = v; }),
       el('div', { className: 'tv-ports' }, ports.map(id => el('button', {
-        type: 'button', className: `tv-port${id === to ? ' on' : ''}`, ariaPressed: String(id === to), disabled: ui.busy(), onclick: change(() => { if (id !== to) backCargo = emptyBack(); to = id; }),
+        type: 'button', className: `tv-port${id === to ? ' on' : ''}`, ariaPressed: String(id === to), disabled: ui.busy(), onclick: change(() => { if (id !== to) { backCargo = emptyBack(); limits = {}; } to = id; }),
       }, el('b', {}, portName(id).replace('erbucht', 'er\u00adbucht')), el('span', {}, `${fmt(offer(id).price)} G`),
       el('small', {}, minutes(offer(id).seconds), ' · ', el('span', { className: offer(id).danger ? 'poor' : 'good' }, dangerLabel(offer(id).danger)))))),
       el('div', { className: 'ws-cols' }, el('div', {}, legs.map(leg => cargoView(c, leg))),
@@ -179,11 +204,11 @@ export function createTavernScreen(ui) {
           goodsGold ? line('Ware vom Markt', `${fmt(goodsGold)} G`) : null,
           purse ? line(`Einkaufsgeld für ${portName(to)}`, `${fmt(purse)} G`) : null,
           line('Zusammen', `${fmt(sum)} G`, 'sum'),
-          earned && !blind ? line(round ? 'Erlös, geschätzt' : `Erlös in ${portName(to)}, geschätzt`, `${fmt(earned)} G`, earned > sum ? 'good' : 'poor') : null,
-          blind ? el('p', { className: 'hint' }, `Was der Verkauf bringt, ist ungewiss: Die Preise in ${portName(to)} kennst du nicht.`) : earned ? el('p', { className: 'hint' }, `Gerechnet ${basis(to)}. Bei der Ankunft kann es anders aussehen.`) : null,
-          purse ? el('p', { className: 'hint' }, 'Im Einkaufsgeld steckt etwas Reserve, falls die Preise steigen. Was übrig bleibt, bekommst du nach dem Einkauf zurück.') : null,
+          earned && !blind ? line(round ? 'Erlös, geschätzt' : `Erlös in ${portName(to)}, geschätzt`, `${fmt(earned)} G`, earned > sum - purse + (purse ? expected(back, purse) : 0) ? 'good' : 'poor') : null,
+          blind ? el('p', { className: 'hint' }, `Was der Verkauf bringt, ist ungewiss: Die Preise in ${portName(to)} kennst du nicht.`) : earned ? el('p', { className: 'hint' }, known(to) ? `Gerechnet ${basis(to)}. Bei der Ankunft kann es anders aussehen.` : `Gerechnet mit den Preisen von jetzt in ${portName(here())}, wenn er alles bekommt.`) : null,
+          purse ? el('p', { className: 'hint' }, `Das Einkaufsgeld reicht für alles zum Höchstpreis. Ist Ware in ${portName(to)} teurer, lässt ${c.name} sie liegen. Was übrig bleibt, bekommst du nach dem Einkauf zurück.`) : null,
           el('p', { className: 'hint' }, `Von der Heuer samt Ausrüstung gehen ${fmt(q.advance)} G als Anzahlung an ${c.name}. ${fmt(q.rest)} G hebt der Wirt auf und zahlt sie ${round ? 'nach der Rückkehr' : 'bei der Ankunft'} aus. Geht das Schiff verloren, bekommst du sie zurück, die Ladung ist aber weg.`),
-          el('div', { className: 'tv-go' }, btn(why ?? `Anheuern für ${fmt(sum)} G`, () => { hiring = true; act({ action: 'cap_hire', captain: c.id, to, cargo, sell, back: round ? { cargo: backCargo, sell: backSell } : null, max: sum }); }, { disabled: !!why })))));
+          el('div', { className: 'tv-go' }, btn(why ?? `Anheuern für ${fmt(sum)} G`, () => { hiring = true; act({ action: 'cap_hire', captain: c.id, to, cargo, sell, back: round ? { cargo: backCargo, sell: backSell, limits: limitsNow() } : null, max: sum }); }, { disabled: !!why })))));
   }
 
   // ------------------------------------------------------------ Fahrten
@@ -197,7 +222,7 @@ export function createTavernScreen(ui) {
           el('b', {}, `${v.captain}: ${v.leg === 'zurueck' ? 'zurück von ' : ''}${portName(v.from)} nach ${portName(v.to)}`),
           el('span', { className: v.state === 'fleeing' ? 'poor' : 'good' }, status(v)),
           el('small', {}, `${v.ship} · ${total(v.cargo) ? `${goods(v.cargo)} · ${fate(v.sell)}` : 'ohne Ladung'}`),
-          v.back ? el('small', {}, `Danach zurück nach ${portName(v.from)} mit ${goods(v.back.cargo)} · ${fate(v.back.sell)}`) : null,
+          v.back ? el('small', {}, `Danach zurück nach ${portName(v.from)} mit ${goods(v.back.cargo)}${Object.keys(v.back.limits).length ? ` (${Object.entries(v.back.limits).map(([i, g]) => `${good(i)} für höchstens ${fmt(g)} G je Stück`).join(', ')})` : ''} · ${fate(v.back.sell)}`) : null,
           el('small', {}, `Beim Wirt liegen noch ${fmt(v.rest)} G bis zur ${v.back || v.leg === 'zurueck' ? 'Rückkehr' : 'Ankunft'}.${v.purse ? ` ${fmt(v.purse)} G Einkaufsgeld sind an Bord.` : ''}`))))
         : el('p', { className: 'hint' }, 'Zurzeit ist niemand für dich unterwegs.'),
       el('p', { className: 'hint' }, `Du kannst bis zu ${tavern().max} Fahrten gleichzeitig in Auftrag geben. Auf der Seekarte sind deine Kapitäne grün.`));

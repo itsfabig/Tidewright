@@ -39,7 +39,7 @@ import { planCrew } from './crew.mjs';
 import { planDaily } from './daily.mjs';
 import { planTroops, islandOf } from './troops.mjs';
 import { planBook } from './tradebook.mjs';
-import { learn, sheetOf, boardOf, knownRow, realmPorts } from '../src/trade/book.js';
+import { learn, sheetOf, boardOf, realmPorts } from '../src/trade/book.js';
 import { settle as settleTroops } from '../src/army/troops.js';
 import { ARMY_RULES } from '../src/config/truppen.js';
 import { rollDaily, nextReset } from '../src/pve/daily.js';
@@ -430,8 +430,6 @@ export function createWorkshops({ eco, blocked = () => false, portOf = () => nul
       for (const port of livePorts(e.all, here)) if (board[port]) board[port].live = true;
       return board;
     },
-    /** Marktzeile einer Ware nach dem Handelsbuch des Spielers oder null */
-    knownRow: (captain, port, item) => { const e = entries.get(captain); return e ? knownRow(e.all.book, port, item) : null; },
 
     /** Mannschaft des Spielers für die Anzeige */
     crewOf: captain => entries.get(captain)?.all.crew ?? null,

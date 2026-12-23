@@ -9,7 +9,6 @@ import * as WS from '../src/craft/workshop.js';
 import * as C from '../src/crew/crew.js';
 import * as Sim from '../src/sim/index.js';
 import { MAP, islandById } from '../src/world/map.js';
-import { buyTotal } from '../src/port/rules.js';
 import { createNotice, sanitizeBookRequest } from '../server/tradebook.mjs';
 import { startServer } from '../server/index.mjs';
 
@@ -173,22 +172,19 @@ test('Windrose: Wer dort anlegt, kennt alle Häfen, Frischeres bleibt stehen', a
   assert.ok(v.board.windrose.live);
 });
 
-test('Rückfahrt eines freien Kapitäns: Das Einkaufsgeld verrät den echten Preis am Ziel nicht', async () => {
+test('Rückfahrt eines freien Kapitäns: Einkaufen geht auch in unbekannten Häfen, ohne etwas zu verraten', async () => {
   const g = await game({ captains: true });
   g.player().gold = 9000;
   g.set('eisenfels', 'eisen', 40);
   await g.ok();
   const c = g.server.world.captains.list[0], cargo = { hold: {}, store: {}, market: {} };
   c.port = 'port_royal';
-  const hire = (to, item, n, max = 9000) => g.ask({ action: 'cap_hire', captain: c.id, to, cargo, sell: true, back: { cargo: { store: {}, market: { [item]: n } }, sell: true }, max });
-  assert.match((await hire('rabennest', 'rum', 5)).error, /kennst du nicht/);
-  const known = g.all().book.ports.eisenfels.goods.eisen[0];
-  g.set('eisenfels', 'eisen', 2);                            // davon weiß der Spieler nichts
-  assert.match((await hire('eisenfels', 'eisen', known + 1)).error, new RegExp(`nur ${known} Eisen`));
-  const v = await hire('eisenfels', 'eisen', 5);
+  const hire = (to, item, n, limit) => g.ask({ action: 'cap_hire', captain: c.id, to, cargo, sell: true, back: { cargo: { store: {}, market: { [item]: n } }, sell: true, limits: { [item]: limit } }, max: 9000 });
+  g.set('rabennest', 'rum', 2);                              // davon weiß der Spieler nichts, und die Antwort sagt es ihm nicht
+  const v = await hire('rabennest', 'rum', 50, 30);
   assert.equal(v.error, undefined, v.error);
-  const row = Book.knownRow(g.all().book, 'eisenfels', 'eisen');
-  assert.equal(v.tavern.mine[0].purse, Math.ceil(1.2 * buyTotal(row, 5)));
+  assert.equal(v.tavern.mine[0].purse, 50 * 30, 'Menge mal Höchstpreis, egal was es dort kostet');
+  assert.equal(v.board.rabennest, undefined);
 });
 
 test('Handelskapitän: schlägt nur Routen zwischen bekannten Häfen vor', () => {

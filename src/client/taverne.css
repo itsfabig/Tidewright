@@ -42,3 +42,5 @@
   .tv-price{margin-left:68px}
   .tv-ports{grid-template-columns:1fr 1fr}
 }
+/* Höchstpreis für den Einkauf am Ziel, unter der bestellten Ware */
+.tv-limit{flex:1 0 100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13.5px}
