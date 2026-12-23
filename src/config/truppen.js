@@ -53,18 +53,27 @@ export const MELEE = {
 export const BOARDING = {
   gap: 18,                                 // Meter zwischen den Schiffen, zusätzlich zur halben Länge beider
   speed: 8,                                // höchster Unterschied in der Fahrt
-  weak: { hull: 0.7, crew: 0.7, sails: 0.6 },   // angeschlagen: eines davon liegt darunter
+  weak: { hull: 0.5, crew: 0.5 },          // angeschlagen: eines davon liegt darunter. Zerschossene Segel allein reichen nicht
+  weakTrader: { hull: 0.65, crew: 0.65 },  // Händler streichen früher die Flagge, deshalb geht es bei ihnen eher
   seconds: 12,                             // so lange wird an Deck gekämpft, beide Schiffe liegen fest
   pause: 20,                               // Sekunden nach einem abgeschlagenen Angriff
   crew: 0.15,                              // Kraft je Matrose des Gegners ...
-  pirate: { 1: 1, 2: 1.15, 3: 1.3, 4: 1.5 }, trader: 0.6, navy: 1.3,     // ... mal diesem Faktor
+  pirate: { 1: 1.15, 2: 2.4, 3: 3.3, 4: 4 }, navy: 3.3, trader: 1, player: 1.5,     // ... mal diesem Faktor
+  // Jede Truppenstufe hat ihr Ziel: So gut müssen die Leute für diesen Rumpf ausgebildet sein. Handelsschiffe: 1.
+  // Wer darunter liegt, zählt nur mit dem Anteil `green` seiner Kraft.
+  level: { schaluppe: 1, brigg: 2, fregatte: 3, schwer: 3 }, green: 0.4,
 };
 
-/** Prise: das erbeutete Schiff segelt von allein in den nächsten Hafen */
+/** Prise: das erbeutete Schiff segelt von allein in den nächsten Hafen und liegt dort als Wrack */
 export const PRIZE = {
   crew: 0.2,                               // Prisenmannschaft, Anteil an der vollen Mannschaft
   speed: 0.95,
   ransom: 0.1,                             // versicherte Schiffe von Spielern: Bergelohn, Anteil am Wert
+  // Herrichten kostet diesen Anteil von Material und Lohn eines Neubaus. Er muss über SHIP_RULES.resale
+  // liegen, sonst lohnt es sich, Prisen herzurichten und gleich zu verkaufen.
+  refit: 0.6,
+  scrap: 0.2,                              // Zerlegen bringt diesen Anteil des Baumaterials
+  wrecks: 3,                               // so viele darf ein Spieler liegen haben, weitere werden gleich zerlegt
 };
 
 /** Piratennester auf den kleinen Inseln, je Stufe */

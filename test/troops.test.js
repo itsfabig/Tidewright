@@ -6,8 +6,9 @@ import assert from 'node:assert/strict';
 import * as Sim from '../src/sim/index.js';
 import * as Eco from '../src/world/economy.js';
 import * as Army from '../src/army/troops.js';
-import { TROOPS, BARRACKS, ARMY_RULES, BOARDING, NESTS } from '../src/config/truppen.js';
-import { SHIP_RULES } from '../src/config/schiffe.js';
+import { TROOPS, BARRACKS, ARMY_RULES, BOARDING, NESTS, PRIZE } from '../src/config/truppen.js';
+import { properName } from '../server/troops.mjs';
+import { SHIP_RULES, SHIP_TYPES } from '../src/config/schiffe.js';
 import { MAP, isletById } from '../src/world/map.js';
 import { restoreWorkshops, canMake } from '../src/craft/workshop.js';
 import { startServer, sanitizePortRequest } from '../server/index.mjs';
@@ -169,12 +170,12 @@ test('Umzug: Kaserne ist eine Weile zu, Truppen kommen mit, Heimathafen wechselt
   assert.ok(Army.trainBlock(t, 1, t.closedUntil) === null && t.camp[1] === 5);
 });
 
-test('Entern: erst sturmreif schießen, dann längsseits. Schiff und ganze Ladung kommen in den Hafen', async () => {
-  const g = await atSea({ 1: 30 }), o = g.foe({}, { rum: 20, tuch: 5 });
+test('Entern: erst sturmreif schießen, dann längsseits. Die Ladung ist sicher, das Schiff muss erst in die Werft', async () => {
+  const g = await atSea({ 2: 30 }), o = g.foe({ sails: 0 }, { rum: 20, tuch: 5 });
   let a = g.snap().troops.action;
   assert.deepEqual([a.kind, a.ready], ['entern', false]);
   assert.match(a.why, /Zu stark|zu stark/);
-  o.structure = o.structureMax * 0.5;
+  o.structure = o.structureMax * 0.4; o.crew = o.crewMax * 0.4;
   a = g.snap().troops.action;
   assert.ok(a.ready, a.why);
   assert.equal(a.odds, 'gut');
@@ -190,20 +191,20 @@ test('Entern: erst sturmreif schießen, dann längsseits. Schiff und ganze Ladun
   const port = MAP.islands.find(i => i.id === 'fischerhuk');
   Object.assign(prize, { x: port.port.x, y: port.port.y });
   await g.wait(3);
-  const mine = g.player().ships.find(s => s.type === 'brigg');
-  assert.equal(mine?.port, 'fischerhuk');
-  assert.ok(mine.hull < 100 && mine.crew < mine.crewMax * 0.3);
+  assert.equal(g.player().ships.length, 1, 'noch kein Schiff der Flotte');
+  const [w] = g.army().wrecks;
+  assert.deepEqual([w.type, w.port, w.paid], ['brigg', 'fischerhuk', false]);
   assert.equal(g.player().items.find(i => i.type === 'rum' && i.port === 'fischerhuk').quantity, 20);
   assert.ok(g.inbox.some(m => m.type === 'troops' && m.title === 'Prise eingebracht'));
   assert.ok(g.snap().state.ships.find(s => s.id === g.server.world.shipOf(g.id)));
 });
 
 test('Entern: Ein Kriegsschiff des Reichs wird zur Prise, und das Reich baut es neu', async () => {
-  const g = await atSea({ 1: 30 }, undefined, { npcs: { traders: [], pirates: [] }, empire: true }), w = g.server.world;
+  const g = await atSea({ 2: 30 }, undefined, { npcs: { traders: [], pirates: [] }, empire: true }), w = g.server.world;
   await g.wait(25);
   const u = w.empire.navy.find(n => n.shipId), o = Sim.getShip(w.state, u.shipId), id = o.id;
   Object.assign(g.ship(), { x: 4100, y: 4100, speed: 0, sail: 0 });
-  Object.assign(o, { x: 4130, y: 4100, speed: 0, sail: 0, sailTarget: 0, crew: 60, structure: o.structureMax * 0.5, protected: false });
+  Object.assign(o, { x: 4130, y: 4100, speed: 0, sail: 0, sailTarget: 0, crew: 60, structure: o.structureMax * 0.4, protected: false });
   const a = g.snap().troops.action;
   assert.deepEqual([a?.kind, a?.target, a?.ready], ['entern', id, true], a?.why);
   await g.say({ type: 'troops' });
@@ -216,7 +217,7 @@ test('Entern: Ein Kriegsschiff des Reichs wird zur Prise, und das Reich baut es 
 
 test('Entern: Abgeschlagen, wenn die eigenen Leute zu wenige sind, danach eine Pause', async () => {
   const g = await atSea({ 1: 10 }), o = g.foe();
-  o.sails = 0; for (const m of o.masts) m.sail = 0;
+  o.structure = o.structureMax * 0.4;
   const a = g.snap().troops.action;
   assert.deepEqual([a.ready, a.odds], [true, 'schlecht']);
   const crew = o.crew;
@@ -236,8 +237,68 @@ test('Volle Flotte: Der Hafen kauft die Prise, und dieselbe Prise zählt nie zwe
   assert.deepEqual([sold.kept, g.player().gold - gold], [false, 300]);
 });
 
+test('Jede Truppenstufe hat ihr Ziel: gleich große Schiffe, halbe Mannschaft', () => {
+  const o = (tier, hull, crew) => ({ kind: 'pirate', tier, hull, crew: crew / 2 });
+  const look = (men, s) => Army.odds(Army.boardingStrength(men, s), Army.defenceOf(s));
+  assert.equal(look({ 1: 10 }, o(1, 'schaluppe', 80)), 'gut');
+  assert.deepEqual([1, 2].map(t => look({ [t]: 20 }, o(2, 'brigg', 140))), ['schlecht', 'gut']);
+  assert.deepEqual([1, 2, 3].map(t => look({ [t]: 30 }, o(3, 'fregatte', 220))), ['schlecht', 'schlecht', 'gut']);
+  assert.equal(look({ 3: 50 }, o(4, 'schwer', 300)), 'gut');
+});
+
+test('Prise in der Werft: herrichten kostet Material und Lohn, zerlegen bringt Bauteile', async () => {
+  const g = await game(), wreck = (id, port = 'port_royal') => ({ id, type: 'fregatte', name: 'Totenkopf', port, paid: false });
+  await g.ok({ action: 'view' });
+  const army = () => g.server.workshops.entries.get(g.captain).all.troops, stock = g.server.world.economy.ports.port_royal.stock;
+  army().wrecks = [wreck('a'), wreck('b'), wreck('c', 'eisenfels')];
+  assert.match((await g.ask({ action: 'troop_refit', id: 'c' })).error, /Eisenfels/);
+  assert.match((await g.ask({ action: 'troop_scrap', id: 'x' })).error, /nicht mehr/);
+  const need = Army.refitGoods('fregatte'), lager = i => g.player().items.filter(o => o.type === i && o.port === 'port_royal').reduce((a, o) => a + o.quantity, 0);
+  for (const i of Object.keys(need)) stock[i] = 100;
+  stock.kanone = 0; g.player().gold = 9000;
+  assert.match((await g.ask({ action: 'troop_refit', id: 'a' })).error, /fehlt gerade.*Kanone/);
+  assert.equal(g.player().gold, 9000);
+  stock.kanone = 100;
+  assert.match((await g.ask({ action: 'troop_refit', id: 'a', max: 10 })).error, /teurer/);
+  const before = { ...stock };
+  await g.ok({ action: 'troop_refit', id: 'a' });
+  assert.ok(before.rumpfteile - stock.rumpfteile + 1 >= need.rumpfteile && g.player().gold < 9000 - SHIP_TYPES.fregatte.labour * PRIZE.refit);
+  assert.match((await g.ask({ action: 'troop_refit', id: 'a' })).error, /nicht mehr/, 'nicht zweimal bezahlen');
+  await g.wait(3);
+  assert.equal(g.player().ships.filter(s => s.name === 'Totenkopf' && s.hull === 100).length, 1);
+  assert.deepEqual(army().wrecks.map(w => w.id), ['b', 'c']);
+  const had = lager('rumpfteile');
+  await g.ok({ action: 'troop_scrap', id: 'b' });
+  assert.equal(lager('rumpfteile') - had, Army.scrapGoods('fregatte').rumpfteile);
+  assert.deepEqual(army().wrecks.map(w => w.id), ['c']);
+});
+
+test('Prisen heißen in der Werft nur noch nach ihrem Eigennamen', () => {
+  assert.equal(properName('Piratenbrigg Schwarze Witwe'), 'Schwarze Witwe');
+  assert.equal(properName('Brigg Seestern (Hein)'), 'Seestern');
+  assert.equal(properName('Totenkopf'), 'Totenkopf');
+});
+
+test('Prisen: Herrichten und verkaufen lohnt sich nicht, bezahlte überstehen einen Neustart, zu viele werden zerlegt', async () => {
+  const worth = goods => Object.entries(goods).reduce((a, [i, n]) => a + n * Eco.GOODS[i].base, 0);
+  for (const [type, t] of Object.entries(SHIP_TYPES)) assert.ok(worth(Army.refitGoods(type)) + t.labour * PRIZE.refit > t.price * SHIP_RULES.resale, type);
+  const g = await game();
+  await g.ok({ action: 'view' });
+  const e = g.server.workshops.entries.get(g.captain);
+  e.all.troops = Army.restoreTroops(JSON.parse(JSON.stringify({ ...Army.emptyTroops(), wrecks: [{ id: 'alt', type: 'brigg', name: 'Kraken', port: 'eisenfels', paid: true }] })));
+  await g.wait(3);
+  assert.ok(g.player().ships.some(s => s.name === 'Kraken' && s.port === 'eisenfels'));
+  const w = n => ({ id: `w${n}`, type: 'brigg', name: 'Alt', port: 'eisenfels', paid: false });
+  e.all.troops.wrecks = Array.from({ length: PRIZE.wrecks }, (_, n) => w(n));
+  g.server.troops.prize(g.captain, g.server.guests, { key: 'neu', type: 'brigg', name: 'Neu', port: 'eisenfels', goods: { rum: 2 }, gold: 0 });
+  await g.wait(3);
+  assert.equal(e.all.troops.wrecks.length, PRIZE.wrecks);
+  const segel = g.player().items.find(i => i.type === 'segeltuch' && i.port === 'eisenfels');
+  assert.equal(segel?.quantity, Army.scrapGoods('brigg').segeltuch);
+});
+
 test('Spieler gegen Spieler: Der Verlierer liegt sofort im Hafen, Truppen und Ladung sind weg, die geschenkte Fregatte gibt es nicht umsonst', async () => {
-  const g = await atSea({ 1: 30 }), b = g.join();
+  const g = await atSea({ 3: 30 }), b = g.join();
   await b.ok({ action: 'view' });
   await b.say({ type: 'sail' });
   const theirs = b.ship();
