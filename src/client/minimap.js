@@ -144,7 +144,7 @@ export function drawShips(ctx, k, state, scale = 1, hired = null) {
     if (s.id === 'player') continue;
     const mine = s.mine || (s.captain && hired?.has(s.captain));
     ctx.fillStyle = s.struck ? '#ddd' : colorOf(mine ? 'player' : s.team);
-    ctx.beginPath(); ctx.arc(s.x * k, s.y * k, scale * (mine ? 3.2 : s.tier ? 1.5 + s.tier * 0.6 : 2.2), 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(s.x * k, s.y * k, scale * (mine || s.kind === 'navy' ? 3.2 : s.tier ? 1.5 + s.tier * 0.6 : 2.2), 0, Math.PI * 2); ctx.fill();
   }
   const me = state.ships.find(s => s.id === 'player');
   if (me && !me.ghost) {

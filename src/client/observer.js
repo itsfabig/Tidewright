@@ -34,14 +34,14 @@ const ROLE = {
   gast: { team: 'player', label: 'Gast', order: 1 },
   bot: { team: 'bot', label: 'Bot', order: 2 },
   haendler: { team: 'haendler', label: 'Händler', order: 3 },
-  reichshandel: { team: 'reichshandel', label: 'Händler des Reichs', order: 4 },
+  reichshandel: { team: 'reich', label: 'Händler des Reichs', order: 4 },
   reich: { team: 'reich', label: 'Kriegsschiff des Reichs', order: 5 },
   pirat: { team: 'piraten', label: 'Pirat', order: 6 },
   verlassen: { team: 'enemy', label: 'Verlassen', order: 7 },
 };
-/** Der Server meldet alle Händler als 'haendler', wem sie gehören, steht am Schiff (role) */
-const roleOf = s => ROLE[s.role === 'reich' ? 'reichshandel' : info[s.id]?.role] ?? ROLE.verlassen;
-const dot = role => `<i class="dot" style="background:${colorOf(role.team)}"></i>`;
+/** Der Server meldet alle Händler als 'haendler', wem sie gehören, steht am Schiff (role, realm) */
+const roleOf = s => ROLE[s.realm && s.kind === 'trader' ? 'reichshandel' : info[s.id]?.role] ?? ROLE.verlassen;
+const dot = s => `<i class="dot" style="background:${colorOf(s.team)}"></i>`;
 
 for (const d of document.querySelectorAll('.legend .dot')) d.style.background = colorOf(d.classList[1]);
 
@@ -120,7 +120,7 @@ function onAdmin(msg) {
 function onGod(msg) {
   state = msg.state;
   holds = msg.holds; info = msg.info;
-  for (const s of state.ships) { const r = roleOf(s); s.team = r.team; s.what = s.role ? describeShip(s) : r.label; }
+  for (const s of state.ships) { const r = roleOf(s); s.team = s.realm ?? r.team; s.what = s.role || s.realm ? describeShip(s) : r.label; }
   acc = 0;
   renderer.onEvents(msg.events ?? [], state);
   if (follow && !state.ships.some(s => s.id === follow)) follow = null;
@@ -289,7 +289,7 @@ function shipDetail(s) {
   const extra = i.role === 'spieler' || i.role === 'gast' || i.role === 'bot'
     ? `<div class="kv"><span>Siege</span><b>${fmt(i.wins ?? 0)}</b><span>Kopfgeld</span><b>${fmt(i.gold ?? 0)} Gold</b></div>` : '';
   return `<div class="detail">
-    <div class="head">${dot(role)}<b>${esc(s.name)}</b><span class="tag">${s.what}</span></div>
+    <div class="head">${dot(s)}<b>${esc(s.name)}</b><span class="tag">${s.what}</span></div>
     ${i.captain && !s.name.includes(i.captain) ? `<div class="muted">Kapitän: ${esc(i.captain)}</div>` : ''}
     <div class="muted">${doing(s, i)}</div>
     <div class="kv"><span>Fahrt</span><b>${fmt(s.speed * Sim.CONFIG.knots, 1)} kn</b><span>Kurs</span><b>${fmt(((s.heading * 180 / Math.PI) % 360 + 360) % 360)}°</b></div>
@@ -317,7 +317,7 @@ function renderShips() {
     const h = holds[s.id], role = roleOf(s);
     const load = total(h?.items);
     return `<li data-id="${esc(s.id)}" class="${s.id === selected ? 'on' : ''}${s.alive ? '' : ' dead'}">
-      ${dot(role)}
+      ${dot(s)}
       <span class="name">${esc(s.name)}<small>${s.what} · ${doing(s, info[s.id])}</small></span>
       <span class="load">${h ? `${fmt(load)}/${fmt(h.cap)}` : ''}${load ? `<small>${goodsLine(h.items)}</small>` : ''}</span>
     </li>`;

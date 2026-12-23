@@ -180,7 +180,6 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
 
   // ---- Schiffe ----------------------------------------------------------
   const flagTextures = Object.fromEntries(['player', 'enemy', 'spieler', 'haendler', 'reich', 'piraten', 'bot', 'struck'].map(k => [k, flagTex(k)]));
-  flagTextures.reichshandel = flagTextures.reich;      // Handels- und Kriegsschiffe des Reichs führen dieselbe Flagge
   const flagOf = team => flagTextures[team] || flagTextures.enemy;
   const yard = createShipyard(flagOf);
   const shadowMat = new THREE.MeshBasicMaterial({ color: '#00141c', transparent: true, opacity: 0.34, depthWrite: false });

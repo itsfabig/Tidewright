@@ -195,7 +195,7 @@ export function createEmpire(ctx, { onEvent = () => {}, onBuilt = () => {}, trad
   function launch(u) {
     const t = EMPIRE_SHIPS[u.type], isl = islandById(u.port), sp = isl.spawns[Math.floor(random() * isl.spawns.length)];
     // Im selben Team wie die Händler: Sie halten zusammen und treffen einander nicht
-    const s = ctx.spawnShip({ id: `r${++serial}`, team: 'haendler', kind: 'navy', name: u.label, x: sp.x, y: sp.y, heading: sp.heading, hull: t.hull, cap: 0, speedMul: t.speed, loadout: u.cond });
+    const s = ctx.spawnShip({ id: `r${++serial}`, team: 'haendler', kind: 'navy', realm: 'reich', name: u.label, x: sp.x, y: sp.y, heading: sp.heading, hull: t.hull, cap: 0, speedMul: t.speed, loadout: u.cond });
     Object.assign(u, { state: 'see', shipId: s.id, cond: null, mem: {}, wp: null, target: null, home: false });
   }
 

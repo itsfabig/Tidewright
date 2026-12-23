@@ -146,11 +146,12 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
 
   // ------------------------------------------------------------ Schiffe
 
-  /** role: wer das Schiff führt, nur für die Anzeige (src/client/parties.js). Kampfregeln hängen an team und kind */
-  function spawnShip({ id, team, kind, role = null, name, x, y, heading, crew = null, guns = null, cap = 100, loadout = null, speedMul = 1, hull = 'fregatte' }) {
+  /** role: wer das Schiff führt, realm: zu welchem Reich es gehört. Beides nur für die Anzeige (src/client/parties.js), Kampfregeln hängen an team und kind */
+  function spawnShip({ id, team, kind, role = null, realm = null, name, x, y, heading, crew = null, guns = null, cap = 100, loadout = null, speedMul = 1, hull = 'fregatte' }) {
     const s = Sim.createShip(id, team, name, x, y, heading, hull);
     s.kind = kind; s.speedMul = speedMul;
     if (role) s.role = role;
+    if (realm) s.realm = realm;
     s.speed = 4; s.sail = s.sailTarget = 1;
     if (crew != null) s.crew = s.crewMax = crew;
     if (guns != null) { for (const side of ['port', 'starboard']) s.guns[side] = s.guns[side].map((_, i) => i < guns); s.gunsFitted = guns; }
@@ -588,7 +589,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
   /** Schiff für den Snapshot: ohne KI-Gedächtnis und interne Felder */
   const fullShip = s => ({ ...s, ai: null, abandon: undefined, prize: undefined });
   const lightShip = s => ({
-    id: s.id, team: s.team, kind: s.kind, role: s.role, name: s.name, x: Math.round(s.x), y: Math.round(s.y),
+    id: s.id, team: s.team, kind: s.kind, role: s.role, realm: s.realm, name: s.name, x: Math.round(s.x), y: Math.round(s.y),
     heading: +s.heading.toFixed(3), speed: +s.speed.toFixed(2), sail: s.sail, alive: s.alive, struck: s.struck,
     sinkT: s.sinkT, hull: s.hull, size: s.size, tier: s.tier, bounty: s.bounty, captain: s.captain, far: true,
   });
