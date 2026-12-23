@@ -11,7 +11,7 @@
 
 export const CREW_RULES = {
   // Plätze nacheinander: Gold und Erfolge. trips: eigene Fahrten in einen anderen Hafen, level: so gut muss schon einer deiner Leute sein
-  slots: [{ gold: 200, trips: 3 }, { gold: 2500, trips: 40, level: 3 }],
+  slots: [{ gold: 200, trips: 3 }, { gold: 2500, trips: 15, level: 3 }],
   rehire: 100,                     // Handgeld, wenn der Platz schon freigeschaltet ist
   levelHours: [0, 8, 40, 120, 240],// Dienststunden bis zur Stufe 1 bis 5
   trainHours: 24,                  // Einarbeitung nach dem Wechsel der Aufgabe
