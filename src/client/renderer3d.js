@@ -65,10 +65,10 @@ const CAM_GAME = {
   closeTilt: 22 * DEG,          // so flach schaut die Kamera bei maximalem Zoom
   fov: 38,
 };
-// Beobachter: von ganz nah am Schiff bis die ganze Karte (8,2 km) ins Bild passt
-const CAM_OBSERVER = { ...CAM_GAME, dist: 2600, minDist: 90, maxDist: 14000 };
+// Beobachter: von ganz nah am Schiff bis die ganze Karte (12,9 km) ins Bild passt
+const CAM_OBSERVER = { ...CAM_GAME, dist: 2600, minDist: 90, maxDist: 22000 };
 
-/** Flaggen-Texturen: eigene, Gegner, andere Spieler, Händler, Reich, Piraten, gestrichen (weiß) */
+/** Flaggen-Texturen: eigene, Gegner, andere Spieler, Händler, die Reiche, Freihafen, Piraten, gestrichen (weiß) */
 function flagTex(kind) {
   const c = document.createElement('canvas'); c.width = 64; c.height = 40;
   const g = c.getContext('2d');
@@ -79,9 +79,14 @@ function flagTex(kind) {
     g.fillStyle = '#f0c04a'; g.beginPath(); g.arc(17, 12, 7, 0, Math.PI * 2); g.fill();
   }
   if (kind === 'haendler') { g.fillStyle = '#c9a13b'; for (let i = 0; i < 4; i++) g.fillRect(0, i * 10, 64, 5); }
-  if (kind === 'reich') {                       // Weiß mit rotem Kreuz und blauem Eck
-    g.fillStyle = '#b3262d'; g.fillRect(0, 15, 64, 10); g.fillRect(27, 0, 10, 40);
-    g.fillStyle = '#22406b'; g.fillRect(0, 0, 25, 13);
+  if (kind === 'krone') {                       // Grün mit goldener Krone
+    g.fillStyle = '#23834a'; g.fillRect(0, 0, 64, 40);
+    g.fillStyle = '#f3cf63'; g.beginPath(); g.moveTo(18, 30); g.lineTo(15, 12); g.lineTo(24, 20); g.lineTo(32, 8); g.lineTo(40, 20); g.lineTo(49, 12); g.lineTo(46, 30); g.fill();
+  }
+  if (kind === 'freie') { g.fillStyle = '#1c1c22'; g.beginPath(); g.arc(32, 20, 10, 0, Math.PI * 2); g.fill(); }      // Weiß mit schwarzer Scheibe
+  if (kind === 'windrose') {                    // Hellblau mit weißem Stern
+    g.fillStyle = '#6db7cf'; g.fillRect(0, 0, 64, 40);
+    g.fillStyle = '#ffffff'; g.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, r = i % 2 ? 4 : 15; g.lineTo(32 + Math.sin(a) * r, 20 - Math.cos(a) * r); } g.fill();
   }
   if (kind === 'spieler') {                     // Violett mit weißer Raute
     g.fillStyle = '#7a4bb0'; g.fillRect(0, 0, 64, 40);
@@ -167,19 +172,19 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
   function setMap(m) {
     if (m !== map || !coastTex) {
       map = m;
-      shapes = (m?.land ?? []).map(createIslandShape);
+      shapes = (m?.land ?? []).map(l => createIslandShape(l, m.islands.filter(i => i.land === l.id)));
       coastTex?.dispose(); coastTex = coastTexture(m, [...shapes, ...(m?.reefs ?? []).map(reefShape)]);
       water.mat.uniforms.uCoast.value = coastTex;
       water.mat.uniforms.uMap.value.set(m?.w ?? 1, m?.h ?? 1);
       buildEdge(m ?? C.world);
     }
     islands?.dispose();
-    islands = m ? createIslands3D(scene, m, Q, { shapes, yard, spawn }) : null;
+    islands = m ? createIslands3D(scene, m, Q, { shapes, yard, spawn, flagTexture: realm => flagTextures[realm ?? 'windrose'] }) : null;
     dress(scene);
   }
 
   // ---- Schiffe ----------------------------------------------------------
-  const flagTextures = Object.fromEntries(['player', 'enemy', 'spieler', 'haendler', 'reich', 'piraten', 'bot', 'struck'].map(k => [k, flagTex(k)]));
+  const flagTextures = Object.fromEntries(['player', 'enemy', 'spieler', 'haendler', 'krone', 'freie', 'windrose', 'piraten', 'bot', 'struck'].map(k => [k, flagTex(k)]));
   const flagOf = team => flagTextures[team] || flagTextures.enemy;
   const yard = createShipyard(flagOf);
   const shadowMat = new THREE.MeshBasicMaterial({ color: '#00141c', transparent: true, opacity: 0.34, depthWrite: false });
@@ -648,6 +653,7 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
     if (map) {
       ctx.font = '700 15px Cinzel, Georgia, serif';
       for (const isl of map.islands) {
+        if (!observer && Math.hypot(isl.x - player.x, isl.y - player.y) > 2600) continue;
         const p = toScreen(isl.x, 80, isl.y);
         if (p.behind || p.x < -100 || p.x > W + 100 || p.y < -40 || p.y > H + 40) continue;
         ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(6,42,51,.85)'; ctx.strokeText(isl.name, p.x, p.y);
@@ -728,7 +734,7 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
       ctx.strokeText(full, p.x, p.y); ctx.fillText(full, p.x, p.y);
     };
     ctx.font = '700 12px Cinzel, Georgia, serif';
-    if (!observer || cam.dist < 6000) for (const o of [...map.islets, ...map.reefs]) label(o.x, o.patches ? 14 : 75, o.y, o.name, '#d9ece6', 1300);
+    if (!observer || cam.dist < 6000) for (const o of [...map.land.filter(l => !l.ports.length), ...map.reefs]) label(o.x, o.patches ? 14 : 75, o.y, o.name, '#d9ece6', o.reach > 400 ? 2200 : 1300);
     ctx.font = '700 13px Barlow, sans-serif';
     for (const s of state.sites ?? []) label(s.x, 40, s.y, s.kind === 'schatz' ? 'Schatz' : 'Wrack', '#ffd873', 2200);
     for (const n of state.nests ?? []) {

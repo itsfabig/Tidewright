@@ -132,7 +132,7 @@ test('Markt und Werft: kaufen, verkaufen, reparieren mit Planken aus dem Lager, 
 
   // Schaden aus einem Gefecht, dann reparieren: 25 % brauchen 3 Planken, 10 liegen im Lager
   const lo = await acc.startSortie('u1');
-  await acc.finishSortie('u1', lo.ship, { hull: 75, rig: 100, crew: 200, ammo: { rundkugel: 10 } }, 'niederlage', 0);
+  await acc.finishSortie('u1', lo.ship, { hull: 75, rig: 100, crew: 70, ammo: { rundkugel: 10 } }, 'niederlage', 0);
   r = await acc.portAction('u1', 'repair', { kind: 'hull', pct: 100 });
   assert.equal(r.profile.ships[0].hull, 100);
   assert.equal(r.profile.gold, gold - 25, 'nur Arbeitslohn, Planken aus dem Lager');
@@ -141,11 +141,11 @@ test('Markt und Werft: kaufen, verkaufen, reparieren mit Planken aus dem Lager, 
 
   // Auffüllen: Platz an Bord ist begrenzt, Fehlendes wird gekauft
   r = await acc.portAction('u1', 'load', { item: 'rundkugel', qty: 1000, buy: true });
-  assert.equal(['rundkugel', 'kettenkugel', 'kartaetsche'].reduce((a, t) => a + onBoard(r.profile, t), 0), 400);
+  assert.equal(['rundkugel', 'kettenkugel', 'kartaetsche'].reduce((a, t) => a + onBoard(r.profile, t), 0), 150);
   await assert.rejects(acc.portAction('u1', 'load', { item: 'rundkugel', qty: 1, buy: true }), e => /kein Platz/.test(e.player));
   await assert.rejects(acc.portAction('u1', 'load', { item: 'rum', qty: 1 }), e => /nur Munition und Proviant/.test(e.player));
   r = await acc.portAction('u1', 'hire', { count: 50 });
-  assert.equal(r.profile.ships[0].crew, 220);
+  assert.equal(r.profile.ships[0].crew, 80);
 });
 
 test('Notversorgung nur für arme Kapitäne, danach wieder seetüchtig', async () => {
@@ -159,7 +159,7 @@ test('Notversorgung nur für arme Kapitäne, danach wieder seetüchtig', async (
   p.items = p.items.filter(i => i.type !== 'proviant');
   await assert.rejects(acc.startSortie('u1'), e => /Rumpf nur 0 %/.test(e.player));
   const r = await acc.portAction('u1', 'aid');
-  assert.deepEqual([r.profile.ships[0].hull, r.profile.ships[0].rig, r.profile.ships[0].crew], [25, 25, 66]);
+  assert.deepEqual([r.profile.ships[0].hull, r.profile.ships[0].rig, r.profile.ships[0].crew], [25, 25, 24]);
   assert.equal(r.profile.gold, 10, 'kostenlos');
   assert.ok(await acc.startSortie('u1'));
 });
@@ -170,20 +170,20 @@ test('Laderaum und Fahrten im Speicher-Konto (wie die SQL-Funktionen)', async ()
   await assert.rejects(acc.trade('u1', { port: 'port_royal', item: 'rum', qty: 10, gold: 9999, place: 'hold' }), e => /nur 500/.test(e.player));
   await assert.rejects(acc.trade('u1', { port: 'eisenfels', item: 'rum', qty: 1, gold: 1, place: 'hold' }), e => /anderen Hafen/.test(e.player));
   await assert.rejects(acc.trade('u1', { port: 'port_royal', item: 'rundkugel', qty: 1, gold: 1, place: 'hold' }), e => /nur Handelswaren/.test(e.player));
-  let r = await acc.trade('u1', { port: 'port_royal', item: 'rum', qty: 90, gold: 300, place: 'hold' });
+  let r = await acc.trade('u1', { port: 'port_royal', item: 'rum', qty: 50, gold: 300, place: 'hold' });
   assert.equal(r.profile.gold, 200);
-  assert.equal(onBoard(r.profile, 'rum'), 90);
+  assert.equal(onBoard(r.profile, 'rum'), 50);
   await assert.rejects(acc.trade('u1', { port: 'port_royal', item: 'zucker', qty: 20, gold: 10, place: 'hold' }), e => /nur noch Platz für 10/.test(e.player));
 
   // Fahrt nach Fischerhuk: unterwegs 30 Zucker erbeutet, Rumpf beschädigt, ein Sieg mit Kopfgeld
   const lo = await acc.startSortie('u1');
-  const p = await acc.endVoyage('u1', lo.ship, { port: 'fischerhuk', cond: { hull: 70, rig: 100, crew: 200, ammo: {} }, hold: { rum: 90, zucker: 30 }, wins: 1, gold: 80 });
+  const p = await acc.endVoyage('u1', lo.ship, { port: 'fischerhuk', cond: { hull: 70, rig: 100, crew: 70, ammo: {} }, hold: { rum: 50, zucker: 30 }, wins: 1, gold: 80 });
   assert.equal(p.ships[0].port, 'fischerhuk');
   assert.equal(p.ships[0].hull, 70);
-  assert.equal(onBoard(p, 'rum') + onBoard(p, 'zucker'), 100, 'nie mehr als der Laderaum fasst');
+  assert.equal(onBoard(p, 'rum') + onBoard(p, 'zucker'), 60, 'nie mehr als der Laderaum fasst');
   assert.equal(p.wins, 1);
   assert.equal(p.gold, 280);
-  assert.equal(await acc.endVoyage('u1', lo.ship, { port: 'fischerhuk', cond: { hull: 100, rig: 100, crew: 220 }, gold: 999 }), null, 'zweimal beenden geht nicht');
+  assert.equal(await acc.endVoyage('u1', lo.ship, { port: 'fischerhuk', cond: { hull: 100, rig: 100, crew: 80 }, gold: 999 }), null, 'zweimal beenden geht nicht');
 
   // Besiegt: Ladung weg, Niederlage gezählt, zurück im Heimathafen
   const lo2 = await acc.startSortie('u1');
@@ -216,7 +216,7 @@ test('Server mit Konto: kaufen, auslaufen, Schaden und Munition werden beim Anle
     a.send({ type: 'sail' });
     const sailed = await waitFor(a.inbox, m => m.type === 'sailed');
     assert.ok(sailed.profile, sailed.error);
-    assert.equal(onBoard(sailed.profile, 'proviant'), 15, '220 Mann essen 5 Proviant');
+    assert.equal(onBoard(sailed.profile, 'proviant'), 6, '80 Mann essen 2 Proviant');
     assert.equal(accounts.players.get('u1').ships[0].status, 'auf_see');
 
     const me = Sim.getShip(server.world.state, server.world.shipOf(1));
@@ -231,7 +231,7 @@ test('Server mit Konto: kaufen, auslaufen, Schaden und Munition werden beim Anle
     assert.equal(ship.status, 'im_hafen');
     assert.equal(ship.port, 'eichenholm');
     assert.equal(ship.hull, 75, 'Struktur 50 %, Panzerung voll');
-    assert.equal(onBoard(done.profile, 'rundkugel'), 180);
+    assert.equal(onBoard(done.profile, 'rundkugel'), 70);
     assert.equal(onBoard(done.profile, 'zucker'), 5, 'Ladung kommt mit');
     r = await port(a, { action: 'repair', kind: 'hull', pct: 25 });
     assert.equal(r.profile.ships[0].hull, 100, r.error);
@@ -246,12 +246,12 @@ test('Server: wer ohne Gefecht geht, beendet die Fahrt ohne Niederlage', async (
     await login(a, 'token-fabi-xxxxxxxxxxxxxxxx');
     a.send({ type: 'sail' });
     await waitFor(a.inbox, m => m.type === 'sailed' && m.profile);
-    Sim.getShip(server.world.state, server.world.shipOf(1)).crew = 120;
+    Sim.getShip(server.world.state, server.world.shipOf(1)).crew = 50;
     a.ws.close();
     for (let i = 0; i < 50 && accounts.players.get('u1').ships[0].status !== 'im_hafen'; i++) await new Promise(ok => setTimeout(ok, 20));
     const s = accounts.players.get('u1').ships[0];
     assert.equal(s.status, 'im_hafen');
-    assert.equal(s.crew, 120);
+    assert.equal(s.crew, 50);
     assert.equal(accounts.players.get('u1').losses, 0, 'Flucht zählt nicht als Niederlage');
   });
 });

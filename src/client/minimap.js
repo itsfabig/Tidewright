@@ -5,7 +5,7 @@
 // =====================================================================
 
 import { SAFE_RADIUS } from '../world/map.js';
-import { colorOf } from './parties.js';
+import { colorOf, REALMS } from './parties.js';
 import { cellPos, cellPower, STORM_RINGS, WEATHER_TYPES } from '../world/weather.js';
 
 /** Stürme (dunkle Ringe, innen am stärksten) und Flauten (hell) mit Zugrichtung. Gestrichelt: erst angekündigt */
@@ -40,13 +40,13 @@ export function drawSea(map, size, dpr, { font = 9 } = {}) {
   const g = base.getContext('2d'), k = size / map.w;
   g.scale(dpr, dpr);
   g.fillStyle = '#10586a'; g.fillRect(0, 0, size, size);
-  // Hinter der roten Linie lauern die starken Piraten, in der Mitte (hell umrandet) nur kleine
-  const ow = map.outerWaters, pw = map.pirateWaters, ring = p => { g.beginPath(); g.arc(p.x * k, p.y * k, p.r * k, 0, Math.PI * 2); };
-  g.fillStyle = 'rgba(38,14,22,.5)';
-  g.beginPath(); g.rect(0, 0, size, size); g.arc(ow.x * k, ow.y * k, ow.r * k, 0, Math.PI * 2, true); g.fill();
-  g.lineWidth = font > 9 ? 2 : 1;
-  g.strokeStyle = 'rgba(255,100,85,.85)'; g.setLineDash([7, 5]); ring(ow); g.stroke();
-  g.fillStyle = 'rgba(255,120,95,.09)'; ring(pw); g.fill();
+  // In den rot umrandeten Gewässern lauern die starken Piraten, in den hellen nur kleine
+  const ring = p => { g.beginPath(); g.arc(p.x * k, p.y * k, p.r * k, 0, Math.PI * 2); };
+  g.fillStyle = 'rgba(255,120,95,.08)';
+  for (const p of map.pirateWaters) { ring(p); g.fill(); }
+  g.lineWidth = font > 9 ? 2 : 1; g.strokeStyle = 'rgba(255,100,85,.85)'; g.setLineDash([7, 5]);
+  g.fillStyle = 'rgba(48,12,22,.5)';
+  for (const p of map.dangerWaters) { ring(p); g.fill(); g.stroke(); }
   g.setLineDash([]);
   // Riffe: helles Flachwasser mit kleinen Kreuzen
   for (const r of map.reefs) {
@@ -56,32 +56,48 @@ export function drawSea(map, size, dpr, { font = 9 } = {}) {
     for (const p of r.patches) for (const [dx, dy] of [[-1, -1], [1, -1]]) { const e = 0.35 * p.r * k; g.moveTo(p.x * k - dx * e, p.y * k - dy * e); g.lineTo(p.x * k + dx * e, p.y * k + dy * e); }
     g.stroke();
   }
-  for (const isl of map.islets) {
-    g.fillStyle = isl.color;
-    for (const b of isl.blobs) { g.beginPath(); g.arc(b.x * k, b.y * k, b.r * k, 0, Math.PI * 2); g.fill(); }
+  for (const l of map.land) {
+    g.fillStyle = l.color;
+    for (const b of l.blobs) { g.beginPath(); g.arc(b.x * k, b.y * k, b.r * k, 0, Math.PI * 2); g.fill(); }
   }
-  // Ihre Namen haben nur auf der großen Karte Platz
-  if (size > 260) {
-    g.fillStyle = '#d9ece6'; g.font = `600 ${Math.round(font * 0.8)}px Barlow, sans-serif`; g.textAlign = 'center';
-    for (const o of [...map.islets, ...map.reefs]) {
-      const half = g.measureText(o.name).width / 2 + 3;
-      g.fillText(o.name, Math.max(half, Math.min(size - half, o.x * k)), (o.y + o.reach + 40) * k + font * 0.8);
-    }
-  }
-  for (const isl of map.islands) {
-    g.fillStyle = isl.color;
-    for (const b of isl.blobs) { g.beginPath(); g.arc(b.x * k, b.y * k, b.r * k, 0, Math.PI * 2); g.fill(); }
+  // Häfen: Schutzzone und Punkt in der Farbe des Reichs
+  const dot = font > 9 ? 4 : 2.2;
+  for (const { port, realm } of map.islands) {
     g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1;
-    g.beginPath(); g.arc(isl.port.x * k, isl.port.y * k, SAFE_RADIUS * k, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.arc(port.x * k, port.y * k, SAFE_RADIUS * k, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = REALMS[realm]?.color ?? '#7fd0e8'; g.strokeStyle = '#062a33'; g.lineWidth = dot / 3;
+    g.beginPath(); g.arc(port.x * k, port.y * k, dot, 0, Math.PI * 2); g.fill(); g.stroke();
   }
-  // Namen zuletzt und auf der Seite ohne Hafen, damit sie weder Hafen noch Schiffe davor verdecken
-  g.font = `700 ${font}px Barlow, sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round';
-  if (size > 110) for (const isl of map.islands) {         // auf der kleinen Handy-Karte wären sie unlesbar
-    const below = isl.port.y < isl.y - 100, half = g.measureText(isl.name).width / 2 + 4;
-    const y = below ? Math.max(...isl.blobs.map(b => b.y + b.r)) * k + font + 1 : Math.min(...isl.blobs.map(b => b.y - b.r)) * k - 4;
-    const x = Math.max(half, Math.min(size - half, isl.x * k)), ty = Math.max(font, Math.min(size - 4, y));
-    g.strokeStyle = 'rgba(6,30,38,.85)'; g.lineWidth = font / 4; g.strokeText(isl.name, x, ty);
-    g.fillStyle = '#fff3c4'; g.fillText(isl.name, x, ty);
+  if (size <= 220) return base;                                       // auf der kleinen Karte wären Namen unlesbar
+  // Belegte Rechtecke [x0, y0, x1, y1]: Häfen und Namen dürfen einander nicht verdecken
+  const taken = map.islands.map(({ port: p }) => [p.x * k - dot, p.y * k - dot, p.x * k + dot, p.y * k + dot]);
+  /** Ersten freien Platz aus der Liste [[x, y]] nehmen (Mitte, Grundlinie). must: notfalls auch überlappend */
+  function label(name, px, spots, must) {
+    const half = g.measureText(name).width / 2 + 3;
+    const boxes = spots.map(([x, y]) => { const cx = Math.max(half, Math.min(size - half, x)), cy = Math.max(px, Math.min(size - 4, y)); return [cx - half, cy - px * 0.8, cx + half, cy + px * 0.25, cx, cy]; });
+    const free = boxes.find(b => !taken.some(t => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1])) ?? (must ? boxes[0] : null);
+    if (!free) return;
+    taken.push(free);
+    if (must) g.strokeText(name, free[4], free[5]);
+    g.fillText(name, free[4], free[5]);
+  }
+  g.textAlign = 'center'; g.lineJoin = 'round';
+  // Häfen am liebsten landeinwärts, damit der Name weder die Einfahrt noch Schiffe davor verdeckt
+  g.font = `700 ${font}px Barlow, sans-serif`; g.fillStyle = '#fff3c4'; g.strokeStyle = 'rgba(6,30,38,.85)'; g.lineWidth = font / 4;
+  for (const { name, port } of map.islands) {
+    const half = g.measureText(name).width / 2 + 4, dx = -Math.sin(port.heading), dy = Math.cos(port.heading), x = port.x * k, y = port.y * k + font * 0.35;
+    const side = half + dot + 2, tall = font * 0.6 + dot + 3;
+    label(name, font, [[x + dx * side, y + dy * tall], [x, y + Math.sign(dy) * tall * 1.2], [x - side, y], [x + side, y], [x, y - Math.sign(dy) * tall * 1.2]], true);
+  }
+  // Inseln ohne Hafen und Riffe nur, wo Platz ist: darunter, darüber oder daneben
+  const small = Math.round(font * 0.8);
+  if (size > 300) {
+    g.font = `600 ${small}px Barlow, sans-serif`; g.fillStyle = '#d9ece6';
+    for (const o of [...map.land.filter(l => !l.ports.length), ...map.reefs]) {
+      const list = o.blobs ?? o.patches, half = g.measureText(o.name).width / 2 + 4, x = o.x * k, y = o.y * k + small * 0.35;
+      const edge = (axis, sign) => sign * Math.max(...list.map(c => sign * c[axis] + c.r)) * k;
+      label(o.name, small, [[x, edge('y', 1) + small], [x, edge('y', -1) - 4], [edge('x', 1) + half, y], [edge('x', -1) - half, y]], false);
+    }
   }
   return base;
 }
@@ -143,7 +159,7 @@ export function drawShips(ctx, k, state, scale = 1, hired = null) {
     if (s.ghost || (!s.alive && !s.struck)) continue;
     if (s.id === 'player') continue;
     const mine = s.mine || (s.captain && hired?.has(s.captain));
-    ctx.fillStyle = s.struck ? '#ddd' : colorOf(mine ? 'player' : s.team);
+    ctx.fillStyle = s.struck ? '#93a3ab' : colorOf(mine ? 'player' : s.team);
     ctx.beginPath(); ctx.arc(s.x * k, s.y * k, scale * (mine || s.kind === 'navy' ? 3.2 : s.tier ? 1.5 + s.tier * 0.6 : 2.2), 0, Math.PI * 2); ctx.fill();
   }
   const me = state.ships.find(s => s.id === 'player');

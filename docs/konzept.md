@@ -195,13 +195,15 @@ flowchart TB
   P5 -- "weiter, wenn die Wirtschaft trägt" --> P6
 ```
 
-**Stand der offenen Welt:** Fünf Inseln mit Häfen, Schutzzonen und eigener Wirtschaft (Lager, Produktionsketten, Bevölkerung), Laderaum, Anlegen durch Einsegeln, NPC-Händler und Piraten, Beutekisten, Interessengebiete und KI-Kapitäne über das Netzwerk (`npm run bots`). Noch offen aus Phase 4: Marktaufträge zwischen Spielern.
+**Stand der offenen Welt:** Zwei Reiche mit je fünf Häfen und ein neutraler Freihafen, Schutzzonen und eigener Wirtschaft (Lager, Produktionsketten, Bevölkerung), Laderaum, Anlegen durch Einsegeln, NPC-Händler und Piraten, Beutekisten, Interessengebiete und KI-Kapitäne über das Netzwerk (`npm run bots`). Noch offen aus Phase 4: Marktaufträge zwischen Spielern.
 
-**Stand Verlust:** Besiegte Schiffe sind weg, mit allem an Bord. Versicherung (60 % des Werts, für das erste Schiff kostenlos), kostenlose Schaluppe im Heimathafen und vier Schiffstypen in der Werft sind eingebaut. Noch offen: Teile der Ausrüstung als Beute.
+**Stand Verlust:** Besiegte Schiffe sind weg, mit allem an Bord. Versicherung (60 % des Werts, nicht für die geschenkte Schaluppe vom Start), kostenlose Schaluppe im Heimathafen und vier Schiffstypen in der Werft sind eingebaut. Noch offen: Teile der Ausrüstung als Beute.
 
 **Stand Schiffbau:** Neubauten und Reparaturen verbrauchen echtes Material aus dem Bestand des Spielers oder dem Lager der Insel. Schiffbauwaren verschwinden nur noch, wenn wirklich jemand baut, flickt oder etwas daraus herstellt. Einen festen Verbrauch durch die Inseln gibt es dafür nicht mehr.
 
-**Stand Reich:** Dem Reich gehören die NPC-Handelsschiffe und drei Kriegsschiffe. Jeder Verlust wird aus echtem Material neu gebaut (`server/empire.mjs`, Zahlen in `src/config/reich.js`). Die Baustellen stehen im Hafen unter *Aufträge*, Lieferungen bringen 20 % mehr als der Markt. Weil der alte Inselverbrauch wegfällt, stellen Eichenholm, Eisenfels und Fischerhuk weniger Schiffbauware her. In der Simulation (drei Läufe, 24 Stunden, 20 KI-Spieler) baut das Reich 63 bis 78 Schiffe am Tag, die mittlere Bauzeit beträgt 23 Minuten. Handelsschiffe schießen auf Spieler erst nach einem Treffer, und Kriegsschiffe meiden den Kartenrand. Vorher verlor das Reich 101 bis 136 Schiffe am Tag, viele davon an friedliche Spieler, die sich nur gewehrt haben.
+**Stand Zwei Reiche:** Die Karte ist 12,9 km breit (vorher 8,2). Krone und Freie Häfen haben je fünf Häfen, 15 Handelsschiffe und drei Kriegsschiffe, bauen nur in eigenen Häfen und leben in Frieden. Die Seewege sind im Mittel gleich lang (Abweichung unter 8 %, geprüft in `test/welt.test.js`). Schwerpunkte statt Monopole: Jeden Rohstoff gibt es in mindestens zwei Häfen. Weggelassen ist der Übergang von einem Kartenrand zum gegenüberliegenden, die Karte hat feste Ränder. Noch offen: Beitritt zu einem Reich, Ruf und Krieg, danach die Piratenfestung auf dem Galgenberg und verborgene Orte (Bucht am Drachenrücken, Leuchtturm Alte Warte, Geisterschiff am Nebelkap).
+
+**Stand Reich (gemessen auf der alten Karte mit einem Reich):** Dem Reich gehören die NPC-Handelsschiffe und drei Kriegsschiffe. Jeder Verlust wird aus echtem Material neu gebaut (`server/empire.mjs`, Zahlen in `src/config/reich.js`). Die Baustellen stehen im Hafen unter *Aufträge*, Lieferungen bringen 20 % mehr als der Markt. Weil der alte Inselverbrauch wegfällt, stellen Eichenholm, Eisenfels und Fischerhuk weniger Schiffbauware her. In der Simulation (drei Läufe, 24 Stunden, 20 KI-Spieler) baut das Reich 63 bis 78 Schiffe am Tag, die mittlere Bauzeit beträgt 23 Minuten. Handelsschiffe schießen auf Spieler erst nach einem Treffer, und Kriegsschiffe meiden den Kartenrand. Vorher verlor das Reich 101 bis 136 Schiffe am Tag, viele davon an friedliche Spieler, die sich nur gewehrt haben.
 
 | Preis in % des Grundpreises | mit festem Verbrauch (ein Lauf) | mit Reich (Mittel, Spanne) |
 | --- | --- | --- |
@@ -248,8 +250,8 @@ Phase 6 ist nicht an eine feste Stelle gebunden: Der 3D-Renderer kann jederzeit 
 **Zu entscheiden**
 
 - [ ] Wie viel Ausrüstung bleibt im Wrack, wie viel wird zerstört? Davon hängt ab, wie stark die Nachfrage wächst.
-- [ ] Gibt es Nationen oder Fraktionen wie in Naval Action, oder nur Gilden?
-- [x] Wie groß ist die Karte, und wie lange dauert eine typische Handelsfahrt? Erste Karte: fünf Inseln, gut 10 Minuten von Rand zu Rand, eine Handelsfahrt dauert 4 bis 8 Minuten (am Anfang waren es 2 bis 4, damit verdiente man zu schnell).
+- [x] Gibt es Nationen oder Fraktionen wie in Naval Action, oder nur Gilden? Zwei Reiche, Krone und Freie Häfen. Wie Spieler beitreten, ist noch offen.
+- [x] Wie groß ist die Karte, und wie lange dauert eine typische Handelsfahrt? Seit den zwei Reichen: 6 Minuten zwischen eigenen Häfen, 9 zum anderen Reich, knapp 20 Minuten von Rand zu Rand. Die erste Karte hatte fünf Inseln, gut 10 Minuten von Rand zu Rand, eine Handelsfahrt dauert 4 bis 8 Minuten (am Anfang waren es 2 bis 4, damit verdiente man zu schnell).
 - [ ] Werden Gebäude gekauft, gepachtet oder erobert?
 - [x] Soll es NPC-Händler oder Piraten geben, damit die Welt bei wenigen Spielern belebt ist? Ja: 18 NPC-Händler mit echter Ladung und fünf Piraten in vier Stufen, von der Schaluppe bis zur schweren Fregatte.
 - [ ] Welche Teile des GitHub-Repositorys und welches Supabase-Konto werden genutzt?

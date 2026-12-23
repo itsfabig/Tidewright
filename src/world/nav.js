@@ -18,6 +18,8 @@ export const bearingTo = (from, to) => Math.atan2(to.x - from.x, -(to.y - from.y
 
 /** Kürzester Winkel zum Wind, unter dem ein Rahsegler noch Fahrt macht */
 export const MIN_OFF_WIND = 52 * DEG;
+/** Beim Kreuzen reicht ein kurzer Blick voraus: Wer weit schaut, traut sich in keine Passage hinein */
+const TACK_LOOK = 340;
 
 /** Ist der Weg in Richtung `heading` auf `dist` Einheiten frei von Land und Riffen? */
 export function rayClear(map, x, y, heading, dist, pad = 55) {
@@ -44,12 +46,13 @@ export function courseTo(map, ship, target, wind, mem = {}, { offWind = MIN_OFF_
   const dist = Math.hypot(target.x - ship.x, target.y - ship.y);
   const brg = bearingTo(ship, target);
   // Nicht über das Ziel hinaus nach Land suchen (Häfen liegen dicht an der Küste)
-  const look = Math.min(clamp(dist, 120, 520), Math.max(40, dist - 20));
+  let look = Math.min(clamp(dist, 120, 520), Math.max(40, dist - 20));
 
   // 1) Gegen den Wind: auf dem besseren Bug kreuzen (mit Trägheit gegen ständiges Wenden)
   let want = brg;
   const off = wrap(brg - wind.from);
   if (Math.abs(off) < offWind) {
+    look = Math.min(look, TACK_LOOK);
     const h = s => wind.from + s * offWind;
     const score = s => Math.cos(h(s) - brg) + (rayClear(map, ship.x, ship.y, h(s), look) ? 0 : -2);
     let tack = mem.tack || (off >= 0 ? 1 : -1);
@@ -121,10 +124,30 @@ export const cruiseSpeed = (bearing, wind, skill, speedMul = 1) =>
 // ---------------------------------------------------------------------
 
 const ROUTE_PAD = 90, ROUTE_NODES = 12, ROUTE_NODES_SMALL = 8;
-const nodesOf = new WeakMap();
+const nodesOf = new WeakMap(), portRoutes = new WeakMap();
+
+/** Abstand der Strecke a-b vom Punkt p */
+function legDist(a, b, p) {
+  const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+  const t = l2 ? clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / l2, 0, 1) : 0;
+  const ex = a.x + dx * t - p.x, ey = a.y + dy * t - p.y;
+  return Math.sqrt(ex * ex + ey * ey);
+}
 
 /** Freies Wasser auf der Strecke a-b? Dicht an den Enden darf Land näher liegen (Häfen). */
-function legClear(map, a, b) {
+export function legClear(map, a, b) {
+  // Schnell entscheiden, bevor die Strecke Punkt für Punkt geprüft wird: ganz frei oder mitten durch eine Insel?
+  let near = false;
+  for (const l of map.land) {
+    if (legDist(a, b, l) > l.reach + ROUTE_PAD) continue;
+    for (const c of l.blobs) {
+      const gap = legDist(a, b, c) - c.r;
+      if (gap < 0) return false;
+      if (gap < ROUTE_PAD) near = true;
+    }
+  }
+  near ||= map.reefs.some(r => legDist(a, b, r) < r.reach + ROUTE_PAD);
+  if (!near) return true;
   const d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.ceil(d / 40);
   const inside = [reefAt(map, a.x, a.y, 20), reefAt(map, b.x, b.y, 20)];       // aus einem Riff heraus geht es immer
   for (let i = 1; i < n; i++) {
@@ -136,12 +159,13 @@ function legClear(map, a, b) {
   return true;
 }
 
-/** Punkte rund um jede Insel und jedes Riff, zwischen denen freie Fahrt ist (einmal je Karte berechnet) */
+/** Punkte rund um jede Küste und jedes Riff, zwischen denen freie Fahrt ist (einmal je Karte berechnet) */
 function routeNodes(map) {
   if (nodesOf.has(map)) return nodesOf.get(map);
   const nodes = [], edge = map.margin + 120;
-  for (const o of [...map.land, ...map.reefs]) {
-    const r = o.reach + 160, n = o.port ? ROUTE_NODES : ROUTE_NODES_SMALL;
+  // Große Inseln bestehen aus vielen Kreisen: Jeder bekommt eigene Punkte, sonst lägen sie weit draußen auf See
+  for (const o of [...map.land.flatMap(l => l.blobs.filter(b => !b.quay)), ...map.reefs]) {
+    const size = o.reach ?? o.r, r = size + 160, n = size > 350 ? ROUTE_NODES : ROUTE_NODES_SMALL;
     for (let i = 0; i < n; i++) {
       const a = i / n * 2 * Math.PI, x = o.x + Math.sin(a) * r, y = o.y - Math.cos(a) * r;
       if (x > edge && y > edge && x < map.w - edge && y < map.h - edge && !isBlocked(map, x, y, ROUTE_PAD)) nodes.push({ x, y, links: [] });
@@ -177,6 +201,58 @@ export function seaRoute(map, from, to) {
   return path;
 }
 
+/** Seeweg zwischen zwei Häfen (einmal berechnet): { path, length }. Um große Inseln herum ist er viel länger als die Luftlinie */
+export function portRoute(map, from, to) {
+  if (!portRoutes.has(map)) portRoutes.set(map, new Map());
+  const known = portRoutes.get(map), key = `${from}>${to}`;
+  if (!known.has(key)) {
+    const at = id => map.islands.find(i => i.id === id).port, path = from === to ? [] : seaRoute(map, at(from), at(to));
+    let length = 0, last = at(from);
+    for (const p of path) { length += Math.hypot(p.x - last.x, p.y - last.y); last = p; }
+    known.set(key, { path, length });
+  }
+  return known.get(key);
+}
+/** Länge des Seewegs zwischen zwei Häfen */
+export const seaMiles = (map, from, to) => portRoute(map, from, to).length;
+
+/** Nächster Hafen, den ein Schiff ohne Umweg um eine Insel erreicht. Liegt überall Land dazwischen, einfach der nächste */
+export function nearestHaven(map, at) {
+  const near = map.islands.map(isl => ({ isl, d: Math.hypot(isl.port.x - at.x, isl.port.y - at.y) })).sort((a, b) => a.d - b.d).slice(0, 4);
+  return (near.find(o => legClear(map, at, o.isl.port)) ?? near[0]).isl;
+}
+
+const WAY_REACH = 200, WAY_LOST = 900, WAY_CLOSE = 70, WAY_CHECK = 150;
+
+/**
+ * Nächster Punkt auf dem Weg zu `target`, um Inseln herum. Ohne Land dazwischen ist das `target` selbst.
+ * Der Weg liegt in mem.way und wird nur neu gesucht, wenn das Ziel wandert, das Schiff weit abkommt oder
+ * beim Kreuzen so versetzt wird, dass Land zwischen ihm und dem nächsten Punkt liegt.
+ */
+export function wayTo(map, ship, target, mem = {}) {
+  const far = Math.hypot(target.x - ship.x, target.y - ship.y);
+  let w = mem.way;
+  if (far < 500) return target;
+  if (w && Math.hypot(w.to.x - target.x, w.to.y - target.y) > Math.max(150, far * 0.3)) w = null;
+  if (w) {
+    const n = w.path[0] ?? target, d = Math.hypot(n.x - ship.x, n.y - ship.y);
+    w.best = Math.min(w.best, d);
+    if (d > w.best + WAY_LOST) w = null;
+    else if (Math.hypot(w.at.x - ship.x, w.at.y - ship.y) > WAY_CHECK) {
+      w.at = { x: ship.x, y: ship.y };
+      if (!legClear(map, ship, n)) w = null;
+    }
+  }
+  if (!w) w = mem.way = { to: { x: target.x, y: target.y }, at: { x: ship.x, y: ship.y }, path: seaRoute(map, ship, target).slice(0, -1), best: Infinity };
+  // Ein Punkt ist erst erreicht, wenn der nächste frei vor dem Bug liegt: Sonst dreht das Schiff vor der Ecke ab
+  while (w.path.length) {
+    const d = Math.hypot(w.path[0].x - ship.x, w.path[0].y - ship.y);
+    if (d > WAY_REACH || (d > WAY_CLOSE && !legClear(map, ship, w.path[1] ?? target))) break;
+    w.path.shift(); w.best = Infinity;
+  }
+  return w.path[0] ?? target;
+}
+
 /** Ruder für einen Wunschkurs (PD-Regler wie in src/sim/ai.js) */
 export function helm(ship, desired) {
   const err = wrap(desired - ship.heading);
@@ -184,11 +260,11 @@ export function helm(ship, desired) {
 }
 
 /**
- * Komplettes Kommando, um zu einem Punkt zu segeln. Kurz vor dem Ziel
+ * Komplettes Kommando, um zu einem Punkt zu segeln, auch um Inseln herum. Kurz vor dem Ziel
  * werden die Segel gerefft, damit das Schiff nicht vorbeischießt.
  */
 export function sailTo(map, ship, target, wind, mem = {}, { arrive = 0 } = {}) {
-  const course = courseTo(map, ship, target, wind, mem);
+  const course = courseTo(map, ship, wayTo(map, ship, target, mem), wind, mem);
   const dist = Math.hypot(target.x - ship.x, target.y - ship.y);
   const sailSet = arrive && dist < arrive ? 0.5 : 1;
   return { rudder: helm(ship, course), sailSet };

@@ -76,9 +76,9 @@ export const PRIZE = {
   wrecks: 3,                               // so viele darf ein Spieler liegen haben, weitere werden gleich zerlegt
 };
 
-/** Piratennester auf den kleinen Inseln, je Stufe */
+/** Piratennester auf kleinen Inseln und Kaps, je Stufe */
 export const NESTS = {
-  slots: [1, 1, 2, 3],                     // so viele gibt es gleichzeitig, mit diesen Stufen
+  slots: [1, 1, 1, 1, 2, 2, 2, 3],                     // so viele gibt es gleichzeitig, mit diesen Stufen
   respawn: [1200, 2400],                   // Sekunden, bis woanders ein neues entsteht
   radius: 110, speed: 2.5,                 // so nah und so langsam muss das Schiff liegen
   guard: { radius: 900, pace: 2, power: 0.25, spare: 0.5 },   // eigenes Schiff in der Nähe: schneller, stärker, weniger Verluste

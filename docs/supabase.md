@@ -81,7 +81,7 @@ Falls du irgendwo lange Schlüssel siehst, die mit `eyJ` beginnen: Das sind die 
    Im Terminal sollte jetzt stehen: **Supabase verbunden (…): Anmeldung und Speichern aktiv.**
 3. **http://localhost:8080/online.html** öffnen. Im Startfenster gibt es jetzt **Anmelden** und **Registrieren**.
 4. Auf **Registrieren** klicken, Kapitänsname, E-Mail und Passwort (mindestens 6 Zeichen) eingeben, **Konto anlegen**.
-5. Du siehst deinen Kapitän mit 500 Gold, deiner Fregatte *Möwe* und dem Inventar. Klick auf **Lossegeln**.
+5. Du siehst deinen Kapitän mit 500 Gold, deiner Schaluppe *Möwe* und dem Inventar. Klick auf **Lossegeln**.
 6. Nach einem Gefecht bekommst du Gold gutgeschrieben: 100 für einen Sieg gegen einen Mitspieler, 25 gegen die KI, 5 als Trost bei einer Niederlage.
 
 Im Supabase-Dashboard unter **Table Editor → players** siehst du deinen Spieler mit Gold und Siegen, unter **event_log** jedes Gefecht.
@@ -244,15 +244,46 @@ Die Migration bringt die neue Ware Waffen in die Datenbank und bucht geenterte S
 
 Ohne sie laufen Kaserne, Landratten, Musketiere und Piratennester trotzdem. Waffen lassen sich dann aber nicht lagern, und eine hergerichtete Prise kommt nicht in die Flotte, die Werft kauft sie dann zum üblichen Preis ab. Gäste haben alles sofort.
 
+## Migration 14 einspielen: zwei Reiche und Neustart der Welt
+
+Die neue Karte hat elf statt fünf Häfen. Ohne die Migration kann niemand mit Konto in den sechs neuen Häfen anlegen, der Server warnt dann beim Start.
+
+**Teil 1: Häfen anlegen** (löscht nichts)
+
+1. Den Spielserver beenden (`Strg+C`).
+2. Neueste Dateien holen (**Fetch origin** bzw. **Pull origin**).
+3. Inhalt von `supabase/migrations/20270101000000_zwei_reiche.sql` komplett kopieren.
+4. Im Supabase-Dashboard **SQL Editor** → **New query**, einfügen, **Run**.
+5. Unten sollte **Success. No rows returned** stehen. Die Tabelle `ports` hat danach elf Zeilen.
+
+**Teil 2: Alle Spielstände leeren** (lässt sich nicht rückgängig machen)
+
+Die alten Spielstände passen nicht mehr zur neuen Karte: Werkstätten, Schiffe und Preise stammen aus der alten Welt. Für den vereinbarten Neustart löschst du sie. Die Anmeldungen (E-Mail und Passwort) bleiben, jeder beginnt beim nächsten Login mit 500 Gold und der Schaluppe *Möwe* in Port Royal. **Nach dem Ausführen sind Gold, Schiffe, Waren, Werkstätten und Mannschaft aller Spieler weg.**
+
+1. Der Spielserver muss beendet sein. Sonst speichert er die alte Welt gleich wieder.
+2. Im **SQL Editor** eine neue Abfrage öffnen, das hier einfügen und **Run** drücken. Supabase fragt bei löschenden Befehlen noch einmal nach.
+
+   ```sql
+   begin;
+   delete from public.players;      -- löscht auch Schiffe, Waren, Werkstätten und laufende Aufträge
+   delete from public.event_log;
+   delete from public.world_state;  -- Lager und Einwohner der Inseln
+   commit;
+   ```
+
+3. Den Spielserver wieder starten (`npm run server`). Die Welt beginnt mit frischen Lagern.
+
+Überspringst du Teil 2, läuft das Spiel trotzdem: Alte Häfen behalten ihre Lager, neue starten frisch, und eure Schiffe liegen in denselben Häfen wie vorher, nur an anderer Stelle der Karte.
+
 ### So spielt sich die offene Welt
 
-- **Fünf Inseln** mit eigenem Charakter: Port Royal (Hauptstadt: Rum, Zigarren, Kleidung, Proviant), Eichenholm (Holz, Planken, Hanf, Holzkohle, Rumpfteile), Eisenfels (Erz, Eisen, Kanonen, Werkzeug, Kugeln), Zuckerbucht (Zucker, Tabak, Baumwolle, Getreide, Tuch) und Fischerhuk (Fisch, Getreide, Segeltuch, Tuch, Proviant). Von Rand zu Rand segelt man etwa 5 bis 10 Minuten.
+- **Zwei Reiche mit je fünf Häfen:** Die *Krone* im Nordwesten mit Port Royal (Hauptstadt: Kleidung, Waffen, Werkzeug), Kornfelde (Getreide, Tuch, Proviant), Eichenholm (Holz, Planken, Hanf, Rumpfteile), Eisenfels (Erz, Eisen, Kanonen) und Ankerwacht (Munition, Tauwerk, Segeltuch). Die *Freien Häfen* im Südosten mit Rabennest (Hauptstadt: Rum, Zigarren, Kleidung), Zuckerbucht (Zucker, Baumwolle, Getreide), Goldblatt (Tabak, Zigarren), Schmugglerbucht (Holz, Hanf, Rum, Zucker) und Fischerhuk (Fisch, Segeltuch, Tuch, etwas Eisen). Dazwischen liegt der neutrale Freihafen Windrose. Zwischen den Häfen eines Reichs segelt man im Mittel 6 Minuten, zum anderen Reich etwa 9.
 - **Echte Lager:** Jede Insel hat Bestände, die sie selbst herstellt und verbraucht. Der Preis ergibt sich aus dem Bestand. Waren kommen nur an, wenn Schiffe sie hinbringen. Werden Händler auf einer Route abgefangen, steigt am Ziel der Preis. Nur Kugeln und Proviant füllt der Hafen bei vielen Spielern selbst nach, höchstens bis zum halben Normalbestand.
 - **Bevölkerung:** Fisch und Getreide sind Grundbedarf, Zucker, Rum und Tabak Luxus. Satte Inseln wachsen, hungernde schrumpfen (mit Ober- und Untergrenze). Den Zustand zeigt das Hafenfenster.
 - **Anlegen und Ablegen** passiert in der Welt: Segle in die Hafeneinfahrt (der kleine innere Ring), dann öffnet sich das Hafenfenster. **Auslaufen** setzt dich vor den Hafen.
 - **Schutzzone:** Der große Ring um jeden Hafen. Dort kann niemand schießen und es gibt keine Zusammenstöße. Wer draußen geschossen hat, ist erst nach 20 Sekunden wieder geschützt.
-- **Markt:** Handelswaren (Nahrung, Rohstoffe, Bauteile, Luxus) kommen in den **Laderaum** (100 Stück bei der Fregatte). Munition und Proviant kommen ins Hafenlager und von dort mit **Ausrüstung** an Bord. Die **Preistafel** zeigt die Preise aller Häfen.
-- **NPC-Händler** fahren Waren nach Gewinn, auch Kugeln und Proviant, fliehen vor Gefahr in die Schutzzonen, werfen notfalls Ladung über Bord und streichen die Flagge. Kleine **Piraten** kreuzen in der Kartenmitte, starke am Kartenrand.
+- **Markt:** Handelswaren (Nahrung, Rohstoffe, Bauteile, Luxus) kommen in den **Laderaum** (60 Stück bei der Schaluppe, 160 bei der Brigg). Munition und Proviant kommen ins Hafenlager und von dort mit **Ausrüstung** an Bord. Die **Preistafel** zeigt die Preise aller Häfen.
+- **NPC-Händler** fahren Waren nach Gewinn, auch Kugeln und Proviant, fliehen vor Gefahr in die Schutzzonen, werfen notfalls Ladung über Bord und streichen die Flagge. Kleine **Piraten** kreuzen an den Handelswegen, starke in den rot umrandeten Gewässern der Seekarte.
 - **Beute:** Ein besiegtes Schiff hinterlässt Kisten mit einem Teil seiner Ladung (gestrichene Flagge mehr, versenkt weniger). Segle darüber, um sie einzusammeln. Für Piraten gibt es je nach Stufe 110 bis 820 Gold Kopfgeld.
 - **Werft und Ausrüstung** gibt es in jedem Hafen. Neue Schiffe entstehen aus Rumpfteilen, Segeltuch, Tauwerk und Kanonen: Du bringst sie mit, oder die Werft kauft sie mit 15 % Aufschlag auf dem Markt. Auch für Reparaturen wird Fehlendes am Markt gekauft.
 - **Niederlage:** Dein Schiff ist verloren, mit allem an Bord. War es versichert, bekommst du 60 % seines Werts. Ohne weiteres Schiff wartet in Port Royal kostenlos eine Schaluppe. Wer mitten im Gefecht das Spiel verlässt, lässt sein Schiff noch 30 Sekunden in der Welt.
@@ -296,7 +327,7 @@ Ohne diese Migration läuft alles weiter, in der Taverne fehlt angemeldeten Spie
 | `ports`, `ship_types`, `item_types` | Stammdaten: Häfen, Schiffstypen, Warentypen |
 | `event_log` | Protokoll: neuer Spieler, Käufe, Verkäufe, Reparaturen, Ausfahrten, Siege, Niederlagen |
 
-Neue Spieler starten in **Port Royal** mit 500 Gold, der Fregatte *Möwe*, 320 Kugeln und 20 Proviant an Bord sowie Planken und Segeltuch im Hafenlager.
+Neue Spieler starten in **Port Royal** mit 500 Gold, der Schaluppe *Möwe*, 140 Kugeln und 8 Proviant an Bord sowie Planken und Segeltuch im Hafenlager.
 
 ### Bewusst noch nicht gebaut
 

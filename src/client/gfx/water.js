@@ -226,7 +226,7 @@ export function skyEnvironment(gl) {
 
 /** Küstenabstand der ganzen Karte als Textur für das Wasser (Lagune, Brandung). shapes: Inseln und Riffe */
 export function coastTexture(map, shapes) {
-  const N = map ? 1024 : 1, half = THREE.DataUtils.toHalfFloat, data = new Uint16Array(N * N).fill(half(FAR)), near = new Float32Array(N * N).fill(FAR);
+  const N = map ? (map.w > 9000 ? 1536 : 1024) : 1, half = THREE.DataUtils.toHalfFloat, data = new Uint16Array(N * N).fill(half(FAR)), near = new Float32Array(N * N).fill(FAR);
   if (map) for (const s of shapes) {
     const kx = map.w / N, ky = map.h / N, pad = FAR + 10;
     const x0 = Math.max(0, Math.floor((s.box.x0 - pad) / kx)), x1 = Math.min(N - 1, Math.ceil((s.box.x1 + pad) / kx));

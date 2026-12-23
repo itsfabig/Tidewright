@@ -8,7 +8,7 @@ import { createOrders, mailOffers, mailReward } from '../server/orders.mjs';
 import { startServer, sanitizePortRequest } from '../server/index.mjs';
 import { ORDERS } from '../src/config/wirtschaft.js';
 import * as Eco from '../src/world/economy.js';
-import { islandById } from '../src/world/map.js';
+import { MAP, islandById } from '../src/world/map.js';
 import * as Sim from '../src/sim/index.js';
 import { STEPS, advance, bestFreight } from '../src/client/guide.js';
 
@@ -54,8 +54,8 @@ test('Stadtauftrag: entsteht bei Mangel, zahlt nur für die gesuchte Menge und l
 
 test('Postfahrt: Lohn nach Entfernung, höchstens eine pro Kapitän', () => {
   const offers = mailOffers('port_royal');
-  assert.equal(offers.length, 4);
-  assert.ok(offers.every(o => o.reward >= ORDERS.mailBase && o.reward < 100));
+  assert.equal(offers.length, MAP.islands.length - 1);
+  assert.ok(offers.every(o => o.reward >= ORDERS.mailBase && o.reward < 130));
   const orders = createOrders({ eco: () => null, now: () => 0 });
   assert.equal(orders.acceptMail('a', 'port_royal', 'port_royal'), null);
   assert.equal(orders.acceptMail('a', 'port_royal', 'eichenholm').reward, mailReward('port_royal', 'eichenholm'));

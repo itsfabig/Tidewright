@@ -18,7 +18,7 @@ export const STEPS = [
   { id: 'open', port: 'Lauf aus und verlass den weißen Kreis vor dem Hafen.', sea: 'Setz mit W volle Segel und steuere mit A und D. Direkt gegen den Wind geht es nicht voran.',
     touch: 'Setz mit ▲ volle Segel und steuere mit dem Ruder. Direkt gegen den Wind geht es nicht voran.' },
   { id: 'dock', port: 'Lauf aus und segle zu einer anderen Insel.', sea: 'Segle zu einer anderen Insel, dort in den gelben Ring vor der Stadt. Die Karte zeigt dein Postziel als grünen Kreis.' },
-  { id: 'fight', port: 'Besiege draußen einen Gegner. Fang mit einer Piratenschaluppe an (Stufe I), die starken lauern am Kartenrand. Ist dein Schiff heil und genug Munition an Bord?',
+  { id: 'fight', port: 'Besiege draußen einen Gegner. Fang mit einer Piratenschaluppe an (Stufe I), die starken lauern in den rot markierten Gewässern der Seekarte. Ist dein Schiff heil und genug Munition an Bord?',
     sea: 'Besiege einen Gegner: Zeig ihm die Breitseite und feuere mit der Leertaste. Eine Piratenschaluppe ist am leichtesten. B lädt doppelt, V dreht eng, X hilft bei der Flucht.',
     touch: 'Besiege einen Gegner: Zeig ihm die Breitseite und drück den Feuerknopf dieser Seite. Eine Piratenschaluppe ist am leichtesten. „Doppel“ trifft härter, „Sprint“ hilft bei der Flucht.' },
 ];

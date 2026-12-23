@@ -18,7 +18,8 @@ import * as Sim from '../src/sim/index.js';
 import { BOARDING as B, PRIZE, NESTS, TROOPS } from '../src/config/truppen.js';
 import { SHIP_TYPES } from '../src/config/schiffe.js';
 import * as Army from '../src/army/troops.js';
-import { isletById, nearestPort, safeZoneAt, DOCK_RADIUS } from '../src/world/map.js';
+import { coveById, nearestPort, safeZoneAt, DOCK_RADIUS } from '../src/world/map.js';
+import { nearestHaven } from '../src/world/nav.js';
 import { createMerchantHelm } from './merchant.mjs';
 import { NPC_RULES } from './npc.mjs';
 
@@ -60,7 +61,7 @@ export function createBoarding(ctx, { nests, crewOf, voyageOf, isFriend = () => 
 
   /** Liegt das Schiff richtig vor dem Landeplatz? Rückgabe: Text, was noch fehlt, oder null */
   function ashore(s, islet) {
-    if (dist(s, isletById(islet).landing) > NESTS.radius) return 'Näher an den Strand.';
+    if (dist(s, coveById(islet).landing) > NESTS.radius) return 'Näher an den Strand.';
     return Math.abs(s.speed) > NESTS.speed ? 'Segel streichen und anhalten.' : null;
   }
 
@@ -69,16 +70,16 @@ export function createBoarding(ctx, { nests, crewOf, voyageOf, isFriend = () => 
     const c = crewOf(playerId);
     if (!c?.ship.alive || held(c.ship.id)) return null;
     const { ship: s, voyage: v } = c, men = menOf(v), n = Army.sizeOf(men), raid = army.raidOf(v.captain);
-    if (raid && raid.state !== 'kampf' && dist(s, isletById(raid.islet).landing) < NESTS.radius * 3) {
+    if (raid && raid.state !== 'kampf' && dist(s, coveById(raid.islet).landing) < NESTS.radius * 3) {
       const h = ctx.hold(s.id), full = n >= Army.roomAboard(v.hull) && total(h.items) >= h.cap && !raid.gold;
       const why = ashore(s, raid.islet) ?? (full ? 'Kein Platz mehr an Bord.' : null);
-      return { kind: 'abholen', name: isletById(raid.islet).name, men: Army.sizeOf(raid.men), goods: total(raid.goods), ready: !why, why };
+      return { kind: 'abholen', name: coveById(raid.islet).name, men: Army.sizeOf(raid.men), goods: total(raid.goods), ready: !why, why };
     }
     if (!n) return null;
     const own = Army.strengthOf(men), nest = nests?.at(s, NESTS.radius * 3);
     if (nest) {
       const L = NESTS.levels[nest.level], why = raid ? 'Deine Truppen sind schon woanders an Land.' : ashore(s, nest.islet);
-      return { kind: 'landen', name: `${L.name} auf ${isletById(nest.islet).name}`, level: nest.level, own, enemy: L.strength, odds: Army.odds(own, L.strength), minutes: L.minutes, ready: !why, why };
+      return { kind: 'landen', name: `${L.name} auf ${coveById(nest.islet).name}`, level: nest.level, own, enemy: L.strength, odds: Army.odds(own, L.strength), minutes: L.minutes, ready: !why, why };
     }
     let best = null, bd = HINT_RANGE;
     for (const o of state.ships) {
@@ -157,7 +158,7 @@ export function createBoarding(ctx, { nests, crewOf, voyageOf, isFriend = () => 
     ctx.hold(s.id).items = { ...cargo };
     ctx.updateLoad(s);
     const u = { shipId: s.id, captain: v.captain, store: v.store, team: by.team, name, type, keep: !p.ransom && !p.gift, ransom: p.ransom ? Math.round(t.price * PRIZE.ransom) : 0,
-      dest: nearestPort(map, s.x, s.y).island.id, traits: { fights: false, strikeHull: 0.08, strikeCrew: 0, combat: 0.3 } };
+      dest: nearestHaven(map, s).id, traits: { fights: false, strikeHull: 0.08, strikeCrew: 0, combat: 0.3 } };
     merchant.start(u, s);
     prizes.set(s.id, u);
     return s;

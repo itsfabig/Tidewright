@@ -8,7 +8,8 @@
 
 export const WEATHER_RULES = {
   first: [150, 300],          // Sekunden bis zum ersten Wetter nach dem Serverstart
-  pause: [120, 300],          // Sekunden bis zum nächsten Versuch (höchstens ein Sturm und eine Flaute gleichzeitig)
+  pause: [60, 150],           // Sekunden bis zum nächsten Versuch
+  max: { storm: 2, calm: 2 },  // so viele Stürme und Flauten gleichzeitig auf der ganzen Karte
   grow: 45,                   // Sekunden, in denen ein Gebiet entsteht und sich wieder auflöst
   shelter: 1,                 // in den Schutzzonen vor den Häfen höchstens diese Sturmstufe
 };

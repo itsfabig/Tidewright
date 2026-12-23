@@ -1,6 +1,6 @@
 // =====================================================================
 // OFFENE WELT des Mehrspieler-Servers: eine durchgehende Seekarte mit
-// fünf Inseln, Häfen, NPC-Händlern, Piraten und einer echten Wirtschaft.
+// zwei Reichen, ihren Häfen, NPC-Händlern, Piraten und einer echten Wirtschaft.
 // Kein Netzwerkcode hier, damit sich die Welt ohne Sockets testen lässt.
 //
 //  * Spieler liegen im Hafen (kein Schiff in der Welt) oder sind auf See.
@@ -23,7 +23,7 @@ import * as Sim from '../src/sim/index.js';
 import { MAP, DOCK_RADIUS, islandById, isBlocked, safeZoneAt } from '../src/world/map.js';
 import * as Eco from '../src/world/economy.js';
 import { createWeather, updateWeather, spawnCell, stormDamage, prudentSail, WEATHER_TYPES, JURY_RIG } from '../src/world/weather.js';
-import { createNpcs, NPC_RULES } from './npc.mjs';
+import { createNpcs, traderRealm, NPC_RULES } from './npc.mjs';
 import { createEmpire } from './empire.mjs';
 import { createCaptains } from './captains.mjs';
 import { createFleet } from './fleet.mjs';
@@ -118,8 +118,8 @@ const emptyInput = () => ({ rudder: 0, aim: null, sailSet: null, fire: null, amm
  *   fleet         Schiffe der angestellten Kapitäne: Optionen für createFleet (fleet.mjs) oder false (Standard)
  *   nests         Piratennester (Standard an, false: keine, für Tests)
  *   army          Anschluss an die Armee der Spieler: createTroops (troops.mjs). Truppen an Bord stehen in voyage.troops
- *   empire        true: Das Reich baut verlorene Händler neu und hat Kriegsschiffe (empire.mjs), false (Standard): nichts davon
- *   onEmpire(text, port) Neues von den Baustellen des Reichs, für den Beobachter
+ *   empire        true: Die Reiche bauen verlorene Händler neu und haben Kriegsschiffe (empire.mjs), false (Standard): nichts davon
+ *   onEmpire(text, port) Neues von den Baustellen der Reiche, für den Beobachter
  *   onConvoy      Geleitschutz vorbei, siehe onEnd in convoys.mjs
  *   onVoyageEnd({ playerId, voyage, ship, port, outcome, cargo })
  *       Eine Fahrt ist vorbei: 'angelegt' (in einen Hafen gesegelt),
@@ -180,7 +180,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     hold: id => holds.get(id),
   };
   const empireCtl = empire && npcs !== false ? createEmpire(npcCtx, {
-    traders: (npcs.traders ?? NPC_RULES.traders).length, onEvent: onEmpire, onBuilt: (slot, port) => npcCtl.built(slot, port),
+    traders: (npcs.traders ?? NPC_RULES.traders).map((_, slot) => traderRealm(slot)), onEvent: onEmpire, onBuilt: (slot, port) => npcCtl.built(slot, port),
   }) : null;
   const npcCtl = npcs === false ? null : createNpcs({ ...npcCtx, empire: empireCtl }, npcs);
   if (empireCtl) npcCtl.markLost(empireCtl.missing);

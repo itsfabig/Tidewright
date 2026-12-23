@@ -9,7 +9,7 @@ import * as Army from '../src/army/troops.js';
 import { TROOPS, BARRACKS, ARMY_RULES, BOARDING, NESTS, PRIZE } from '../src/config/truppen.js';
 import { properName } from '../server/troops.mjs';
 import { SHIP_RULES, SHIP_TYPES } from '../src/config/schiffe.js';
-import { MAP, isletById } from '../src/world/map.js';
+import { MAP, coveById } from '../src/world/map.js';
 import { restoreWorkshops, canMake } from '../src/craft/workshop.js';
 import { startServer, sanitizePortRequest } from '../server/index.mjs';
 
@@ -17,6 +17,7 @@ const HOUR = 3600000, T0 = 1e9;
 const seeded = (seed = 5) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 const settled = async () => { for (let i = 0; i < 4; i++) await new Promise(ok => setImmediate(ok)); };
 const isle = { pop: 3000, food: 1 };
+const SEA = { x: MAP.pirateWaters[0].x, y: MAP.pirateWaters[0].y };         // Kronsee: freies Wasser
 const total = items => Object.values(items).reduce((a, n) => a + n, 0);
 
 /** Server ohne eigene Uhr mit einem Gast, wie in crew.test.js */
@@ -37,11 +38,14 @@ async function game(world = {}) {
   const me = join();
   await me.ok({ action: 'view' });
   me.player().gold = 20000;
+  // Mit einer Fregatte, auf die Startschaluppe passen nur zehn Leute
+  const { crewMax, ammoCapacity, provisionsCapacity, cargoCapacity } = SHIP_TYPES.fregatte;
+  Object.assign(me.player().ships[0], { type: 'fregatte', crew: crewMax, crewMax, ammoCapacity, provisionsCapacity, cargoCapacity });
   return { server, wait, join, ...me };
 }
 
 /** Fertige Kaserne mit Truppen an Bord, der Spieler ist auf See an der Stelle at */
-async function atSea(men, at = { x: 4100, y: 4100 }, world) {
+async function atSea(men, at = SEA, world) {
   const g = await game(world);
   await g.ok({ action: 'troop_build' });
   g.army().camp = { ...men };
@@ -203,8 +207,8 @@ test('Entern: Ein Kriegsschiff des Reichs wird zur Prise, und das Reich baut es 
   const g = await atSea({ 2: 30 }, undefined, { npcs: { traders: [], pirates: [] }, empire: true }), w = g.server.world;
   await g.wait(25);
   const u = w.empire.navy.find(n => n.shipId), o = Sim.getShip(w.state, u.shipId), id = o.id;
-  Object.assign(g.ship(), { x: 4100, y: 4100, speed: 0, sail: 0 });
-  Object.assign(o, { x: 4130, y: 4100, speed: 0, sail: 0, sailTarget: 0, crew: 60, structure: o.structureMax * 0.4, protected: false });
+  Object.assign(g.ship(), { ...SEA, speed: 0, sail: 0 });
+  Object.assign(o, { x: SEA.x + 30, y: SEA.y, speed: 0, sail: 0, sailTarget: 0, crew: 60, structure: o.structureMax * 0.4, protected: false });
   const a = g.snap().troops.action;
   assert.deepEqual([a?.kind, a?.target, a?.ready], ['entern', id, true], a?.why);
   await g.say({ type: 'troops' });
@@ -297,12 +301,12 @@ test('Prisen: Herrichten und verkaufen lohnt sich nicht, bezahlte überstehen ei
   assert.equal(segel?.quantity, Army.scrapGoods('brigg').segeltuch);
 });
 
-test('Spieler gegen Spieler: Der Verlierer liegt sofort im Hafen, Truppen und Ladung sind weg, die geschenkte Fregatte gibt es nicht umsonst', async () => {
+test('Spieler gegen Spieler: Der Verlierer liegt sofort im Hafen, Truppen und Ladung sind weg, die geschenkte Schaluppe gibt es nicht umsonst', async () => {
   const g = await atSea({ 3: 30 }), b = g.join();
   await b.ok({ action: 'view' });
   await b.say({ type: 'sail' });
   const theirs = b.ship();
-  Object.assign(theirs, { x: g.ship().x + 32, y: g.ship().y, speed: 0, sail: 0, sailTarget: 0, crew: 60 });
+  Object.assign(theirs, { x: g.ship().x + 32, y: g.ship().y, speed: 0, sail: 0, sailTarget: 0, crew: 30 });
   g.server.world.holds.get(theirs.id).items = { tabak: 7 };
   await g.say({ type: 'troops' });
   assert.ok(b.snap().troops.attacked);
@@ -327,7 +331,7 @@ test('Piratennest: landen, die Landung sichern, Beute und Truppen abholen', asyn
   const nests = g.server.world.nests;
   assert.equal(nests.all().length, NESTS.slots.length);
   assert.equal(new Set(nests.all().map(n => n.islet)).size, NESTS.slots.length, 'auf jeder Insel höchstens eines');
-  const nest = nests.slots.find(s => s.level === 1).nest, land = isletById(nest.islet).landing;
+  const nest = nests.slots.find(s => s.level === 1).nest, land = coveById(nest.islet).landing;
   Object.assign(g.ship(), { x: land.x, y: land.y, speed: 0 });
   const a = g.snap().troops.action;
   assert.deepEqual([a.kind, a.ready, a.odds], ['landen', true, 'gut']);

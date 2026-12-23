@@ -10,7 +10,7 @@
 
 import { GOODS, ISLANDS } from '../config/wirtschaft.js';
 import { TROOPS, BARRACKS, ARMY_RULES, NESTS } from '../config/truppen.js';
-import { islandById, isletById } from '../world/map.js';
+import { islandById, coveById } from '../world/map.js';
 import * as A from '../army/troops.js';
 import { barracksScene, trooper } from './kasernenart.js';
 
@@ -64,7 +64,7 @@ export function createBarracksScreen(ui) {
       el('div', { className: 'ws-paper' },
         el('h3', {}, `Kaserne in ${portName(here())} bauen`),
         el('p', {}, 'In der Kaserne bildest du Truppen aus. Sie fahren auf deinen Schiffen mit und können zwei Dinge: ',
-          el('b', {}, 'angeschlagene Schiffe entern'), ', dann gehört dir die ganze Ladung und das beschädigte Schiff, und ', el('b', {}, 'Piratennester auf den kleinen Inseln plündern'), '.'),
+          el('b', {}, 'angeschlagene Schiffe entern'), ', dann gehört dir die ganze Ladung und das beschädigte Schiff, und ', el('b', {}, 'Piratennester plündern'), '.'),
         el('p', {}, `${portName(here())} wird damit dein Heimathafen. Die Insel hat ${fmt(Math.round(isl.pop))} Einwohner, es melden sich etwa ${fmt(Math.round(A.recruitRate(isl)))} Rekruten je Stunde. Umziehen kannst du später, das kostet aber ${fmt(ARMY_RULES.move.gold)} Gold und ${ARMY_RULES.move.hours} Stunden.`),
         costView(b.goods, q), el('p', { className: 'hint' }, `${buyHint(q)} Die Kaserne belegt keinen Werkstattplatz und steht sofort.`),
         el('div', { className: 'ws-acts' }, payBtn('Kaserne bauen', q, { action: 'troop_build' }))),
@@ -145,7 +145,7 @@ export function createBarracksScreen(ui) {
   function raidView() {
     const r = troops().raid;
     if (!r) return null;
-    const isl = isletById(r.islet)?.name ?? 'einer Insel', nest = NESTS.levels[r.level].name;
+    const isl = coveById(r.islet)?.name ?? 'einer Insel', nest = NESTS.levels[r.level].name;
     const goods = Object.entries(r.goods).filter(([, n]) => n > 0).map(([i, n]) => `${fmt(n)} ${GOODS[i].name}`).join(', ');
     const text = r.state === 'kampf' ? ['', `${menLine(r.men)} kämpfen gegen das ${nest}. Liegt eins deiner Schiffe davor, geht es doppelt so schnell und weniger Leute fallen.`]
       : r.state === 'sieg' ? ['good', `${nest} erobert! ${menLine(r.men)} warten am Strand${goods || r.gold ? ` mit ${[r.gold ? `${fmt(r.gold)} Gold` : '', goods].filter(Boolean).join(', ')}` : ''}. Segle hin und hol sie ab.`]

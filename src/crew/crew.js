@@ -34,6 +34,7 @@ import { SHIP_TYPES, freeCover } from '../config/schiffe.js';
 import { buyTotal, sellTotal } from '../port/rules.js';
 import { GOODS, ISLANDS } from '../config/wirtschaft.js';
 import { MAP } from '../world/map.js';
+import { seaMiles } from '../world/nav.js';
 
 export { CREW_RULES, ROLES, FLEET_RULES };
 const R = CREW_RULES;
@@ -231,14 +232,14 @@ export function bestLoad(from, to, cap, cash = Infinity, haggle = 0) {
  * others: Routen anderer Kapitäne. Dieselbe Ware in denselben Hafen drückt nur den Preis.
  */
 export function bestRoute(row, items, cap, haggle = 0, others = []) {
-  const ids = Object.keys(ISLANDS), at = Object.fromEntries(MAP.islands.map(i => [i.id, i.port]));
+  const ids = Object.keys(ISLANDS);
   const taken = (to, item) => others.some(r => (r.b === to && r.out === item) || (r.a === to && r.back === item));
   const top = (from, to) => items.map(item => ({ item, gain: taken(to, item) ? 0 : bestLoad(row(from, item), row(to, item), cap, Infinity, haggle).gain ?? 0 })).sort((x, y) => y.gain - x.gain)[0];
   let best = null, score = -1;
   for (const a of ids) for (const b of ids) {
     if (a >= b) continue;
     const out = top(a, b), back = top(b, a), gain = out.gain + back.gain;
-    const s = gain / (900 + Math.hypot(at[a].x - at[b].x, at[a].y - at[b].y));     // 900: so weit käme er, während er im Hafen lädt
+    const s = gain / (900 + seaMiles(MAP, a, b));     // 900: so weit käme er, während er im Hafen lädt
     if (s > score) { score = s; best = { a, b, out: out.gain > 0 ? out.item : null, back: back.gain > 0 ? back.item : null, gain }; }
   }
   if (best.gain > 0 || haggle > 0.3) return best;

@@ -66,12 +66,13 @@ export function createGuild({ goal, random, ownerOf = () => null }) {
       return next;
     },
     camp(time) {
-      const isl = MAP.islands[Math.floor(time / CAMP_TIME) % MAP.islands.length], d = dist(MAP.center, isl.port);
-      for (let r = CAMP; r < d; r += 100) {
-        const p = { x: isl.port.x + (MAP.center.x - isl.port.x) * r / d, y: isl.port.y + (MAP.center.y - isl.port.y) * r / d };
+      // Seewärts vor der Einfahrt: isl liegt landeinwärts vom Hafen
+      const isl = MAP.islands[Math.floor(time / CAMP_TIME) % MAP.islands.length], { x, y } = isl.port, d = dist(isl, isl.port);
+      for (let r = CAMP; r < CAMP * 4; r += 100) {
+        const p = { x: x + (x - isl.x) * r / d, y: y + (y - isl.y) * r / d };
         if (!safeZoneAt(MAP, p.x, p.y) && !isLand(MAP, p.x, p.y, 200)) return p;
       }
-      return MAP.center;
+      return isl.port;
     },
   };
 }

@@ -10,6 +10,7 @@
 //
 // terrain = Maschenweite des Geländes, waterGrid = Feinheit der Wellen,
 // leaves/fronds = Blattbüschel je Baum und Wedel je Palme
+// sight = so weit stehen dichter Wald und feines Gelände (near) und lichter Wald (mid)
 //
 // Gemerkt wird die Wahl im Browser (localStorage). Mit ?grafik=niedrig
 // (oder mittel, hoch) in der Adresse lässt sie sich auch erzwingen.
@@ -18,17 +19,17 @@
 export const LEVELS = {
   niedrig: {
     label: 'Niedrig', maxDpr: 1, minDpr: 0.6, antialias: false, shadows: false,
-    shadowSize: 0, reflect: false, waterGrid: 40, terrain: 18, sky: false, particles: 0.5, shipDetail: false,
+    shadowSize: 0, reflect: false, waterGrid: 40, terrain: 18, sight: { near: 700, mid: 2100 }, sky: false, particles: 0.5, shipDetail: false,
     trees: 0.35, leaves: 8, fronds: 6, treeShadows: false, houses: 0.8, extras: false, wakeEvery: 0.2,
   },
   mittel: {
     label: 'Mittel', maxDpr: 1.5, minDpr: 0.75, antialias: true, shadows: true,
-    shadowSize: 1024, reflect: false, waterGrid: 90, terrain: 11, sky: true, particles: 0.8, shipDetail: true,
+    shadowSize: 1024, reflect: false, waterGrid: 90, terrain: 11, sight: { near: 850, mid: 2700 }, sky: true, particles: 0.8, shipDetail: true,
     trees: 0.65, leaves: 12, fronds: 7, treeShadows: false, houses: 1, extras: true, wakeEvery: 0.12,
   },
   hoch: {
     label: 'Hoch', maxDpr: 2, minDpr: 1, antialias: true, shadows: true,
-    shadowSize: 2048, reflect: true, waterGrid: 150, terrain: 8, sky: true, particles: 1, shipDetail: true,
+    shadowSize: 2048, reflect: true, waterGrid: 150, terrain: 8, sight: { near: 850, mid: 3400 }, sky: true, particles: 1, shipDetail: true,
     trees: 1, leaves: 18, fronds: 9, treeShadows: true, houses: 1, extras: true, wakeEvery: 0.1,
   },
 };

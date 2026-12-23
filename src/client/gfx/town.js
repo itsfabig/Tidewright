@@ -1,7 +1,7 @@
 // =====================================================================
 // HAFENSTÄDTE: Häuser, Kirche, Festung, Lagerhäuser, Stege, Kräne, Boote.
 // Eine Stadt ist EINE Geometrie mit einem Texturatlas, also ein einziger
-// Zeichenaufruf. Jede Insel bekommt Bauten, die zu ihrem Handwerk passen.
+// Zeichenaufruf. Jeder Hafen bekommt Bauten, die zu seinem Handwerk passen (BUILDINGS).
 // Örtliche Koordinaten: x entlang der Küste, z zum Wasser hin (Land = -z).
 // =====================================================================
 
@@ -209,12 +209,19 @@ function church(b, rnd, y) {
   b.box(0, y + 35.5, 15, 0.35, 4, 0.35, 'plain', '#3a3027'); b.box(0, y + 37.8, 15, 2, 0.35, 0.35, 'plain', '#3a3027');
 }
 
+/** Große Bauten je Hafen, passend zu seinem Handwerk */
+const BUILDINGS = {
+  port_royal: ['festung', 'palast'], rabennest: ['festung', 'palast'], windrose: ['palast', 'speicher'], ankerwacht: ['festung', 'holzplatz'],
+  eichenholm: ['holzplatz', 'saegewerk', 'helling', 'muehle'], schmugglerbucht: ['saegewerk', 'helling', 'netze'], eisenfels: ['huetten'],
+  kornfelde: ['speicher', 'muehle'], zuckerbucht: ['herrenhaus', 'muehle'], goldblatt: ['herrenhaus', 'speicher'], fischerhuk: ['netze'],
+};
+
 /**
- * Stadt einer Insel bauen. Rückgabe: { mesh, spin, smoke, lamps, flags, moor }
+ * Stadt eines Hafens bauen. Rückgabe: { mesh, spin, smoke, lamps, flags, moor }
  * spin = Windmühlenflügel, smoke = Schornsteine (Weltpunkte), moor = Liegeplätze
  */
-export function buildTown(shape, q) {
-  const { isl, town } = shape, rnd = seeded(hash(isl.id) + 3), b = new Builder(cells), rot = town.rot;
+export function buildTown(shape, town, q) {
+  const { isl } = town, rnd = seeded(hash(isl.id) + 3), b = new Builder(cells), rot = town.rot;
   const smoke = [], lamps = [], flags = [], moor = [], taken = [];
   const G = v => 4 + 0.012 * Math.max(0, v);
   const put = (u, v, turn = 0) => { const p = town.toWorld(u, v); b.at(p.x, 0, p.y, rot + turn); return p; };
@@ -223,7 +230,7 @@ export function buildTown(shape, q) {
   const free = (u, v, r) => !taken.some(t => Math.abs(u - t[0]) < t[2] + r && Math.abs(v - t[1]) < t[3] + r);
   /** Wie weit landeinwärts muss man bei u gehen, bis der Boden mindestens t vom Ufer weg ist? */
   const inland = (u, t) => { for (let v = 0; v < 160; v += 4) { const p = town.toWorld(u, v); if (shape.coast(p.x, p.y) < -t) return v; } return 160; };
-  const o = town.toWorld(0, 0), big = isl.id === 'port_royal';
+  const o = town.toWorld(0, 0), big = isl.capital || isl.id === 'windrose', build = BUILDINGS[isl.id] ?? [];
 
   // Kai mit Pollern, Stege, Kräne, Waren
   b.at(o.x, 0, o.y, rot);
@@ -250,29 +257,33 @@ export function buildTown(shape, q) {
     b.box(0, 4, 0, 4.6, 1.6, 2, 'crate', '#ead9b8');
   }
 
-  // Große Bauten je nach Insel
   const special = {
-    port_royal() {
+    festung() {
       const v = inland(148, 8) + 24;
       block(148, v, 44, 40); put(148, v); fort(b, 0, 0, 27, 6); flags.push(world(148, v, 34));
+    },
+    palast() {
       block(62, 150, 26, 20); put(62, 150);                                      // Gouverneurspalast
       house(b, rnd, { w: 34, d: 15, h: 12, floors: 2, wall: '#fbf3df', roof: '#7f8f93', roofCell: 'shingle', y0: G(150) + 1 });
       for (let x = -14; x <= 14; x += 4) b.tube([x, 6, 10.4], [x, 14, 10.4], 0.55, 0.48, 7, 'plain', '#fffaf0');
       b.box(0, 13.6, 9, 31, 1, 4.2, 'plain', '#efe4cb'); flags.push(world(62, 150, 26));
     },
-    eichenholm() {
+    saegewerk() {
       for (const [u, v] of [[-120, 40], [-120, 78]]) { block(u, v, 24, 16); put(u, v); house(b, rnd, { w: 40, d: 18, h: 9, wall: '#b8906a', wallCell: 'planks', roof: '#8a7a68', roofCell: 'shingle', chimney: false, y0: 4 }); }
+    },
+    holzplatz() {
       block(128, 50, 36, 30);
       for (let i = 0; i < 7; i++) {                                                // Holzlager
         put(104 + (i % 4) * 17, 34 + Math.floor(i / 4) * 24);
         for (const [x, y] of [[-3, 0], [0, 0], [3, 0], [-1.5, 2.6], [1.5, 2.6], [0, 5.2]]) b.tube([x, 5 + y, -8], [x, 5 + y, 8], 1.45, 1.3, 8, 'planks', '#9a7148', true).tube([x, 5 + y, 8], [x, 5 + y, 8.05], 1.3, 1.25, 8, 'plain', '#e2c596', true);
       }
-      // Rumpfgerippe auf dem Helgen
+    },
+    helling() {                                                                    // Rumpfgerippe
       put(-84 - 34, 12);
       b.box(0, 4.2, 0, 30, 1.2, 1.4, 'plain', WOOD);
       for (let i = 0; i < 9; i++) { const x = -13 + i * 3.2, w = 4.4 * Math.sin(Math.PI * (0.18 + i / 12)); for (const s of [-1, 1]) b.tube([x, 5, 0], [x, 7, s * w], 0.35, 0.35, 5, 'plain', '#c79a5e').tube([x, 7, s * w], [x, 11, s * w * 1.05], 0.35, 0.3, 5, 'plain', '#c79a5e'); }
     },
-    eisenfels() {
+    huetten() {
       for (const [u, v] of [[-122, 46], [120, 46], [120, 92]]) {                   // Schmelzhütten
         block(u, v, 24, 20); put(u, v); const s = u < 0 ? -1 : 1;
         house(b, rnd, { w: 36, d: 20, h: 11, wall: '#b09a86', wallCell: 'stone', roof: '#5f5a55', roofCell: 'shingle', chimney: false, windows: 'arch', y0: 4 });
@@ -281,12 +292,15 @@ export function buildTown(shape, q) {
       }
       put(-150, 18); for (let i = 0; i < 26; i++) { const s = 1.6 + rnd() * 2; b.box((rnd() - 0.5) * 22, 3.4 + rnd(), (rnd() - 0.5) * 12, s, s, s, 'plain', rnd() < 0.5 ? '#6d4a3a' : '#37322e'); }
     },
-    zuckerbucht() {
+    herrenhaus() {
       block(-128, 60, 26, 24); put(-128, 60);
       house(b, rnd, { w: 36, d: 16, h: 13, floors: 2, wall: '#fbf6ea', roof: '#8f5a3c', y0: 4 });       // Herrenhaus mit Säulengang
       for (let x = -16; x <= 16; x += 5.3) b.tube([x, 4, 11.5], [x, 13, 11.5], 0.5, 0.5, 6, 'plain', '#ffffff'); b.box(0, 13, 9.8, 36, 0.8, 5, 'plain', '#e9dfc9');
     },
-    fischerhuk() {
+    speicher() {                                                                   // lange Kornspeicher und Scheunen
+      for (const [u, v] of [[126, 34], [126, 62], [126, 90]]) { block(u, v, 24, 12); put(u, v); house(b, rnd, { w: 40, d: 15, h: 10, wall: '#a98058', wallCell: 'planks', roof: '#b9a070', roofCell: 'thatch', chimney: false, y0: 4 }); }
+    },
+    netze() {
       block(-125, 26, 34, 14); block(125, 26, 34, 14);
       for (let i = 0; i < 6; i++) {                                                // Netze zum Trocknen
         const u = (i < 3 ? -1 : 1) * (104 + i % 3 * 20); put(u, 24, 0.2 * (rnd() - 0.5));
@@ -294,8 +308,8 @@ export function buildTown(shape, q) {
         b.quad([-7, 4.2, 0.6], [7, 4.2, 0.6], [7, 8.7, 0], [-7, 8.7, 0], 'net').quad([7, 4.2, 0.55], [-7, 4.2, 0.55], [-7, 8.7, -0.05], [7, 8.7, -0.05], 'net');
       }
     },
-  }[isl.id];
-  special?.();
+  };
+  for (const name of build) special[name]?.();
 
   // Leuchtturm am Rand der Bucht
   {
@@ -307,7 +321,7 @@ export function buildTown(shape, q) {
   }
 
   // Wohnhäuser in Reihen: vorn hohe Kaufmannshäuser und Lager, hinten kleine Häuser
-  const rows = [22, 50, 76, 102, 128, 154, 180], hut = isl.id === 'fischerhuk' || isl.id === 'zuckerbucht';
+  const rows = [22, 50, 76, 102, 128, 154, 180], hut = ['fischerhuk', 'zuckerbucht', 'goldblatt', 'kornfelde'].includes(isl.id);
   rows.forEach((v, ri) => {
     const half = ri === 0 ? QUAY - 4 : 172 - ri * 9;
     for (let u = -half + 8; u < half - 6;) {
@@ -324,10 +338,10 @@ export function buildTown(shape, q) {
     }
   });
 
-  // Windmühle (Zuckerbucht) mit drehenden Flügeln
+  // Windmühle mit drehenden Flügeln
   let spin = null;
-  if (isl.id === 'zuckerbucht' || isl.id === 'eichenholm') {
-    const u = isl.id === 'zuckerbucht' ? 142 : 60, v = isl.id === 'zuckerbucht' ? 80 : 178, y = Math.max(4, shape.height(town.toWorld(u, v).x, town.toWorld(u, v).y));
+  if (build.includes('muehle')) {
+    const [u, v] = build.includes('herrenhaus') ? [142, 80] : [60, 178], y = Math.max(4, shape.height(town.toWorld(u, v).x, town.toWorld(u, v).y));
     put(u, v); b.tube([0, y - 5, 0], [0, y + 22, 0], 7.4, 5, 12, 'plaster', '#f7efdc'); b.tube([0, y + 22, 0], [0, y + 30, 0], 5.8, 0.3, 12, 'shingle', '#8a6a4c');
     b.quad([-1.4, y, 7.5], [1.4, y, 7.5], [1.4, y + 4.4, 7.1], [-1.4, y + 4.4, 7.1], 'door');
     const s = new Builder(cells);

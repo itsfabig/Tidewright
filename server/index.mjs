@@ -921,6 +921,8 @@ async function accountsFromEnv(envFile) {
       } catch (err) {
         console.warn(`Achtung: ${err.player || err.message} Ohne sie gibt es keinen Hafen.`);
       }
+      const ports = await accounts.missingPorts().catch(() => []);
+      if (ports.length) console.warn(`Achtung: In der Datenbank fehlen Häfen (${ports.join(', ')}). Dort kann niemand mit Konto anlegen. Bitte Migration 14 einspielen, siehe docs/supabase.md.`);
     }
     return { accounts, publicAuth: { url: config.url, key: config.publishable } };
   } catch (err) {

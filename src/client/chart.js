@@ -8,11 +8,11 @@
 // wird erst nach „Kurs setzen“. Was gilt, entscheidet der Server.
 // =====================================================================
 
-import { islandById, isletById } from '../world/map.js';
+import { islandById, coveById, REALMS as NAMES } from '../world/map.js';
 import { NESTS } from '../config/truppen.js';
 import { COURSE_RULES, checkCourse, planRoute, courseSeconds } from '../world/course.js';
 import { sailTrim } from '../world/nav.js';
-import { PARTIES } from './parties.js';
+import { PARTIES, REALMS } from './parties.js';
 import { drawSea, drawWeather, drawSites, drawNests, drawShips, drawRoute, drawTarget } from './minimap.js';
 
 const PICK = 24;                        // so nah (in Pixeln) muss man einen Hafen oder Punkt treffen
@@ -43,7 +43,7 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
     dot.style.background = p.color;
     item.prepend(dot); legend.append(item);
   }
-  for (const [cls, text] of [['kiste', 'Treibgut'], ['wrack', 'Wrack'], ['schatz', 'Dein Schatz'], ['nest', 'Piratennest'], ['riff', 'Riff'], ['zone', 'Schutzzone'], ['rand', 'Dahinter: starke Piraten']]) {
+  for (const [cls, text] of [['kiste', 'Treibgut'], ['wrack', 'Wrack'], ['schatz', 'Dein Schatz'], ['nest', 'Piratennest'], ['riff', 'Riff'], ['zone', 'Schutzzone'], ['rand', 'Starke Piraten']]) {
     const item = el('span', '', text);
     item.prepend(el('i', cls)); legend.append(item);
   }
@@ -67,11 +67,17 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
   let state = null, auto = null, draft = [], note = '', mail = null, mate = null, size = 0, base = null, lastDraw = 0, lastInfo = 0, alarmed = null;
   const ctx = canvas.getContext('2d');
 
-  for (const isl of map.islands) {
-    const b = button(isl.name, '', () => pickPort(isl.id));
-    b.append(el('small'));
-    b.dataset.port = isl.id;
-    ports.append(b);
+  for (const realm of [...Object.keys(REALMS), null]) {
+    const title = el('h4', '', realm ? NAMES[realm].name : 'Freihafen'), dot = el('i');
+    dot.style.background = REALMS[realm]?.color ?? '#7fd0e8';
+    title.prepend(dot);
+    ports.append(title);
+    for (const isl of map.islands.filter(i => i.realm === realm)) {
+      const b = button(isl.name, '', () => pickPort(isl.id));
+      b.append(el('small'));
+      b.dataset.port = isl.id;
+      ports.append(b);
+    }
   }
 
   const player = () => state?.ships.find(s => s.id === 'player' && !s.ghost && s.alive) ?? null;
@@ -114,13 +120,13 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
   /** Liegt der Punkt vor einem Piratennest oder dem eigenen Lager? Dann sein Name mit Stärke */
   function nestName(p) {
     const n = (state?.nests ?? []).find(o => Math.hypot(o.land.x - p.x, o.land.y - p.y) < 5), L = n && NESTS.levels[n.level];
-    return !n ? null : n.kind === 'lager' ? `deine Truppen auf ${isletById(n.islet).name}` : `${L.name} auf ${isletById(n.islet).name} (Kraft ${L.strength})`;
+    return !n ? null : n.kind === 'lager' ? `deine Truppen auf ${coveById(n.islet).name}` : `${L.name} auf ${coveById(n.islet).name} (Kraft ${L.strength})`;
   }
 
   function refresh() {
     lastDraw = 0;
     const me = player(), port = lastPort();
-    for (const b of ports.children) {
+    for (const b of ports.querySelectorAll('button')) {
       const on = b.dataset.port === port;
       b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
       b.classList.toggle('mail', b.dataset.port === mail);
@@ -154,7 +160,7 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (state) drawWeather(ctx, k, state);
     for (const isl of map.islands) {
-      ctx.fillStyle = isl.id === lastPort() ? '#7ce0a3' : '#f0c75e'; ctx.strokeStyle = '#3a2008'; ctx.lineWidth = 1.5;
+      ctx.fillStyle = isl.id === lastPort() ? '#ffd23f' : REALMS[isl.realm]?.color ?? '#7fd0e8'; ctx.strokeStyle = '#3a2008'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(isl.port.x * k, isl.port.y * k, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
     if (mail) drawTarget(ctx, k, islandById(mail).port, 12);

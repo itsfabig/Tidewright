@@ -13,7 +13,7 @@
 // Zahlen: src/config/entdeckungen.js. Bergen können nur Spieler.
 // =====================================================================
 
-import { isBlocked, isletById, safeZoneAt } from '../src/world/map.js';
+import { isBlocked, dangerAt, coveById, safeZoneAt } from '../src/world/map.js';
 import { GOODS } from '../src/world/economy.js';
 import { SALVAGE_WORK as WORK, WRECK, TREASURE } from '../src/config/entdeckungen.js';
 
@@ -35,7 +35,7 @@ export function createDiscoveries(ctx) {
   const treasures = new Map();         // Kapitän -> { id, islet, x, y, progress }
   let serial = 0;
 
-  const isOuter = p => dist(p, map.outerWaters) > map.outerWaters.r;
+  const isOuter = p => !!dangerAt(map, p);
 
   /** Platz für ein Wrack: meist an einem Riff oder einer kleinen Insel, sonst irgendwo auf See */
   function place(outer) {
@@ -96,7 +96,7 @@ export function createDiscoveries(ctx) {
 
   /** Schatzkarte geben (zu einer bestimmten oder zufälligen Insel) */
   function giveMap(key, id = null) {
-    const isl = id ? isletById(id) : map.islets[Math.floor(random() * map.islets.length)];
+    const isl = id ? coveById(id) : map.coves[Math.floor(random() * map.coves.length)];
     const t = { id: `s${++serial}`, islet: isl.id, x: isl.landing.x, y: isl.landing.y, progress: 0 };
     treasures.set(key, t);
     return t;

@@ -2,7 +2,7 @@
 
 Ein Browserspiel, das taktische Top-Down-Segelgefechte mit Handel und Gilden-Wirtschaft verbindet. Das vollständige Konzept steht in [docs/konzept.md](docs/konzept.md).
 
-**Aktueller Stand: Phase 3/4.** Im Einzelspieler segelt deine Fregatte gegen ein KI-Schiff (Wind, Segel, träges Ruder, Breitseiten, Munitionsarten, Schadensmodell). Im Mehrspieler gibt es eine **offene Welt** mit fünf Inseln, einer Inselwirtschaft mit echten Lagern, NPC-Händlern und Piraten. Darstellung in schräger 3D-Draufsicht (Three.js).
+**Aktueller Stand: Phase 3/4.** Im Einzelspieler segelt deine Fregatte gegen ein KI-Schiff (Wind, Segel, träges Ruder, Breitseiten, Munitionsarten, Schadensmodell). Im Mehrspieler gibt es eine **offene Welt** mit zwei Reichen, elf Häfen, einer Inselwirtschaft mit echten Lagern, NPC-Händlern und Piraten. Darstellung in schräger 3D-Draufsicht (Three.js).
 
 ## Spiel starten
 
@@ -39,7 +39,7 @@ Mit der Erweiterung *Live Server* auf `index.html` rechtsklicken und *Open with 
 
 ## Mehrspieler starten: offene Welt
 
-Alle Spieler segeln in derselben Welt: fünf Inseln mit Häfen, Handel und Kämpfen auf offener See. Die Simulation läuft auf einem kleinen Node.js-Server, die Browser schicken nur ihre Eingaben und zeigen an, was der Server meldet.
+Alle Spieler segeln in derselben Welt: zwei Reiche mit je fünf Häfen und ein Freihafen dazwischen, Handel und Kämpfe auf offener See. Die Simulation läuft auf einem kleinen Node.js-Server, die Browser schicken nur ihre Eingaben und zeigen an, was der Server meldet.
 
 1. Einmalig die Abhängigkeiten installieren (`ws` für WebSockets, `@supabase/supabase-js` für den optionalen Login):
    ```
@@ -53,20 +53,25 @@ Alle Spieler segeln in derselben Welt: fünf Inseln mit Häfen, Handel und Kämp
 
 So spielt es sich:
 
+- **Zwei Reiche:** Im Nordwesten liegt die *Krone* (Port Royal, Kornfelde, Eichenholm, Eisenfels, Ankerwacht), im Südosten liegen die *Freien Häfen* (Rabennest, Zuckerbucht, Goldblatt, Schmugglerbucht, Fischerhuk), dazwischen der neutrale Freihafen Windrose.
+  - **Große Inseln:** Manche tragen mehrere Häfen. Über ihre Berge sieht niemand hinweg, und zwischen ihnen gibt es Passagen, in denen man sich begegnet.
+  - **Ausgleich:** Die Seewege sind in beiden Reichen im Mittel gleich lang, etwa 6 Minuten zwischen eigenen Häfen und 9 zum anderen Reich. `test/welt.test.js` prüft das.
+  - **Waren:** Nahrung, Holz und Proviant macht jedes Reich selbst. Die Krone ist stark bei Eisen, Waffen und Kleidung, die Freien Häfen bei Zucker, Rum, Tabak und Zigarren. Den Rest kauft man beim anderen.
+  - Noch herrscht Frieden, und Spieler gehören zu keinem Reich. Beitritt, Ruf und Krieg kommen später.
 - **Anlegen:** In die Hafeneinfahrt einer Insel segeln (der kleine Ring vor dem Hafen). Das Hafenfenster öffnet sich von selbst.
 - **Schutzzone:** Im großen Ring um jeden Hafen kann niemand schießen. Draußen wird gekämpft, wo man sich trifft.
 - **Handel:** Jede Insel stellt etwas her und braucht anderes. Die Preise ergeben sich aus den echten Lagern, und Ware kommt nur an, wenn ein Schiff sie bringt. *Alle Preise* im Markt vergleicht alle Häfen. Eine frische Welt startet mit Lagern, wie sie sich nach einigen Stunden einspielen, damit Handel ab der ersten Fahrt lohnt (`start` je Insel in `src/config/wirtschaft.js`).
 - **Stadtaufträge:** Fehlt einer Insel eine Ware, zahlt die Stadt einen Bonus auf den Marktpreis, bis die gesuchte Menge da ist. Du findest sie im Hafen unter *Aufträge*. Annehmen musst du nichts, wer zuerst liefert, verdient. So lange verkauft die Stadt diese Ware selbst nicht.
-- **Das Reich baut:** Den Inseln selbst ist Schiffbauware egal. Holz, Planken, Rumpfteile, Eisen, Kanonen, Segeltuch und Tauwerk verschwinden nur, wenn wirklich jemand baut, flickt oder etwas daraus herstellt: Spieler oder das Reich.
-  - **Baustellen:** Geht ein Handels- oder Kriegsschiff des Reichs unter, legt eine Werft Ersatz auf Kiel. Unter *Aufträge* steht, was wo gebaut wird und was noch fehlt.
+- **Die Reiche bauen:** Den Inseln selbst ist Schiffbauware egal. Holz, Planken, Rumpfteile, Eisen, Kanonen, Segeltuch und Tauwerk verschwinden nur, wenn wirklich jemand baut, flickt oder etwas daraus herstellt: Spieler oder eines der beiden Reiche.
+  - **Baustellen:** Geht ein Handels- oder Kriegsschiff unter, legt sein Reich in einem eigenen Hafen Ersatz auf Kiel. Unter *Aufträge* steht, was wo gebaut wird und was noch fehlt.
   - **Liefern:** An der Baustelle bekommst du 20 % mehr als am Markt. Annehmen musst du nichts, wer zuerst liefert, verdient. Nach und nach kauft die Werft auch selbst auf dem Markt ein, sie wartet also nicht nur auf Spieler.
-  - **Händler:** Bis der Ersatz fertig ist, fährt ein Händler weniger. Sind nur noch zehn übrig, kommt sofort Ersatz aus Übersee, damit der Nachschub nicht abreißt.
-  - **Kriegsschiffe:** Eine Fregatte und zwei Briggs fahren zwischen den Häfen und jagen Piraten. Auf Spieler schießen sie nur zurück. Den Kartenrand mit den starken Piraten meiden sie, und beschädigt laufen sie zur Reparatur ein.
+  - **Händler:** Bis der Ersatz fertig ist, fährt ein Händler weniger. Hat ein Reich nur noch neun von 15, kommt sofort Ersatz aus Übersee, damit der Nachschub nicht abreißt.
+  - **Kriegsschiffe:** Jedes Reich hat eine Fregatte und zwei Briggs. Sie fahren zwischen seinen Häfen und jagen Piraten. Auf Spieler schießen sie nur zurück. Die Gewässer der starken Piraten meiden sie, und beschädigt laufen sie zur Reparatur ein.
   - Baustellen werden mit der Wirtschaft gespeichert, eine Migration ist nicht nötig. Zahlen stehen in `src/config/reich.js`.
 - **Postfahrten:** Unter *Aufträge* nimmst du Post zu einer anderen Insel mit. Das bringt wenig Gold, braucht aber weder Ware noch Startgeld. Bezahlt wird beim Einlaufen am Ziel, nach einer Niederlage ist die Post weg. Aufträge und Post liegen im Speicher des Servers und sind nach einem Neustart weg.
 - **Erste Schritte:** Neue Kapitäne sehen im Hafen und auf See immer den nächsten Schritt und im Hafen eine Fuhre, die sich gerade lohnt. Mit *Ausblenden* im Hafen ist die Einführung weg.
 - **Notration:** Ist der Proviant im Hafen ausverkauft und hast du selbst nicht genug, kannst du trotzdem auslaufen. Die Hafenbehörde gibt dir für 12 Gold pro Stück genau das Fehlende, teurer als am Markt. Es reicht nur für diese Ausfahrt und lässt sich nicht einlagern oder verkaufen.
-- **Schiffsverlust:** Wirst du besiegt, ist dein Schiff mit allem an Bord weg. Dein erstes Schiff ist kostenlos versichert, beim Verlust gibt es 60 % des Werts (2.100 Gold). Weitere Schiffe versicherst du in der Werft für 15 % des Werts. Wer kein Schiff mehr hat, bekommt in Port Royal kostenlos eine Schaluppe mit etwas Munition und Proviant.
+- **Schiffsverlust:** Wirst du besiegt, ist dein Schiff mit allem an Bord weg. Du beginnst mit einer geschenkten Schaluppe, die nicht versichert ist. Gekaufte Schiffe versicherst du in der Werft für 15 % des Werts und bekommst beim Verlust 60 % zurück. Wer kein Schiff mehr hat, bekommt in Port Royal kostenlos eine Schaluppe mit etwas Munition und Proviant.
 - **Neue Schiffe:** Die Werft baut Schaluppe (Wert 500 Gold), Brigg (1.500, größter Laderaum), Fregatte (3.500) und schwere Fregatte (9.000). Fregatten bauen nur Port Royal und Eichenholm. Du kannst bis zu fünf Schiffe besitzen und zwischen ihnen wechseln. Zahlen stehen in `src/config/schiffe.js`.
   - **Echtes Material:** Jeder Neubau braucht Rumpfteile, Segeltuch, Tauwerk und Kanonen. Was in deinem Hafenlager oder Laderaum liegt, wird zuerst verbaut. Den Rest kauft die Werft auf dem Markt der Insel, 15 % teurer, und dort fehlt es dann. Der Preis schwankt also mit den Lagern.
   - **Material fehlt:** Hat auch der Markt zu wenig, kann die Werft nicht bauen. Sie zeigt, was fehlt und wo es das gibt.
@@ -100,16 +105,16 @@ So spielt es sich:
   - **Verlust:** Sinkt das Schiff eines Kapitäns, ist es weg (die Versicherung zahlt). Er selbst überlebt und fällt acht Stunden aus.
   - **Umstieg:** Wer schon Werkstätten hatte, bekommt für die zwei am weitesten ausgebauten je einen Verwalter geschenkt.
   - Freie Kapitäne aus der Taverne zählen nicht mit. Alle Zahlen stehen in `src/config/mannschaft.js`.
-- **Kleine Inseln und Riffe:** Zwischen den fünf großen Inseln liegen sechs kleine ohne Hafen und vier Riffe. Die Seekarte zeigt sie mit Namen.
+- **Kleine Inseln und Riffe:** Zwischen den großen Inseln liegen zehn kleinere ohne Hafen und sechs Riffe. Die Seekarte zeigt sie mit Namen.
   - **Riffe:** Schaluppen gleiten einfach darüber, das ist eine Abkürzung und ein guter Fluchtweg. Größere Schiffe laufen auf Grund, werden etwa halb so schnell und verlieren Rumpf, höchstens bis zur Hälfte. Vorher läutet die Glocke.
   - Autopilot, Händler, Piraten und Kapitäne fahren um Inseln und Riffe herum, auch mit einer Schaluppe.
-- **Wracks bergen:** Auf See liegen bis zu drei Wracks, gern an Riffen und kleinen Inseln. Der Ausguck meldet sie ab 2.200 m, dann stehen sie auf der Seekarte. Segle in den gelben Ring und streich die Segel, nach 20 Sekunden ist die Ladung geborgen. Unter Beschuss ruht die Arbeit. Wracks am Kartenrand bringen doppelt so viel, dort kreuzen aber die starken Piraten.
+- **Wracks bergen:** Auf See liegen bis zu sechs Wracks, gern an Riffen und kleinen Inseln. Der Ausguck meldet sie ab 2.200 m, dann stehen sie auf der Seekarte. Segle in den gelben Ring und streich die Segel, nach 20 Sekunden ist die Ladung geborgen. Unter Beschuss ruht die Arbeit. Zwei davon liegen in den rot umrandeten Gewässern. Sie bringen doppelt so viel, dort kreuzen aber die starken Piraten.
 - **Schatzkarten:** In etwa jedem fünften Wrack liegt eine Karte. Das rote Kreuz auf der Seekarte siehst nur du. Lege vor dem Strand an (Segel streichen, 25 Sekunden graben) und nimm wertvolle Ware mit. Sinkt dein Schiff, ist auch die Karte weg. Sie liegt im Speicher des Servers und ist nach einem Neustart weg.
   - Wracks und Schätze bringen nur Ware, kein Gold. Als Umweg auf einer Handelsfahrt lohnt sich das, wer nur Wracks sucht, verdient weniger als ein Händler. Zahlen stehen in `src/config/entdeckungen.js`, Inseln und Riffe in `src/world/map.js`.
 - **Autopilot:** Auf See öffnet `N` (oder ein Tipp auf die Minikarte) die große Seekarte. Tippe auf einen Hafen oder auf Punkte im Meer und drück *Kurs setzen*, dann segelt dein Steuermann dorthin und umfährt Inseln.
   - Er braucht etwa 15 bis 20 % länger als ein guter Spieler. Selbst segeln lohnt sich also weiter.
   - Er weicht Feinden nicht aus (das kann nur ein angestellter Steuermann mit dem Perk *Ausweicher*) und schießt nicht. Kommt ein Pirat oder ein fremder Spieler in Sicht, läutet die Glocke. Lenken, Segel setzen oder Feuern übernimmt sofort.
-  - Er fährt nur eine Fahrt, solange du online bist, ohne Schleifen und ohne Handel. Im Nebel steuert er nicht (den gibt es erst mit der großen Karte).
+  - Er fährt nur eine Fahrt, solange du online bist, ohne Schleifen und ohne Handel. Im Nebel steuert er nicht (den gibt es auf dieser Karte noch nicht).
   - Zahlen zum Nachstellen stehen in `src/world/course.js`.
 - **Taverne und freie Kapitäne:** *Taverne* im Hafen zeigt die freien Kapitäne, die gerade dort liegen. Sie haben ein eigenes Schiff und fahren eine einzelne Fracht für dich, auf Wunsch hin und zurück.
   - **Auftrag:** Du wählst Zielhafen und Ladung (aus Laderaum, Hafenlager oder frisch vom Markt) und ob die Ware am Ziel verkauft wird oder in dein Hafenlager kommt. Zwei Fahrten gleichzeitig sind möglich.
@@ -118,17 +123,17 @@ So spielt es sich:
   - **Segelkunst und Kampfkraft:** Billige Kapitäne kreuzen schlecht gegen den Wind, machen Umwege, brauchen länger und geben bei einem Überfall schneller auf. Gute sind teurer, schneller und erkennen Gefahr früher.
   - **Bezahlung:** Der ganze Preis wird sofort fällig. Etwa die Hälfte ist die Anzahlung, den Rest hebt der Wirt bis zur Ankunft auf. Geht das Schiff verloren, bekommst du den Rest zurück, die Ladung ist weg.
   - **Unterwegs:** Das Schiff segelt sichtbar über die Karte (auf der Minikarte grün) und kann überfallen werden. Alle Zahlen stehen in `src/config/kapitaene.js`.
-- **Armee:** Wähle im Hafen unter *Kaserne* eine der fünf Inseln als Heimathafen und bau dort deine Kaserne. Sie belegt keinen Werkstattplatz.
+- **Armee:** Wähle im Hafen unter *Kaserne* einen der elf Häfen als Heimathafen und bau dort deine Kaserne. Sie belegt keinen Werkstattplatz.
   - **Ausbilden:** Aus Rekruten werden Landratten (T1), Musketiere (T2) und Seesoldaten (T3). Das kostet Gold, Proviant und Rum, ab T3 auch Waffen aus der Schmiede. Was im Hafenlager fehlt, kauft die Kaserne mit 15 % Aufschlag. Die Ausbildung läuft weiter, wenn du nicht da bist. Rekruten kommen aus der Bevölkerung: Große, satte Inseln schicken mehr.
   - **Ausbau:** Jede der drei Stufen schaltet die nächste Truppenstufe frei und macht Platz für mehr Truppen (40, 80, 150). Ein Umzug kostet 1.500 Gold und 8 Stunden.
   - **An Bord:** Truppen gehen nur im Heimathafen auf deine Schiffe, je nach Typ 10 bis 50. Sinkt das Schiff, sind sie verloren.
   - **Entern:** Schieß Rumpf oder Mannschaft eines Gegners auf unter die Hälfte (Händler: unter 65 %), geh längsseits und gleich seine Fahrt an. Dann erscheint ein Knopf (Taste `T`) mit der Aussicht auf Erfolg. Nach 12 Sekunden Kampf ist entschieden, wer gewinnt. Landratten reichen für Schaluppen und Händler, für Briggs brauchst du Musketiere, für Fregatten Seesoldaten. Schlechter ausgebildete Leute zählen dort nur mit 40 % ihrer Kraft.
   - **Prisen:** Siegst du, segelt das Schiff mit der ganzen Ladung in den nächsten Hafen. Unterwegs kann es wieder verloren gehen. Die Ladung gehört dir, das Schiff liegt schwer beschädigt in der Werft. Herrichten kostet etwa 60 % von Material und Lohn eines Neubaus, danach gehört es zu deiner Flotte. Zerlegen bringt ein paar Bauteile. Höchstens drei Prisen dürfen liegen, weitere werden gleich zerlegt. Für versicherte Schiffe anderer Spieler gibt es nur Bergelohn.
-  - **Piratennester:** Vier Nester in drei Größen liegen auf den kleinen Inseln, auf der Seekarte mit schwarzer Flagge. Halte im roten Ring an und setz deine Leute an Land. Der Kampf dauert 10 bis 45 Minuten. Bleibt eins deiner Schiffe in der Nähe, geht es doppelt so schnell und es fallen weniger. Danach warten sie mit der Beute am Strand, bis du sie abholst.
+  - **Piratennester:** Acht Nester in drei Größen liegen auf den kleinen Inseln und an abgelegenen Kaps der großen, die stärksten in den rot umrandeten Gewässern, auf der Seekarte mit schwarzer Flagge. Halte im roten Ring an und setz deine Leute an Land. Der Kampf dauert 10 bis 45 Minuten. Bleibt eins deiner Schiffe in der Nähe, geht es doppelt so schnell und es fallen weniger. Danach warten sie mit der Beute am Strand, bis du sie abholst.
   - Alle Zahlen stehen in `src/config/truppen.js`.
-- **Wer ist wer auf See:** Unter jedem Schiffsnamen steht, was es ist. Hellblau bist du mit deinen Leuten, grün ist das Reich mit Händlern und Kriegsschiffen (weiße Flagge mit rotem Kreuz, Kriegsschiffe sind auf den Karten größere Punkte), gelb freie Kapitäne und Händler anderer Spieler, violett andere Spieler, rot die Piraten. Die Seekarte nutzt dieselben Farben, sie stehen in `src/client/parties.js`.
-- **NPCs:** 18 Händler fahren Waren, Kugeln und Proviant zwischen den Inseln, fliehen vor Gefahr und streichen notfalls die Flagge. Auf Spieler schießen sie erst, wenn sie selbst getroffen wurden. Besiegte Schiffe hinterlassen Kisten mit Beute.
-- **Piraten in vier Stufen:** Schaluppe (I, 110 Gold Kopfgeld), Brigg (II, 200), Fregatte (III, 380) und schwere Fregatte (IV, 820). Höhere Stufen haben mehr Kanonen, Mannschaft und Beute. Stufe und Kopfgeld stehen in der Schiffskarte, auf der Minikarte ist der Punkt größer. In der Kartenmitte kreuzen nur Stufe I und II. Stufe III und IV lauern am Kartenrand hinter den Inseln (auf der Minikarte rot) und verfolgen niemanden nach innen. Stufe III und IV kämpfen wie erfahrene Kapitäne: Sie zielen sauber, zeigen dir weder Bug noch Heck, nutzen Doppelladung, Hartruder und Vollzeug und setzen sich einmal je Gefecht zum Flicken ab. Mit dem Startschiff ist die schwere Fregatte nur mit viel Können zu schlagen (am besten von achtern). Streicht ein Pirat die Flagge (Kartätschen auf die Mannschaft), bleibt mehr Beute übrig als beim Versenken.
+- **Wer ist wer auf See:** Unter jedem Schiffsnamen steht, was es ist. Hellblau bist du mit deinen Leuten, grün ist die Krone, weiß sind die Freien Häfen, jeweils mit Händlern und Kriegsschiffen (Kriegsschiffe sind auf den Karten größere Punkte), gelb freie Kapitäne und Händler anderer Spieler, violett andere Spieler, rot die Piraten. Die Seekarte nutzt dieselben Farben, sie stehen in `src/client/parties.js`.
+- **NPCs:** 30 Händler, 15 je Reich, fahren Waren, Kugeln und Proviant zwischen den Inseln, fliehen vor Gefahr und streichen notfalls die Flagge. Auf Spieler schießen sie erst, wenn sie selbst getroffen wurden. Besiegte Schiffe hinterlassen Kisten mit Beute.
+- **Piraten in vier Stufen:** Schaluppe (I, 110 Gold Kopfgeld), Brigg (II, 200), Fregatte (III, 380) und schwere Fregatte (IV, 820). Höhere Stufen haben mehr Kanonen, Mannschaft und Beute. Stufe und Kopfgeld stehen in der Schiffskarte, auf der Minikarte ist der Punkt größer. An den Handelswegen kreuzen nur Stufe I und II. Stufe III und IV lauern in vier Gewässern, die auf den Karten rot umrandet sind, und verfolgen niemanden hinaus. Stufe III und IV kämpfen wie erfahrene Kapitäne: Sie zielen sauber, zeigen dir weder Bug noch Heck, nutzen Doppelladung, Hartruder und Vollzeug und setzen sich einmal je Gefecht zum Flicken ab. Mit dem Startschiff ist die schwere Fregatte nur mit viel Können zu schlagen (am besten von achtern). Streicht ein Pirat die Flagge (Kartätschen auf die Mannschaft), bleibt mehr Beute übrig als beim Versenken.
 - **Treibgut:** Nach einem Sieg über einen Piraten treiben zwei Kisten im Wasser, vier Minuten lang: eine mit geraubter Ware (Rum, Zigarren, Tuch, Kleidung, Werkzeug), eine mit Planken, Segeltuch und Kugeln. Segle darüber, das Wertvollste kommt zuerst in den Laderaum. Kugeln ersetzen nur, was du seit dem Auslaufen verschossen hast. Die Beute ist mehr wert als das Kopfgeld, geht aber verloren, wenn du auf dem Heimweg sinkst.
 - **Tagesaufträge:** Jeden Tag hängen im Hafen unter *Aufträge* drei neue, jeder dauert etwa 10 bis 20 Minuten: Piraten jagen, einen Händler begleiten und dazu Treibgut bergen oder einen starken Gegner besiegen. Die Ziele richten sich nach deinem Schiff.
   - Siege und Bergung zählen von selbst. Beim Geleit drückst du *Begleiten*, dann läuft der Händler mit dir aus. Du musst mindestens 60 % der Fahrt in seiner Nähe sein (1.200 m). Klappt es nicht, darfst du es am selben Tag noch einmal versuchen.
@@ -299,7 +304,7 @@ src/
     rules.js            Hafen-Regeln (Preisformel, Reparatur, Seetüchtigkeit), gleiche Zahlen wie in der Datenbank
     shipyard.js         Schiffbau: eigenes Material, Einkauf der Werft und Preis eines Neubaus
   world/                Offene Welt, ohne DOM (Server, Browser und Bots nutzen sie)
-    map.js              Karte: fünf Inseln, Häfen, Ausfahrten, Schutzzonen, Land
+    map.js              Karte: zwei Reiche, Inseln, Häfen, Ausfahrten, Schutzzonen, Land
     nav.js              Navigation: Kurs um Land und gegen den Wind (Kreuzen), Seeweg um Inseln, Flucht
     course.js           Autopilot: Regeln, Prüfung der Punkte, Fahrtzeit
     weather.js          Wetter: Gebiete, Wirkung an einem Ort, Schäden, Vorhersage, Segelführung der KI
@@ -380,7 +385,7 @@ server/
   crew.mjs              Mannschaft: Aktionen der Spieler, Geschäft der Kapitäne im Hafen
   troops.mjs            Armee: Aktionen in der Kaserne, Verluste, Landungen, Prisen buchen
   boarding.mjs          Truppen auf See: Entern, Landen, Abholen, Fahrt der Prisen
-  nests.mjs             Piratennester auf den kleinen Inseln
+  nests.mjs             Piratennester auf kleinen Inseln und Kaps
   fleet.mjs             Schiffe der angestellten Kapitäne auf See: Handelsfahrt, Geleit, Kampf
   orders.mjs            Stadtaufträge mit Bonus und Postfahrten
   workshops.mjs         Lässt alle Werkstätten laufen, prüft und speichert die Aktionen der Spieler
@@ -399,7 +404,8 @@ test/fernzugriff.test.js Tests für Städte mit Verwalter: Handel, Kapitäne und
 test/port.test.js       Tests für Markt, Laderaum, Werft, Ausrüstung und Fahrten
 test/net.test.js        Tests der Spieluhr: gleichmäßige Fahrt trotz unregelmäßiger Snapshots
 test/pirates.test.js    Tests für Rümpfe und Piratenstufen
-test/reich.test.js      Tests für Baustellen, Lieferungen und Kriegsschiffe des Reichs
+test/welt.test.js       Tests der Karte: Ausgleich der Seewege, freie Häfen, Landeplätze
+test/reich.test.js      Tests für Baustellen, Lieferungen und Kriegsschiffe der Reiche
 test/schiffbau.test.js  Tests für Neubau und Reparatur aus echtem Material
 test/ships.test.js      Tests für Schiffsverlust, Versicherung und Werft
 test/orders.test.js     Tests für Stadtaufträge, Postfahrten und Einführung

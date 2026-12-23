@@ -15,8 +15,8 @@
 // =====================================================================
 
 import * as Sim from '../src/sim/index.js';
-import { islandById, nearestPort } from '../src/world/map.js';
-import { courseTo, sailorCourse, helm, fleeCourse, bearingTo } from '../src/world/nav.js';
+import { islandById } from '../src/world/map.js';
+import { courseTo, sailorCourse, helm, fleeCourse, bearingTo, wayTo, nearestHaven } from '../src/world/nav.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const holdTotal = items => Object.values(items).reduce((a, n) => a + n, 0);
@@ -27,6 +27,9 @@ export function segDist(p, a, b) {
   const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
   return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
 }
+
+/** Abstand eines Punktes zum ganzen Weg ab `from` */
+export const pathDist = (p, from, path) => Math.min(...path.map((q, i) => segDist(p, i ? path[i - 1] : from, q)));
 
 /** ctx: wie bei createNpcs (npc.mjs). R: NPC_RULES */
 export function createMerchantHelm(ctx, R) {
@@ -44,7 +47,7 @@ export function createMerchantHelm(ctx, R) {
     let best = null, bd = Infinity;
     for (const o of ctx.state.ships) {
       if (!o.alive || o.id === s.id || o.team === s.team) continue;
-      if (o.kind === 'navy' && s.lastHitBy !== o.id) continue;       // Kriegsschiffe des Reichs sind keine Gefahr
+      if (o.kind === 'navy' && s.lastHitBy !== o.id) continue;       // Kriegsschiffe der Reiche sind keine Gefahr
       const d = dist(o, s);
       if (d > R.threatRange * sight * 1.3) continue;
       // Wie schnell kommt das andere Schiff näher?
@@ -103,8 +106,9 @@ export function createMerchantHelm(ctx, R) {
     if (npc.state === 'sailing') {
       if ((npc.mem.courseT = (npc.mem.courseT || 0) - dt) <= 0) {
         npc.mem.courseT = 0.25;
-        npc.mem.course = t.seamanship == null ? courseTo(map, s, dest.port, ctx.state.wind, npc.mem)
-          : sailorCourse(map, s, dest.port, ctx.state.wind, t.seamanship, now, npc.mem);
+        const next = wayTo(map, s, dest.port, npc.mem);
+        npc.mem.course = t.seamanship == null ? courseTo(map, s, next, ctx.state.wind, npc.mem)
+          : sailorCourse(map, s, next, ctx.state.wind, t.seamanship, now, npc.mem);
       }
       return { rudder: helm(s, npc.mem.course), sailSet: 1 };
     }
@@ -113,8 +117,8 @@ export function createMerchantHelm(ctx, R) {
     const threat = Sim.getShip(ctx.state, npc.threat);
     if (!threat || !threat.alive) { npc.state = 'sailing'; npc.threat = null; return { rudder: 0, sailSet: 1 }; }
     const d = dist(threat, s);
-    const refuge = nearestPort(map, s.x, s.y).island.port;
-    const toRefuge = bearingTo(s, refuge), toThreat = bearingTo(s, threat);
+    const refuge = nearestHaven(map, s).port, way = wayTo(map, s, refuge, npc.mem.haven ??= {});
+    const toRefuge = bearingTo(s, way), toThreat = bearingTo(s, threat);
     const safeWay = Math.abs(Sim.wrap(toRefuge - toThreat)) > 70 * Math.PI / 180 || dist(s, refuge) < d;
     // Wer nur nahe kommt, hat noch nichts getan: Spieler werden erst beschossen, wenn sie getroffen haben
     const mayFire = threat.kind === 'pirate' || npc.attackers.has(threat.id);
@@ -124,7 +128,7 @@ export function createMerchantHelm(ctx, R) {
     } else {
       if ((npc.mem.fleeT = (npc.mem.fleeT || 0) - dt) <= 0) {
         npc.mem.fleeT = 0.25;
-        npc.mem.flee = safeWay ? courseTo(map, s, refuge, ctx.state.wind, npc.mem) : fleeCourse(map, s, threat, ctx.state.wind, refuge);
+        npc.mem.flee = safeWay ? courseTo(map, s, way, ctx.state.wind, npc.mem) : fleeCourse(map, s, threat, ctx.state.wind, way);
       }
       cmd = { rudder: helm(s, npc.mem.flee), sailSet: 1 };
       // Abwehrfeuer, wenn der Gegner gerade querab liegt

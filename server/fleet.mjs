@@ -15,7 +15,7 @@
 
 import * as Sim from '../src/sim/index.js';
 import { islandById, nearestPort, DOCK_RADIUS, SAFE_RADIUS } from '../src/world/map.js';
-import { courseTo, helm, rayClear, sailTrim } from '../src/world/nav.js';
+import { courseTo, helm, rayClear, sailTrim, nearestHaven } from '../src/world/nav.js';
 import { SHIP_TYPES } from '../src/config/schiffe.js';
 import { FLEET_RULES as R } from '../src/config/mannschaft.js';
 import { createMerchantHelm } from './merchant.mjs';
@@ -105,7 +105,7 @@ export function createFleet(ctx, { presence = () => null, shipOf = () => null, o
   function sailHome(u, s, port, dt) {
     if (u.pilot?.port !== port) {
       u.pilot = setCourse(map, s, [{ port }], { skill: u.skill });
-      if (u.pilot.error) { u.pilot = null; return { rudder: helm(s, courseTo(map, s, map.center, state.wind, u.mem)), sailSet: 1 }; }
+      if (u.pilot.error) { u.pilot = null; return { rudder: helm(s, courseTo(map, s, islandById(port).port, state.wind, u.mem)), sailSet: 1 }; }
     }
     return steer(u.pilot, map, state, s, dt).cmd;
   }
@@ -144,7 +144,7 @@ export function createFleet(ctx, { presence = () => null, shipOf = () => null, o
     if (p) s.team = `p${p.playerId}`;
     if (leader) u.seen = true;
     if (s.structure < s.structureMax * R.retreat) u.retreat = true;
-    const near = nearestPort(map, s.x, s.y).island.id;
+    const near = u.pilot?.port ?? nearestHaven(map, s).id;       // nicht unterwegs den Hafen wechseln
     // Wohin, wenn er dem Spieler nicht folgt: zu ihm in den Hafen, sonst in den nächsten
     const goal = u.retreat ? near : leader ? null : p?.port ?? near;
     if (goal && dist(s, islandById(goal).port) < DOCK_RADIUS) { dock(u, s, goal, events); return null; }

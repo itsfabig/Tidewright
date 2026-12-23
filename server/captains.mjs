@@ -15,22 +15,23 @@
 // =====================================================================
 
 import * as Sim from '../src/sim/index.js';
-import { islandById, nearestPort, DOCK_RADIUS } from '../src/world/map.js';
+import { MAP, islandById, nearestPort, DOCK_RADIUS } from '../src/world/map.js';
 import * as Eco from '../src/world/economy.js';
-import { bearingTo, cruiseSpeed, sailTrim } from '../src/world/nav.js';
+import { courseSeconds } from '../src/world/course.js';
+import { portRoute, seaMiles, sailTrim } from '../src/world/nav.js';
 import { SHIP_TYPES } from '../src/config/schiffe.js';
 import { repairMaterial } from '../src/port/rules.js';
 import { CAPTAIN_RULES, CAPTAIN_NAMES, CAPTAIN_SHIPS, skillShare, wageFor, provisionsFor } from '../src/config/kapitaene.js';
-import { createMerchantHelm, segDist } from './merchant.mjs';
+import { createMerchantHelm, pathDist } from './merchant.mjs';
 import { NPC_RULES } from './npc.mjs';
 
 const R = CAPTAIN_RULES;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-/** Fahrtzeit in Sekunden zwischen zwei Häfen, geschätzt für ein volles Schiff. skill: Segelkunst 0..1, speed: Tempo des Schiffs */
+/** Fahrtzeit in Sekunden zwischen zwei Häfen um alle Inseln herum, geschätzt für ein volles Schiff. skill: Segelkunst 0..1, speed: Tempo des Schiffs */
 export function travelSeconds(wind, from, to, skill, speed) {
-  const a = islandById(from).port, b = islandById(to).port;
-  return Math.max(60, (dist(a, b) - 400) / cruiseSpeed(bearingTo(a, b), wind, skill, speed * sailTrim(skill)) + 15);
+  const { path, length } = portRoute(MAP, from, to);
+  return Math.max(60, courseSeconds(islandById(from).port, path, wind, speed, 1, skill) * (1 - 400 / length) + 15);
 }
 
 /** Proviant und Kugeln vom Markt: { items, gold, missing } (missing: Ware, ohne die ein Kapitän nicht ausläuft) */
@@ -104,10 +105,10 @@ export function createCaptains(ctx, { pool = R.pool, onArrive = () => {}, onLost
 
   /** Überfälle auf der Strecke in letzter Zeit */
   const dangerOn = (from, to) => {
-    const a = islandById(from).port, b = islandById(to).port, near = [];
+    const a = islandById(from).port, { path } = portRoute(ctx.map, from, to), near = [];
     // Mehrere Treffer an derselben Stelle zählen als ein Überfall
     for (const z of ctx.dangerZones) {
-      if (z.until > ctx.state.time && segDist(z, a, b) < NPC_RULES.dangerRadius && !near.some(o => dist(o, z) < 500)) near.push(z);
+      if (z.until > ctx.state.time && pathDist(z, a, path) < NPC_RULES.dangerRadius && !near.some(o => dist(o, z) < 500)) near.push(z);
     }
     return near.length;
   };
@@ -124,7 +125,7 @@ export function createCaptains(ctx, { pool = R.pool, onArrive = () => {}, onLost
   function quote(c, to, round = false) {
     const legs = round ? [travelTime(c, c.port, to), travelTime(c, to, c.port)] : [travelTime(c, c.port, to)];
     const seconds = legs.reduce((a, s) => a + s, 0), kit = outfit(c, ...legs), danger = dangerOn(c.port, to);
-    const km = dist(islandById(c.port).port, islandById(to).port) / 1000;
+    const km = seaMiles(ctx.map, c.port, to) / 1000;
     const wage = Math.round(wageFor(c, km, danger) * (round ? 1 + R.backWage : 1)), price = wage + kit.gold;
     const advance = Math.max(kit.gold, Math.ceil(price * R.advance));
     return { seconds: Math.round(seconds), danger, wage, kit, price, advance, rest: price - advance };

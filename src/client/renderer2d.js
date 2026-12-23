@@ -179,9 +179,9 @@ export function createRenderer2D(canvas, { banner, vignette }) {
   /** Inseln als Kreise: Flachwasser, Strand, Land, dazu Schutzzone und Einfahrt */
   function drawIslands(state) {
     if (!map) return;
-    for (const [fill, k] of [['rgba(79,179,176,.35)', 1.32], ['#d9c48f', 1.04]]) {
+    for (const [fill, k] of [['rgba(79,179,176,.35)', 110], ['#d9c48f', 14]]) {
       ctx.fillStyle = fill;
-      for (const isl of map.land) for (const b of isl.blobs) { ctx.beginPath(); ctx.arc(b.x, b.y, b.r * k, 0, Math.PI * 2); ctx.fill(); }
+      for (const isl of map.land) for (const b of isl.blobs) { ctx.beginPath(); ctx.arc(b.x, b.y, b.r + k, 0, Math.PI * 2); ctx.fill(); }
     }
     for (const r of map.reefs) {
       ctx.fillStyle = 'rgba(120,214,200,.4)';
@@ -191,15 +191,14 @@ export function createRenderer2D(canvas, { banner, vignette }) {
       ctx.fillStyle = '#d9ece6'; ctx.font = '700 24px Cinzel, Georgia, serif'; ctx.textAlign = 'center';
       ctx.fillText(r.name, r.x, r.y);
     }
-    for (const isl of map.islets) {
-      ctx.fillStyle = isl.color;
-      for (const b of isl.blobs) { ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 0.9, 0, Math.PI * 2); ctx.fill(); }
+    for (const l of map.land) {
+      ctx.fillStyle = l.color;
+      for (const b of l.blobs) { ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 0.94, 0, Math.PI * 2); ctx.fill(); }
+      if (l.ports.length) continue;
       ctx.fillStyle = '#fff3c4'; ctx.font = '700 24px Cinzel, Georgia, serif'; ctx.textAlign = 'center';
-      ctx.fillText(isl.name, isl.x, isl.y);
+      ctx.fillText(l.name, l.x, l.y);
     }
     for (const isl of map.islands) {
-      ctx.fillStyle = isl.color;
-      for (const b of isl.blobs) { ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 0.94, 0, Math.PI * 2); ctx.fill(); }
       ctx.save();
       ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 4; ctx.setLineDash([24, 18]);
       ctx.beginPath(); ctx.arc(isl.port.x, isl.port.y, SAFE_RADIUS, 0, Math.PI * 2); ctx.stroke();

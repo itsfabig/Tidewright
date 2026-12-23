@@ -21,10 +21,10 @@
 
 import WebSocket from 'ws';
 import * as Sim from '../src/sim/index.js';
-import { MAP, islandById, nearestPort, safeZoneAt, isLand } from '../src/world/map.js';
+import { MAP, islandById, safeZoneAt, isLand } from '../src/world/map.js';
 import { prudentSail } from '../src/world/weather.js';
 import { GOODS, isCargo } from '../src/world/economy.js';
-import { sailTo, helm, fleeCourse } from '../src/world/nav.js';
+import { sailTo, helm, fleeCourse, wayTo, nearestHaven, seaMiles } from '../src/world/nav.js';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : def; };
@@ -111,13 +111,13 @@ function startBot(n, role) {
 
   /** Route wählen: Ware mit dem größten Gewinn pro Strecke */
   function chooseRoute(v) {
-    const here = v.port.id, from = islandById(here).port;
+    const here = v.port.id;
     const { ship, items } = holdItems(v.profile);
     const room = (ship.cargoCapacity ?? 100) - total(items);
     let best = null;
     for (const [dest, info] of Object.entries(v.board)) {
       if (dest === here) continue;
-      const km = dist(from, islandById(dest).port) / 1000;
+      const km = seaMiles(MAP, here, dest) / 1000;
       for (const m of v.market) {
         if (!isCargo(m.item)) continue;
         const buy = v.board[here].prices[m.item].buy, sell = info.prices[m.item].sell;
@@ -154,7 +154,7 @@ function startBot(n, role) {
       const weak = s.structure < s.structureMax * 0.4 || total(s.ammoStock ?? {}) < 30;
       if (full || weak) {
         // Heimkehr: nächsten Hafen anlaufen
-        const harbour = nearestPort(MAP, s.x, s.y).island;
+        const harbour = nearestHaven(MAP, s);
         cmd = sailTo(MAP, s, harbour.port, st.wind, mem);
         if (!mem.home) { mem.home = true; log(`${full ? 'Laderaum voll' : 'angeschlagen'}, läuft ${harbour.name} an`); }
       } else {
@@ -169,8 +169,8 @@ function startBot(n, role) {
         } else {
           // Patrouille in den Piratengewässern
           if (!mem.wp || dist(mem.wp, s) < 250) {
-            const a = Math.random() * 6.28, r = Math.random() * MAP.pirateWaters.r;
-            mem.wp = { x: MAP.pirateWaters.x + Math.sin(a) * r, y: MAP.pirateWaters.y - Math.cos(a) * r };
+            const w = [...MAP.pirateWaters].sort((a, b) => dist(a, s) - dist(b, s))[0], a = Math.random() * 6.28, r = Math.random() * w.r;
+            mem.wp = { x: w.x + Math.sin(a) * r, y: w.y - Math.cos(a) * r };
             if (isLand(MAP, mem.wp.x, mem.wp.y, 200)) mem.wp = null;
           }
           cmd = mem.wp ? sailTo(MAP, s, mem.wp, st.wind, mem) : { rudder: 0, sailSet: 1 };
@@ -178,12 +178,12 @@ function startBot(n, role) {
       }
     } else {
       const threat = attacker ?? (pirate && dist(pirate, s) < 700 ? pirate : null);
-      const dest = islandById(plan?.dest ?? nearestPort(MAP, s.x, s.y).island.id);
+      const dest = islandById(plan?.dest ?? nearestHaven(MAP, s).id);
       if (threat && dist(threat, s) < 300) cmd = Sim.think(st, s.id, threat.id, dt) ?? { rudder: 0 };       // in der Enge: wehren
       else if (threat) {
-        const refuge = nearestPort(MAP, s.x, s.y).island;
+        const refuge = nearestHaven(MAP, s);
         if (mem.fleeing !== threat.id) { mem.fleeing = threat.id; log(`flieht vor ${threat.name} Richtung ${refuge.name}`); plan = { ...plan, dest: refuge.id }; }
-        cmd = { rudder: helm(s, fleeCourse(MAP, s, threat, st.wind, refuge.port)), sailSet: 1 };
+        cmd = { rudder: helm(s, fleeCourse(MAP, s, threat, st.wind, wayTo(MAP, s, refuge.port, mem))), sailSet: 1 };
       } else {
         mem.fleeing = null;
         cmd = sailTo(MAP, s, dest.port, st.wind, mem);

@@ -1,15 +1,25 @@
 // =====================================================================
-// SEEKARTE der offenen Welt: Größe, Inseln, Häfen, Schutzzonen und
+// SEEKARTE der offenen Welt: Größe, Inseln, Häfen, Reiche, Schutzzonen und
 // Ausfahrten. Reine Daten plus kleine Hilfsfunktionen, kein DOM.
 // Wird von Simulation (Land, Riffe), Server (Häfen, NPCs), Browser (Grafik,
 // Karte) und Bots gleichermaßen benutzt.
 //
 // Koordinaten wie in der Simulation: x nach Osten, y nach Süden.
-// Die Karte ist 8200 x 8200 Einheiten groß. Eine Fregatte schafft bei
-// gutem Wind etwa 14 Einheiten pro Sekunde, von Rand zu Rand dauert es
-// also knapp 10 Minuten. Die Häfen liegen 2900 bis 5000 Einheiten auseinander.
-// Wie viel Gold ein Kapitän pro Stunde verdient, hängt stark an diesen
-// Abständen: nach Änderungen mit npm run spieler nachmessen.
+// Die Karte ist 12900 x 12900 Einheiten groß. Eine Fregatte schafft bei
+// gutem Wind etwa 14 Einheiten pro Sekunde.
+//
+// Zwei Listen, die man nicht verwechseln darf:
+//   map.land     Landmassen, an denen Schiffe auflaufen. Eine große Insel kann
+//                mehrere Häfen haben, manche haben keinen.
+//   map.islands  die Häfen. Jeder gehört zu einer Landmasse (land) und zu
+//                einem Reich (realm). In der Wirtschaft ist jeder Hafen eine
+//                eigene "Insel" mit Einwohnern und Lager.
+//
+// Die Wege sind ausgeglichen: Mit einer Fregatte sind es in beiden Reichen im
+// Mittel etwa 6 Minuten zwischen zwei eigenen Häfen, 3,5 zum nächsten und
+// 9 bis nach Windrose. Der Test in test/welt.test.js prüft das. Wie viel Gold
+// ein Kapitän pro Stunde verdient, hängt stark an diesen Abständen: nach
+// Änderungen mit npm run spieler nachmessen.
 // =====================================================================
 
 export const MAP_ID = 'karibik';
@@ -18,126 +28,201 @@ export const MAP_ID = 'karibik';
 export const DOCK_RADIUS = 120;
 /** Schutzzone um die Hafeneinfahrt: hier kann niemand schießen oder getroffen werden */
 export const SAFE_RADIUS = 650;
+/** So weit liegt die Hafeneinfahrt vor der Kaikante */
+export const PORT_GAP = 70;
 
-// Fünf Inseln im Kreis um die offene See in der Mitte. `blobs` sind
-// Kreise relativ zur Inselmitte, aus denen die Küste besteht (Land für
-// die Simulation, Form für die Grafik). Der Hafen liegt auf der Seite,
-// die zur Kartenmitte zeigt.
-const ISLAND_DEFS = [
-  {
-    id: 'port_royal', name: 'Port Royal', character: 'Hauptstadt: Rum, Zigarren, Kleidung, Proviant',
-    x: 4100, y: 1150, blobs: [[0, 0, 420], [-330, -140, 260], [300, -170, 240], [80, -330, 200]],
-    color: '#6f9a4a',
-  },
-  {
-    id: 'eichenholm', name: 'Eichenholm', character: 'Holzinsel: Holz, Planken, Hanf, Rumpfteile',
-    x: 6910, y: 3240, blobs: [[0, 0, 380], [240, -260, 250], [260, 230, 230], [-60, 330, 180]],
-    color: '#3f7a3a',
-  },
-  {
-    id: 'eisenfels', name: 'Eisenfels', character: 'Schmiede: Erz, Eisen, Kanonen, Werkzeug, Kugeln',
-    x: 5860, y: 6640, blobs: [[0, 0, 360], [260, 200, 240], [-120, 300, 220], [320, -80, 170]],
-    color: '#7d7a62',
-  },
-  {
-    id: 'zuckerbucht', name: 'Zuckerbucht', character: 'Plantagen: Zucker, Tabak, Baumwolle, Getreide',
-    x: 2340, y: 6640, blobs: [[0, 0, 390], [-280, 220, 260], [130, 300, 210], [-330, -90, 180]],
-    color: '#8aa650',
-  },
-  {
-    id: 'fischerhuk', name: 'Fischerhuk', character: 'Fischerdörfer: Fisch, Getreide, Segeltuch, Tuch',
-    x: 1290, y: 3240, blobs: [[0, 0, 360], [-250, -240, 230], [-270, 220, 240], [40, -320, 170]],
-    color: '#5f9152',
-  },
+/** Reiche der Karte, of: „Schiff der Krone“. Windrose gehört keinem (realm: null). Farben: src/client/parties.js */
+export const REALMS = {
+  krone: { name: 'Krone', of: 'der Krone' },
+  freie: { name: 'Freie Häfen', of: 'der Freien Häfen' },
+};
+
+// Landmassen. `blobs` sind Kreise relativ zur Mitte, aus denen die Küste besteht
+// (Land für die Simulation, Form für die Grafik). relief: Höhe der Berge und Anteil
+// Wald (nur Grafik). Über die Berge der großen Inseln soll niemand hinwegsehen.
+const LAND_DEFS = [
+  // Krone, im Nordwesten
+  { id: 'kronland', name: 'Kronland', x: 2789, y: 3558, color: '#6f9a4a', relief: { peak: 260, wood: 0.62 },
+    blobs: [[49, -1580, 645], [-424, -1021, 585], [264, -849, 731], [-209, -204, 817], [393, 140, 671], [-80, 656, 757], [-682, 269, 516], [307, 1301, 654], [780, 1000, 413], [-338, 1344, 516]] },
+  { id: 'eiseninsel', name: 'Eiseninsel', x: 6348, y: 3034, color: '#7d7a62', relief: { peak: 300, wood: 0.25 },
+    blobs: [[-71, 77, 516], [402, -224, 387], [-415, -267, 370], [144, 464, 327]] },
+  { id: 'wachtinsel', name: 'Wachtinsel', x: 4581, y: 7358, color: '#74904f', relief: { peak: 190, wood: 0.45 },
+    blobs: [[85, 32, 516], [-345, 376, 413], [472, -312, 361], [-216, -269, 344]] },
+  // Freie Häfen, im Südosten
+  { id: 'zuckerland', name: 'Zuckerland', x: 6785, y: 10649, color: '#8aa650', relief: { peak: 170, wood: 0.42 },
+    blobs: [[-46, -650, 654], [-519, -91, 602], [255, 124, 671], [-304, 597, 602], [771, -349, 396], [599, 683, 370]] },
+  { id: 'rabeninsel', name: 'Rabeninsel', x: 8849, y: 7897, color: '#5d8648', relief: { peak: 230, wood: 0.55 },
+    blobs: [[-554, 783, 361], [-683, 267, 404], [-382, -249, 413], [177, -464, 430], [736, -249, 387], [994, 181, 327]] },
+  { id: 'schmuggelinsel', name: 'Schmuggelinsel', x: 10951, y: 10027, color: '#4c7d42', relief: { peak: 210, wood: 0.7 },
+    blobs: [[-501, 10, 533], [101, 268, 516], [660, 10, 430], [-716, -463, 327], [875, -334, 284]] },
+  { id: 'fischerinsel', name: 'Fischerinsel', x: 11409, y: 7482, color: '#5f9152', relief: { peak: 150, wood: 0.45 },
+    blobs: [[-123, -27, 533], [135, 489, 447], [-252, -543, 387], [350, -70, 361]] },
+  // Neutral
+  { id: 'windroseninsel', name: 'Windroseninsel', x: 9899, y: 4013, color: '#7da155', relief: { peak: 180, wood: 0.5 },
+    blobs: [[-183, 69, 550], [290, -275, 447], [204, 456, 413], [-355, -404, 327]] },
+  // Unbewohnt, zwischen den Reichen. Dazwischen liegt das Nadelöhr
+  { id: 'galgenberg', name: 'Galgenberg', x: 6152, y: 5942, color: '#6b7350', relief: { peak: 280, wood: 0.3 },
+    blobs: [[-60, 109, 447], [-404, -63, 258], [327, -149, 344]] },
+  { id: 'drachenruecken', name: 'Drachenrücken', x: 7912, y: 5356, color: '#6f7d54', relief: { peak: 320, wood: 0.35 },
+    blobs: [[-22, 17, 413], [-409, 318, 292], [365, -284, 327]] },
 ];
 
-const CENTER = { x: 4100, y: 4100 };
+// Häfen: x/y ist die Einfahrt, sea die Peilung aufs offene Wasser (0 = Norden, im Uhrzeigersinn).
+// Die Stadt liegt gegenüber. capital: Hauptstadt des Reichs.
+const PORT_DEFS = [
+  { id: 'port_royal', name: 'Port Royal', realm: 'krone', capital: true, land: 'kronland', x: 3918, y: 3665, sea: 107, character: 'Hauptstadt der Krone: Kleidung, Waffen, Werkzeug, große Werft' },
+  { id: 'kornfelde', name: 'Kornfelde', realm: 'krone', land: 'kronland', x: 3436, y: 1583, sea: 60, character: 'Kornkammer: Getreide, Fisch, Tuch, Proviant' },
+  { id: 'eichenholm', name: 'Eichenholm', realm: 'krone', land: 'kronland', x: 2308, y: 5470, sea: 185, character: 'Holzhafen: Holz, Planken, Hanf, Rumpfteile, große Werft' },
+  { id: 'eisenfels', name: 'Eisenfels', realm: 'krone', land: 'eiseninsel', x: 5972, y: 3609, sea: 195, character: 'Schmiede: Erz, Eisen, Kanonen, Werkzeug' },
+  { id: 'ankerwacht', name: 'Ankerwacht', realm: 'krone', land: 'wachtinsel', x: 4622, y: 6796, sea: 355, character: 'Grenzposten: Kugeln, Tauwerk, Segeltuch, Holzkohle' },
+  { id: 'rabennest', name: 'Rabennest', realm: 'freie', capital: true, land: 'rabeninsel', x: 8794, y: 7976, sea: 176, character: 'Hauptstadt der Freien Häfen: Rum, Zigarren, Kleidung, große Werft' },
+  { id: 'zuckerbucht', name: 'Zuckerbucht', realm: 'freie', land: 'zuckerland', x: 6865, y: 9286, sea: 10, character: 'Plantagen: Zucker, Baumwolle, Getreide, etwas Rum' },
+  { id: 'goldblatt', name: 'Goldblatt', realm: 'freie', land: 'zuckerland', x: 7780, y: 10810, sea: 93, character: 'Tabakhafen: Tabak, Zigarren, Baumwolle' },
+  { id: 'schmugglerbucht', name: 'Schmugglerbucht', realm: 'freie', land: 'schmuggelinsel', x: 10993, y: 9710, sea: 358, character: 'Versteckte Bucht: Rum, Zucker, Hanf, Holz, große Werft' },
+  { id: 'fischerhuk', name: 'Fischerhuk', realm: 'freie', land: 'fischerinsel', x: 10702, y: 7612, sea: 255, character: 'Fischerdörfer: Fisch, Segeltuch, Tuch, etwas Erz' },
+  { id: 'windrose', name: 'Windrose', realm: null, land: 'windroseninsel', x: 9172, y: 4383, sea: 241, character: 'Freihafen: großer Markt für alle, stellt fast nichts selbst her' },
+];
 
 // Kleine Inseln ohne Hafen zwischen den großen: Land wie die anderen, dazu ein
-// Landeplatz am Strand (cove = Peilung ab der Mitte), an dem Schätze liegen können.
-// relief: Höhe der Hügel und Anteil Wald (nur Grafik), mark: Wahrzeichen (client/gfx/sights.js)
+// Landeplatz am Strand (cove = Peilung ab der Mitte), an dem Schätze und Piratennester
+// liegen können. mark: Wahrzeichen (client/gfx/sights.js)
 const ISLET_DEFS = [
-  { id: 'moeweninsel', name: 'Möweninsel', x: 3050, y: 2920, blobs: [[0, 0, 120], [95, 45, 80]], cove: 200, color: '#8fa65a', relief: { peak: 18, wood: 0.25 }, mark: 'huette' },
-  { id: 'kraehenfels', name: 'Krähenfels', x: 5170, y: 2830, blobs: [[0, 0, 125], [-80, -60, 80]], cove: 100, color: '#77775f', relief: { peak: 95, wood: 0.12 }, mark: 'kreuz' },
-  { id: 'zwillinge', name: 'Die Zwillinge', x: 4150, y: 5680, blobs: [[-105, 0, 105], [110, 25, 115]], cove: 0, color: '#7fa04c', relief: { peak: 30, wood: 0.5 }, mark: 'boot' },
-  { id: 'totenkopfinsel', name: 'Totenkopfinsel', x: 7330, y: 1480, blobs: [[0, 0, 150], [120, -70, 100], [-60, 120, 90]], cove: 235, color: '#6d7350', relief: { peak: 75, wood: 0.4 }, mark: 'galgen' },
-  { id: 'alte_warte', name: 'Alte Warte', x: 4100, y: 7430, blobs: [[0, 0, 130], [-110, 40, 90]], cove: 45, color: '#84985a', relief: { peak: 42, wood: 0.35 }, mark: 'turm' },
-  { id: 'schildkroeteninsel', name: 'Schildkröteninsel', x: 830, y: 5180, blobs: [[0, 0, 145], [30, 130, 75], [80, -90, 75]], cove: 90, color: '#5f9448', relief: { peak: 35, wood: 0.7 }, mark: 'steine' },
+  { id: 'moeweninsel', name: 'Möweninsel', x: 8379, y: 1694, blobs: [[-37, -17, 163], [92, 43, 103]], cove: 200, color: '#8fa65a', relief: { peak: 30, wood: 0.25 }, mark: 'huette' },
+  { id: 'kraehenfels', name: 'Krähenfels', x: 1172, y: 6769, blobs: [[32, 25, 189], [-80, -61, 120]], cove: 100, color: '#77775f', relief: { peak: 130, wood: 0.12 }, mark: 'kreuz' },
+  { id: 'zwillinge', name: 'Die Zwillinge', x: 6166, y: 8064, blobs: [[-180, -23, 163], [164, 20, 172]], cove: 0, color: '#7fa04c', relief: { peak: 45, wood: 0.5 }, mark: 'boot' },
+  { id: 'schildkroeteninsel', name: 'Schildkröteninsel', x: 12071, y: 5605, blobs: [[-31, -15, 215], [21, 174, 120], [89, -144, 112]], cove: 270, color: '#5f9448', relief: { peak: 55, wood: 0.7 }, mark: 'steine' },
+  { id: 'totenkopfinsel', name: 'Totenkopfinsel', x: 2006, y: 9212, blobs: [[-28, -10, 258], [170, -130, 172], [-131, 188, 155]], cove: 120, color: '#6d7350', relief: { peak: 120, wood: 0.4 }, mark: 'galgen' },
+  { id: 'alte_warte', name: 'Alte Warte', x: 3645, y: 11114, blobs: [[53, -20, 198], [-110, 40, 138]], cove: 45, color: '#84985a', relief: { peak: 65, wood: 0.35 }, mark: 'turm' },
+  { id: 'nebelkap', name: 'Nebelkap', x: 11743, y: 1493, blobs: [[39, -31, 206], [-99, 81, 129]], cove: 220, color: '#7c8468', relief: { peak: 105, wood: 0.2 }, mark: 'kreuz' },
+  { id: 'sankt_elmo', name: 'Sankt Elmo', x: 10874, y: 11772, blobs: [[-38, 10, 146], [91, -24, 95]], cove: 340, color: '#a3ab68', relief: { peak: 26, wood: 0.2 }, mark: 'steine' },
+];
+
+// Abgelegene Landeplätze an den großen Inseln, weit weg vom Hafen: auch hier nisten Piraten.
+// from: Peilung ab der Mitte der Insel, von dort liegt der Platz an der Küste.
+const CAPE_DEFS = [
+  { id: 'kap_finster', name: 'Kap Finster', land: 'kronland', from: 262 },
+  { id: 'kap_sturm', name: 'Kap Sturm', land: 'eiseninsel', from: 15 },
+  { id: 'kap_holm', name: 'Kap Holm', land: 'wachtinsel', from: 165 },
+  { id: 'kap_melasse', name: 'Kap Melasse', land: 'zuckerland', from: 235 },
+  { id: 'kap_rabenschnabel', name: 'Kap Rabenschnabel', land: 'rabeninsel', from: 5 },
+  { id: 'kap_dorn', name: 'Kap Dorn', land: 'schmuggelinsel', from: 175 },
+  { id: 'kap_morgen', name: 'Kap Morgen', land: 'fischerinsel', from: 75 },
+  { id: 'kap_kompass', name: 'Kap Kompass', land: 'windroseninsel', from: 80 },
 ];
 
 // Riffe: flaches Wasser, über das nur Schaluppen unbeschadet kommen (Zahlen: REEF in
-// src/config/entdeckungen.js). Zwei liegen quer auf beliebten Handelswegen.
+// src/config/entdeckungen.js). Teufelszähne liegen an der Ausfahrt des Nadelöhrs.
 const REEF_DEFS = [
-  { id: 'teufelszaehne', name: 'Teufelszähne', x: 4933, y: 4195, patches: [[0, 0, 165], [170, 110, 130], [-165, -115, 135]] },
-  { id: 'haifischriff', name: 'Haifischriff', x: 2150, y: 4810, patches: [[0, 0, 160], [60, 185, 125], [-70, -180, 125]] },
-  { id: 'knochenriff', name: 'Knochenriff', x: 1700, y: 1480, patches: [[0, 0, 170], [190, -60, 120], [-150, 120, 130]] },
-  { id: 'korallengarten', name: 'Korallengarten', x: 6980, y: 5060, patches: [[0, 0, 180], [-60, 190, 130], [150, -110, 125]] },
+  { id: 'teufelszaehne', name: 'Teufelszähne', x: 6846, y: 6175, patches: [[0, 0, 129], [112, 112, 103]] },
+  { id: 'haifischriff', name: 'Haifischriff', x: 2881, y: 7697, patches: [[0, 0, 189], [103, 206, 146], [-146, -163, 138]] },
+  { id: 'knochenriff', name: 'Knochenriff', x: 9150, y: 10449, patches: [[0, 0, 163], [52, 241, 146], [-43, -224, 146]] },
+  { id: 'korallengarten', name: 'Korallengarten', x: 9589, y: 11610, patches: [[0, 0, 172], [-52, 215, 129], [129, -163, 129]] },
+  { id: 'nadelbank', name: 'Nadelbank', x: 4375, y: 1270, patches: [[0, 0, 163], [52, 198, 120]] },
+  { id: 'mondriff', name: 'Mondriff', x: 10836, y: 4902, patches: [[0, 0, 172], [155, -103, 120]] },
 ];
+
+/** Starke Piraten (Fregatten): die kurze Durchfahrt zwischen den Reichen und die Ecken der Karte */
+const DANGER_WATERS = [
+  { name: 'Galgensee', x: 6850, y: 5850, r: 1050 },
+  { name: 'Totenkopfsee', x: 2350, y: 10500, r: 2000 },
+  { name: 'Nebelsee', x: 11600, y: 1500, r: 1600 },
+  { name: 'Elmssee', x: 11300, y: 12300, r: 1350 },
+];
+/** Kleine Piraten: an den Handelswegen beider Reiche und dazwischen. realm: Hier fährt nur dessen Kriegsflotte Streife, sonst beide */
+const PIRATE_WATERS = [
+  { name: 'Kronsee', realm: 'krone', x: 5000, y: 5100, r: 850 },
+  { name: 'Eisensee', realm: 'krone', x: 7800, y: 3300, r: 1000 },
+  { name: 'Galgenstraße', x: 5900, y: 7900, r: 900 },
+  { name: 'Königspassage', x: 9300, y: 6050, r: 950 },
+  { name: 'Knochensee', realm: 'freie', x: 9000, y: 9900, r: 1000 },
+  { name: 'Rabensee', realm: 'freie', x: 10050, y: 8750, r: 750 },
+];
+
 const DEG = Math.PI / 180;
 /** So weit vor dem Strand liegt der Landeplatz einer kleinen Insel */
 export const LANDING_GAP = 85;
-
-function buildIsland(def) {
-  const blobs = def.blobs.map(([dx, dy, r]) => ({ x: def.x + dx, y: def.y + dy, r }));
-  // Hafeneinfahrt: von der Inselmitte Richtung Kartenmitte, knapp vor der Küste
-  const ang = Math.atan2(CENTER.x - def.x, -(CENTER.y - def.y));       // Peilung zur Mitte (0 = Norden)
-  const dir = { x: Math.sin(ang), y: -Math.cos(ang) };
-  let reach = 0;
-  for (const b of blobs) {
-    // Wie weit reicht das Land entlang dieser Richtung?
-    const along = (b.x - def.x) * dir.x + (b.y - def.y) * dir.y;
-    const across = Math.abs((b.x - def.x) * -dir.y + (b.y - def.y) * dir.x);
-    if (across < b.r) reach = Math.max(reach, along + Math.sqrt(b.r * b.r - across * across));
-  }
-  const port = { x: def.x + dir.x * (reach + 70), y: def.y + dir.y * (reach + 70), heading: ang };
-  // Drei Ausfahrten, fächerförmig vor dem Hafen verteilt, Bug zeigt hinaus
-  const spawns = [-48, 0, 48].map(off => {
-    const a = ang + off * Math.PI / 180;
-    return { x: port.x + Math.sin(a) * 400, y: port.y - Math.cos(a) * 400, heading: a };
-  });
-  return { ...def, blobs, port, spawns };
-}
 
 /** Kreise relativ zur Mitte in Weltkoordinaten, dazu die Reichweite für schnelle Vorprüfungen */
 const circles = (def, list) => list.map(([dx, dy, r]) => ({ x: def.x + dx, y: def.y + dy, r }));
 const reachOf = (def, list) => Math.max(...list.map(([dx, dy, r]) => Math.hypot(dx, dy) + r));
 
-function buildIslet(def) {
-  const blobs = circles(def, def.blobs), a = def.cove * DEG, dx = Math.sin(a), dy = -Math.cos(a);
-  // Von außen auf die Insel zu, bis die Küste nah genug ist
-  const gap = d => Math.min(...blobs.map(b => Math.hypot(def.x + dx * d - b.x, def.y + dy * d - b.y) - b.r));
-  let d = reachOf(def, def.blobs) + LANDING_GAP;
-  while (gap(d - 1) >= LANDING_GAP) d--;
-  return { ...def, blobs, reach: reachOf(def, def.blobs), landing: { x: Math.round(def.x + dx * d), y: Math.round(def.y + dy * d), heading: a } };
-}
+const buildLand = def => ({ ...def, blobs: circles(def, def.blobs), reach: reachOf(def, def.blobs), ports: [] });
 const buildReef = def => ({ ...def, patches: circles(def, def.patches), reach: reachOf(def, def.patches) });
 
-const islands = ISLAND_DEFS.map(def => ({ ...buildIsland(def), reach: reachOf(def, def.blobs) }));
-const islets = ISLET_DEFS.map(buildIslet);
+/** Landeplatz in Richtung `bearing`: von außen auf die Küste zu, bis sie nah genug ist */
+function landingAt(land, bearing) {
+  const a = bearing * DEG, dx = Math.sin(a), dy = -Math.cos(a);
+  const gap = d => Math.min(...land.blobs.map(b => Math.hypot(land.x + dx * d - b.x, land.y + dy * d - b.y) - b.r));
+  let d = land.reach + LANDING_GAP;
+  while (gap(d - 1) >= LANDING_GAP) d--;
+  return { x: Math.round(land.x + dx * d), y: Math.round(land.y + dy * d), heading: a };
+}
+
+const islets = ISLET_DEFS.map(def => { const l = buildLand(def); return { ...l, landing: landingAt(l, def.cove) }; });
+const bigLand = LAND_DEFS.map(buildLand);
+const land = [...bigLand, ...islets];
+
+/** Nächstes Land von diesem Punkt aus in Richtung a, höchstens max weit (für freie Ausfahrten) */
+function seaRoom(x, y, a, max) {
+  for (let d = 0; d <= max; d += 20) for (const l of land) for (const b of l.blobs) {
+    if (Math.hypot(x + Math.sin(a) * d - b.x, y - Math.cos(a) * d - b.y) < b.r + 90 * Math.min(1, d / 200)) return d;
+  }
+  return max;
+}
+
+function buildPort({ x, y, sea, ...def }) {
+  const a = sea * DEG, port = { x, y, heading: a };
+  const l = bigLand.find(o => o.id === def.land), dx = Math.sin(a), dy = -Math.cos(a);
+  l.ports.push(def.id);
+  // Fester Grund unter der Kaimauer: Sonst ragt sie in einer Bucht über das Land hinaus, und Schiffe führen hindurch
+  for (const u of [-60, 0, 60]) l.blobs.push({ x: x - dx * (PORT_GAP + 50) - dy * u, y: y - dy * (PORT_GAP + 50) + dx * u, r: 50, quay: true });
+  // Drei Ausfahrten, fächerförmig vor dem Hafen, Bug zeigt hinaus. In einer engen Bucht rücken sie zusammen
+  const spawns = [-1, 0, 1].map(side => {
+    let off = side * 48;
+    while (off && seaRoom(x, y, a + off * DEG, 520) < 520) off -= side * 4;
+    const h = a + off * DEG;
+    return { x: x + Math.sin(h) * 400, y: y - Math.cos(h) * 400, heading: h };
+  });
+  // Mitte der Stadt, für Beschriftungen und als Anhaltspunkt für „diese Insel“
+  return { ...def, x: Math.round(x - Math.sin(a) * 190), y: Math.round(y + Math.cos(a) * 190), port, spawns };
+}
+
+const islands = PORT_DEFS.map(buildPort);
+const capes = CAPE_DEFS.map(def => {
+  const l = land.find(o => o.id === def.land), landing = landingAt(l, def.from);
+  return { ...def, x: Math.round(landing.x - Math.sin(landing.heading) * 180), y: Math.round(landing.y + Math.cos(landing.heading) * 180), landing };
+});
 
 export const MAP = {
   id: MAP_ID,
-  w: 8200, h: 8200, margin: 100,
-  center: CENTER,
-  /** Die fünf Inseln mit Hafen */
+  w: 12900, h: 12900, margin: 100,
+  center: { x: 6450, y: 6450 },
+  /** Alle Häfen */
   islands,
   /** Kleine Inseln ohne Hafen */
   islets,
   /** Alles, woran ein Schiff aufläuft und Kugeln einschlagen */
-  land: [...islands, ...islets],
+  land,
+  /** Landeplätze für Truppen: am Strand der kleinen Inseln und an abgelegenen Kaps der großen */
+  coves: [...islets, ...capes],
   /** Untiefen: gefährlich für alles außer Schaluppen */
   reefs: REEF_DEFS.map(buildReef),
-  /** Offene See in der Mitte: hier kreuzen nur kleine Piraten */
-  pirateWaters: { x: CENTER.x, y: CENTER.y, r: 2050 },
-  /** Gefährliche Gewässer am Kartenrand, hinter den Inseln: ab diesem Abstand zur Kartenmitte */
-  outerWaters: { x: CENTER.x, y: CENTER.y, r: 3200 },
+  /** Hier kreuzen nur kleine Piraten */
+  pirateWaters: PIRATE_WATERS,
+  /** Hier lauern die starken Piraten */
+  dangerWaters: DANGER_WATERS,
 };
 
 /** Alle Karten nach ID (falls später weitere dazukommen) */
 export const MAPS = { [MAP_ID]: MAP };
 
 export const islandById = id => MAP.islands.find(i => i.id === id);
-export const isletById = id => MAP.islets.find(i => i.id === id);
+export const landById = id => MAP.land.find(l => l.id === id);
+/** Landeplatz: kleine Insel oder Kap */
+export const coveById = id => MAP.coves.find(i => i.id === id);
+
+/** Gewässer der starken Piraten an diesem Punkt oder null */
+export const dangerAt = (map, p) => map.dangerWaters.find(c => (p.x - c.x) ** 2 + (p.y - c.y) ** 2 < c.r ** 2) ?? null;
 
 /** Liegt der Punkt an Land (mit Sicherheitsabstand pad)? */
 export function isLand(map, x, y, pad = 0) {

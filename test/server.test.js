@@ -16,13 +16,13 @@ const seeded = (seed = 1) => () => ((seed = (seed * 16807) % 2147483647) / 21474
 const quietWorld = (opts = {}) => createWorld({ npcs: false, random: seeded(), ...opts });
 
 test('Karte: Häfen und Ausfahrten liegen im Wasser, vor jedem Hafen eine Schutzzone', () => {
-  assert.equal(MAP.islands.length, 5);
+  assert.equal(MAP.islands.length, 11);
   for (const isl of MAP.islands) {
     assert.ok(!isLand(MAP, isl.port.x, isl.port.y), `${isl.name}: Hafeneinfahrt im Wasser`);
     for (const sp of isl.spawns) assert.ok(!isLand(MAP, sp.x, sp.y, 40), `${isl.name}: Ausfahrt im Wasser`);
     assert.equal(safeZoneAt(MAP, isl.port.x, isl.port.y)?.id, isl.id);
   }
-  assert.equal(safeZoneAt(MAP, MAP.width / 2, MAP.height / 2), null, 'Mitte der Karte ist offene See');
+  assert.equal(safeZoneAt(MAP, MAP.pirateWaters[0].x, MAP.pirateWaters[0].y), null, 'dazwischen ist offene See');
 });
 
 test('Navigation: ein Schiff findet aus eigener Kraft von Port Royal nach Eichenholm', () => {
@@ -180,10 +180,10 @@ test('Wer mitten im Gefecht geht, lässt sein Schiff noch eine Weile zurück', (
   assert.equal(Sim.getShip(w.state, a), undefined);
 });
 
-test('NPC-Händler fahren Waren zwischen den Inseln, Piraten kreuzen in der Mitte', () => {
+test('NPC-Händler fahren Waren zwischen den Inseln, Piraten starten auf offener See', () => {
   const w = createWorld({ random: seeded(7), npcs: { pirates: 0 } });
   const traders = w.npcs.describe().filter(n => n.role === 'trader');
-  assert.ok(traders.length >= 4 && traders.length <= 24);
+  assert.ok(traders.length >= 20 && traders.length <= 36);
   const before = JSON.stringify(w.economy.ports);
   const visited = new Set();
   for (let i = 0; i < 60 * 60 * 6; i++) {
@@ -232,17 +232,17 @@ test('Gast im Netzwerk: handeln, auslaufen, in einem anderen Hafen anlegen und v
     p.send({ type: 'port', action: 'view' });
     let r = await waitFor(p.inbox, m => m.type === 'port');
     assert.equal(r.port.name, 'Port Royal');
-    assert.equal(Object.keys(r.board).length, 5, 'Preistafel aller Häfen');
-    const stock0 = server.world.economy.ports.port_royal.stock.rum;
-    p.send({ type: 'port', action: 'trade', item: 'rum', qty: 20 });
+    assert.equal(Object.keys(r.board).length, MAP.islands.length, 'Preistafel aller Häfen');
+    const stock0 = server.world.economy.ports.port_royal.stock.tuch;
+    p.send({ type: 'port', action: 'trade', item: 'tuch', qty: 20 });
     r = await waitFor(p.inbox, m => m.type === 'port');
-    assert.match(r.message, /20 × Rum/);
-    assert.ok(Math.abs(server.world.economy.ports.port_royal.stock.rum - (stock0 - 20)) < 1, 'Ware verlässt das Lager der Insel');
+    assert.match(r.message, /20 × Tuch/);
+    assert.ok(Math.abs(server.world.economy.ports.port_royal.stock.tuch - (stock0 - 20)) < 1, 'Ware verlässt das Lager der Insel');
 
     p.send({ type: 'sail' });
     assert.ok((await waitFor(p.inbox, m => m.type === 'sailed')).profile);
     const snap = await waitFor(p.inbox, m => m.type === 'snapshot' && m.you);
-    assert.deepEqual(snap.hold.items, { rum: 20 });
+    assert.deepEqual(snap.hold.items, { tuch: 20 });
     p.send({ type: 'port', action: 'view' });
     assert.match((await waitFor(p.inbox, m => m.type === 'port')).error, /auf See/);
 
@@ -252,11 +252,11 @@ test('Gast im Netzwerk: handeln, auslaufen, in einem anderen Hafen anlegen und v
     const docked = await waitFor(p.inbox, m => m.type === 'docked');
     assert.equal(docked.port, 'fischerhuk');
     assert.equal(docked.outcome, 'angelegt');
-    const fisch0 = server.world.economy.ports.fischerhuk.stock.rum;
-    p.send({ type: 'port', action: 'trade', item: 'rum', qty: -20 });
+    const fisch0 = server.world.economy.ports.fischerhuk.stock.tuch;
+    p.send({ type: 'port', action: 'trade', item: 'tuch', qty: -20 });
     r = await waitFor(p.inbox, m => m.type === 'port');
     assert.match(r.message, /verkauft/, r.error);
-    assert.ok(server.world.economy.ports.fischerhuk.stock.rum >= fisch0 + 19, 'Ware kommt auf der Insel an');
+    assert.ok(server.world.economy.ports.fischerhuk.stock.tuch >= fisch0 + 19, 'Ware kommt auf der Insel an');
     p.ws.close();
   });
 });

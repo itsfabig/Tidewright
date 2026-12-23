@@ -108,8 +108,8 @@ export function updateWeather(state, map, random) {
   const types = Object.entries(WEATHER_TYPES);
   let roll = random() * types.reduce((a, [, t]) => a + t.weight, 0);
   const [type, t] = types.find(([, o]) => (roll -= o.weight) < 0) ?? types[0];
-  // Nie zwei Stürme oder zwei Flauten zugleich: Dann bleibt es diesmal dabei
-  if (!w.cells.some(c => isStorm(c) === t.level > 0)) born.push(spawnCell(state, map, type, random));
+  // Sind schon genug davon unterwegs, bleibt es diesmal dabei
+  if (w.cells.filter(c => isStorm(c) === t.level > 0).length < R.max[t.level ? 'storm' : 'calm']) born.push(spawnCell(state, map, type, random));
   return born;
 }
 

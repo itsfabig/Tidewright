@@ -8,7 +8,7 @@ import WebSocket from 'ws';
 import * as Sim from '../src/sim/index.js';
 import { createMemoryAccounts, playerError } from '../server/accounts.mjs';
 import { startServer, sanitizePortRequest } from '../server/index.mjs';
-import { SHIP_TYPES, SHIP_RULES, insuranceCost, insurancePays, resaleValue, insurable, freeCover } from '../src/config/schiffe.js';
+import { SHIP_TYPES, SHIP_RULES, insuranceCost, insurancePays, resaleValue, insurable, freeCover, START } from '../src/config/schiffe.js';
 import { buildQuote } from '../src/port/shipyard.js';
 import { marketRow } from '../src/world/economy.js';
 import { islandById } from '../src/world/map.js';
@@ -36,11 +36,11 @@ test('Verlust: Schiff und alles an Bord sind weg, Versicherung zahlt, Schaluppe 
   const { acc, me } = await player(1000);
   const ship = me().activeShip;
   assert.equal(await acc.loseShip('u', ship), null, 'im Hafen geht nichts verloren');
-  await acc.shipAction('u', 'insure', { ship, gold: 525 });
-  await denied(acc.shipAction('u', 'insure', { ship, gold: 525 }), /schon versichert/);
+  await acc.shipAction('u', 'insure', { ship, gold: 75 });
+  await denied(acc.shipAction('u', 'insure', { ship, gold: 75 }), /schon versichert/);
   await acc.startSortie('u');
-  const r = await acc.loseShip('u', ship, { wins: 1, gold: 50, insurance: 2100 });
-  assert.deepEqual([r.payout, r.replaced, r.profile.gold, r.profile.losses, r.profile.wins], [2100, true, 1000 - 525 + 50 + 2100, 1, 1]);
+  const r = await acc.loseShip('u', ship, { wins: 1, gold: 50, insurance: 300 });
+  assert.deepEqual([r.payout, r.replaced, r.profile.gold, r.profile.losses, r.profile.wins], [300, true, 1000 - 75 + 50 + 300, 1, 1]);
   assert.equal(r.profile.ships.length, 1);
   const s = r.profile.ships[0];
   assert.deepEqual([s.type, s.starter, s.port, s.id === r.profile.activeShip], ['schaluppe', true, 'port_royal', true]);
@@ -105,7 +105,7 @@ async function withGuest(fn) {
   } finally { ws.close(); await server.close(); }
 }
 
-test('Im Netzwerk: neues Schiff segelt mit eigenem Rumpf, nach dem Untergang bleibt die alte Fregatte', async () => {
+test('Im Netzwerk: neues Schiff segelt mit eigenem Rumpf, nach dem Untergang bleibt die alte Schaluppe', async () => {
   await withGuest(async ({ server, ask, sail, next, ship, sink, purse }) => {
     purse(5000);
     // 5 Segeltuch liegen vom Start an im Hafenlager
@@ -122,26 +122,36 @@ test('Im Netzwerk: neues Schiff segelt mit eigenem Rumpf, nach dem Untergang ble
     assert.equal(d.outcome, 'niederlage');
     assert.equal(d.lost.payout, insurancePays('brigg')); assert.equal(d.lost.replaced, false);
     assert.equal(d.profile.gold, gold + d.lost.payout);
-    assert.deepEqual(d.profile.ships.map(s => s.type), ['fregatte']);
+    assert.deepEqual(d.profile.ships.map(s => s.type), ['schaluppe']);
     assert.equal((await sail()).error, undefined, 'und es geht sofort weiter');
   });
 });
 
-test('Im Netzwerk: Das erste Schiff ist kostenlos versichert, die Ersatz-Schaluppe nicht', async () => {
+test('Im Netzwerk: Die erste Schaluppe versichert niemand, dafür gibt es immer umsonst eine neue', async () => {
   await withGuest(async ({ ask, sail, next, sink }) => {
     const first = (await ask({ action: 'view' })).profile;
-    assert.equal(freeCover(first.ships[0]), true);
-    assert.match((await ask({ action: 'ship_insure' })).error, /schon versichert/);
-    await sail(); sink();
-    let d = await next('docked');
-    assert.deepEqual([d.lost.payout, d.lost.replaced], [insurancePays('fregatte'), true]);
-    assert.equal(d.profile.gold, first.gold + insurancePays('fregatte'));
-    assert.equal(freeCover(d.profile.ships[0]), false);
-    await sail(); sink();
-    d = await next('docked');
-    assert.equal(d.lost.payout, 0, 'den Schutz gibt es nur einmal');
-    assert.equal(d.profile.gold, first.gold + insurancePays('fregatte'));
+    assert.deepEqual([first.ships[0].type, freeCover(first.ships[0])], ['schaluppe', false]);
+    assert.match((await ask({ action: 'ship_insure' })).error, /geschenkte Schaluppe/);
+    for (let i = 0; i < 2; i++) {
+      assert.equal((await sail()).error, undefined); sink();
+      const d = await next('docked');
+      assert.deepEqual([d.lost.payout, d.lost.replaced, d.profile.gold], [0, true, first.gold]);
+      assert.equal(d.profile.ships[0].type, 'schaluppe');
+    }
   });
+});
+
+test('Neue Kapitäne: Schaluppe mit passender Ausrüstung, in der Datenbank genauso', async () => {
+  const profile = await createMemoryAccounts().ensurePlayer('u', 'Test'), t = SHIP_TYPES[START.type];
+  assert.deepEqual([profile.ships.length, profile.ships[0].type, profile.ships[0].crew, profile.gold], [1, 'schaluppe', 80, 500]);
+  const { proviant, ...ammo } = START.aboard;
+  assert.ok(proviant <= t.provisionsCapacity && Object.values(ammo).reduce((a, n) => a + n, 0) <= t.ammoCapacity, 'passt an Bord');
+  const sql = readFileSync(new URL('../supabase/migrations/20270101000000_zwei_reiche.sql', import.meta.url), 'utf8');
+  const fn = sql.slice(sql.indexOf('function public.ensure_player'));
+  assert.match(fn, new RegExp(`where id = '${START.type}'`));
+  assert.match(fn, new RegExp(`v_name, ${START.gold}, '${START.port}'`));
+  for (const [item, n] of Object.entries(START.aboard)) assert.match(fn, new RegExp(`'${item}', +p_id, ${n}, +v_ship`));
+  for (const [item, n] of Object.entries(START.store)) assert.match(fn, new RegExp(`'${item}', +p_id, ${n}, +'${START.port}'`));
 });
 
 test('Im Netzwerk: große Schiffe gibt es nicht überall, Wechsel führt in den anderen Hafen, Post zahlt nicht ohne Fahrt', async () => {
@@ -176,6 +186,6 @@ test('Fehlt Migration 6, wird das Schiff wie früher abgeschleppt', async () => 
     s.structure = 0; s.alive = false; s.defeatedAt = server.world.state.time - 10;
     const d = await wait('docked');
     assert.equal(d.outcome, 'niederlage'); assert.equal(d.lost, undefined);
-    assert.equal(d.profile.ships[0].type, 'fregatte'); assert.equal(d.profile.losses, 1);
+    assert.equal(d.profile.ships[0].type, 'schaluppe'); assert.equal(d.profile.losses, 1);
   } finally { ws.close(); await server.close(); }
 });

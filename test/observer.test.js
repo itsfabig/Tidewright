@@ -5,6 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
+import { MAP } from '../src/world/map.js';
 import { createWorld } from '../server/world.mjs';
 import { createObserver, adminAccess, OBSERVER_RULES } from '../server/observer.mjs';
 import { startServer } from '../server/index.mjs';
@@ -63,7 +64,7 @@ test('Verlauf: Messpunkte im festen Abstand, begrenzte Länge', () => {
   const obs = createObserver({ world, now: () => now });
   const first = obs.ecoMessage();
   assert.ok(first.sample, 'erster Messpunkt sofort');
-  assert.equal(Object.keys(first.ports).length, 5);
+  assert.equal(Object.keys(first.ports).length, MAP.islands.length);
   assert.ok(first.ports.port_royal.goods.rum.stock > 0);
   now += 5000;
   assert.equal(obs.ecoMessage().sample, null, 'zu früh für den nächsten');
@@ -123,7 +124,7 @@ test('Netzwerk: falscher Schlüssel bleibt draußen, richtiger sieht Bots und Ha
     admin.send({ type: 'admin', key: 'geheim' });
     const yes = await waitFor(admin.inbox, m => m.type === 'admin');
     assert.equal(yes.ok, true);
-    assert.equal(yes.islands.length, 5);
+    assert.equal(yes.islands.length, MAP.islands.length);
     assert.ok(yes.goods.some(g => g.id === 'rum'));
     assert.ok(yes.log.some(e => /Bot 1 Anna b kauft in Port Royal: 10 Rum/.test(e.text)), 'Handel steht in der Ereignis-Liste');
     const god = await waitFor(admin.inbox, m => m.type === 'god');

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import * as Sim from '../src/sim/index.js';
 import { createWorld } from '../server/world.mjs';
 import { lootOf } from '../server/discoveries.mjs';
-import { MAP, SAFE_RADIUS, isLand, isBlocked, reefAt, islandById, isletById } from '../src/world/map.js';
+import { MAP, SAFE_RADIUS, isLand, isBlocked, reefAt, dangerAt, islandById, coveById } from '../src/world/map.js';
 import { sailTo, seaRoute } from '../src/world/nav.js';
 import { checkCourse } from '../src/world/course.js';
 import { GOODS, isCargo } from '../src/world/economy.js';
@@ -48,15 +48,15 @@ test('Karte: kleine Inseln und Riffe lassen Häfen, Schutzzonen und Kartenrand f
 });
 
 test('Kleine Inseln: sichtbares Land bleibt innerhalb der Karte und ist nirgends verschwunden', () => {
-  for (const s of MAP.islets.map(createIslandShape)) {
+  for (const s of MAP.islets.map(l => createIslandShape(l, []))) {
     let land = 0;
     for (let y = s.box.y0 - 60; y < s.box.y1 + 60; y += 9) for (let x = s.box.x0 - 60; x < s.box.x1 + 60; x += 9) {
       if (s.coast(x, y) >= 0) continue;
       land++;
-      assert.ok(isLand(MAP, x, y, 9), `${s.isl.id}: Land im Fahrwasser`);
+      assert.ok(isLand(MAP, x, y, 9), `${s.land.id}: Land im Fahrwasser`);
       assert.ok(Number.isFinite(s.height(x, y)));
     }
-    assert.ok(land * 81 > 12000, `${s.isl.id}: zu wenig Land`);
+    assert.ok(land * 81 > 12000, `${s.land.id}: zu wenig Land`);
   }
 });
 
@@ -109,14 +109,14 @@ test('KI-Schiffe umfahren jedes Riff und jede kleine Insel und kommen aus einem 
   assert.equal(reefAt(MAP, s.x, s.y), null);
 });
 
-test('Wracks: liegen frei im Wasser, eines draußen am Kartenrand', () => {
+test('Wracks: liegen frei im Wasser, die wertvollen bei den starken Piraten', () => {
   for (const seed of [2, 9, 40]) {
     const { w } = sea({ seed });
     seconds(w, 65);
     const list = w.discoveries.all();
     assert.equal(list.length, WRECK.slots.length);
     for (const o of list) assert.ok(!isBlocked(MAP, o.x, o.y, 75));
-    assert.equal(list.filter(o => Math.hypot(o.x - MAP.outerWaters.x, o.y - MAP.outerWaters.y) > MAP.outerWaters.r).length, 1);
+    assert.equal(list.filter(o => dangerAt(MAP, o)).length, WRECK.slots.filter(Boolean).length);
   }
 });
 
@@ -147,7 +147,7 @@ test('Bergen: nur mit gestrichenen Segeln, nicht unter Beschuss, danach liegt di
 test('Schatz: nur der Besitzer der Karte sieht und hebt ihn, mit dem Schiff geht sie verloren', () => {
   const { w, s } = sea({ captain: 'anna' });
   w.join(2); w.launch(2, 'fischerhuk', { captain: 'bert' });
-  const t = w.discoveries.giveMap('anna', 'alte_warte'), l = isletById('alte_warte').landing;
+  const t = w.discoveries.giveMap('anna', 'alte_warte'), l = coveById('alte_warte').landing;
   assert.deepEqual([t.x, t.y], [l.x, l.y]);
   const chest = id => w.snapshotFor(id).state.sites.find(o => o.kind === 'schatz');
   assert.equal(chest(1).islet, 'alte_warte');

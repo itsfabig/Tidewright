@@ -5,14 +5,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
 import * as Sim from '../src/sim/index.js';
-import { MAP, islandById, isLand } from '../src/world/map.js';
-import { seaRoute, sailorCourse, helm } from '../src/world/nav.js';
+import { MAP, islandById, isLand, coveById } from '../src/world/map.js';
+import { seaRoute, sailorCourse, wayTo, helm } from '../src/world/nav.js';
 import { COURSE_RULES, checkCourse, planRoute, courseSeconds } from '../src/world/course.js';
 import { createWorld } from '../server/world.mjs';
 import { setCourse, steer } from '../server/autopilot.mjs';
 import { startServer } from '../server/index.mjs';
 
-const MID = MAP.center;
+const MID = { x: MAP.pirateWaters[0].x, y: MAP.pirateWaters[0].y };       // Kronsee: freies Wasser
 const seeded = (seed = 5) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 const ticks = (w, n) => { for (let i = 0; i < n; i++) w.tick(); };
 
@@ -77,13 +77,14 @@ test('Autopilot: fährt über einen Punkt in den Zielhafen und legt dort an', ()
 });
 
 test('Autopilot: findet auch gegen den Wind hinter eine Insel', () => {
-  const back = islandById('eisenfels'), front = islandById('port_royal');
-  const goal = { x: front.x - 147, y: front.y - 704 };
-  const { w } = atSea({ x: back.x + 328, y: back.y + 637 });
+  // Von Westen um ganz Kronland herum nach Nordosten: 3 km Land liegen dazwischen, und der Wind kommt von vorn
+  const back = islandById('eichenholm').port, front = coveById('moeweninsel').landing;
+  const goal = { x: front.x, y: front.y };
+  const { w } = atSea({ x: back.x, y: back.y });
   assert.deepEqual(w.autopilot(1, [goal]), {});
   let done = false;
-  for (let i = 0; i < 60 * 1500 && !done; i++) { w.tick(); if (i % 60 === 0) done = !autoOf(w); }
-  assert.ok(done, 'Ziel in weniger als 25 Minuten erreicht');
+  for (let i = 0; i < 60 * 2400 && !done; i++) { w.tick(); if (i % 60 === 0) done = !autoOf(w); }
+  assert.ok(done, 'Ziel in weniger als 40 Minuten erreicht');
   const s = Sim.getShip(w.state, w.shipOf(1));
   assert.ok(Math.hypot(s.x - goal.x, s.y - goal.y) < 200);
   assert.equal(s.sailTarget, 0, 'am Ziel sind die Segel geborgen');
@@ -108,7 +109,7 @@ test('Tempo: braucht 15 bis 20 % länger als ein guter Spieler, die Schätzung p
     const s = Object.assign(Sim.createShip('a', 'a', '', from.x, from.y, from.heading, 'brigg'), { sail: 1, sailTarget: 1, speed: 4 });
     state.ships.push(s);
     const control = make(state, s);
-    while (Math.hypot(s.x - port.x, s.y - port.y) > 120 && state.time < 1500) Sim.step(state, { a: control() }, 1 / 60);
+    while (Math.hypot(s.x - port.x, s.y - port.y) > 120 && state.time < 2500) Sim.step(state, { a: control() }, 1 / 60);
     return state.time;
   };
   let auto = 0, hand = 0, guess = 0;
@@ -124,7 +125,7 @@ test('Tempo: braucht 15 bis 20 % länger als ein guter Spieler, die Schätzung p
     hand += run(from, b.port, 11, (state, s) => {
       const mem = {};
       let n = 0, course = 0;
-      return () => { if (n++ % 15 === 0) course = sailorCourse(MAP, s, b.port, state.wind, 1, state.time, mem); return { rudder: helm(s, course), sailSet: 1 }; };
+      return () => { if (n++ % 15 === 0) course = sailorCourse(MAP, s, wayTo(MAP, s, b.port, mem), state.wind, 1, state.time, mem); return { rudder: helm(s, course), sailSet: 1 }; };
     });
   }
   assert.ok(auto / hand > 1.13 && auto / hand < 1.22, `Faktor ${(auto / hand).toFixed(3)}`);

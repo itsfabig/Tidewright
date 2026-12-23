@@ -141,7 +141,7 @@ test('Notmast: nur mit Planken an Bord, danach trägt er halb so viel Segel', ()
   assert.ok(!poor.s.masts[1].up && poor.events.some(e => e.type === 'noPlanks'));
 });
 
-test('Wetter: höchstens ein Sturm und eine Flaute, Orkane sind selten und lange angekündigt', () => {
+test('Wetter: höchstens zwei Stürme und zwei Flauten, Orkane sind selten und lange angekündigt', () => {
   const st = { time: 0, wind: { from: 1 } }, random = seeded(11), seen = {};
   st.weather = createWeather(0, random);
   for (; st.time < 400 * 3600; st.time += 5) {
@@ -150,7 +150,7 @@ test('Wetter: höchstens ein Sturm und eine Flaute, Orkane sind selten und lange
       assert.ok(c.from - st.time >= WEATHER_TYPES[c.type].warn - 1);
     }
     const storms = st.weather.cells.filter(c => c.type !== 'flaute').length;
-    assert.ok(storms <= 1 && st.weather.cells.length - storms <= 1);
+    assert.ok(storms <= 2 && st.weather.cells.length - storms <= 2);
   }
   assert.ok(seen.orkan > 0 && seen.orkan < seen.sturm / 2 && seen.flaute > 0 && seen.rau > 0, JSON.stringify(seen));
 });

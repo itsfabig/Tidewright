@@ -34,8 +34,8 @@ const ROLE = {
   gast: { team: 'player', label: 'Gast', order: 1 },
   bot: { team: 'bot', label: 'Bot', order: 2 },
   haendler: { team: 'haendler', label: 'Händler', order: 3 },
-  reichshandel: { team: 'reich', label: 'Händler des Reichs', order: 4 },
-  reich: { team: 'reich', label: 'Kriegsschiff des Reichs', order: 5 },
+  reichshandel: { team: 'krone', label: 'Händler eines Reichs', order: 4 },
+  reich: { team: 'krone', label: 'Kriegsschiff eines Reichs', order: 5 },
   pirat: { team: 'piraten', label: 'Pirat', order: 6 },
   verlassen: { team: 'enemy', label: 'Verlassen', order: 7 },
 };
@@ -156,7 +156,9 @@ addEventListener('blur', () => keys.clear());
 
 function showWholeMap() {
   follow = null;
-  focus.x = MAP.w / 2; focus.y = MAP.h / 2;
+  // Neben der offenen Seitenleiste zentrieren, sonst verdeckt sie ein Reich
+  const bar = side.classList.contains('collapsed') || side.offsetWidth > innerWidth * 0.6 ? 0 : side.offsetWidth;
+  focus.x = MAP.w / 2 + bar / 2 * MAP.w * 0.85 / innerHeight; focus.y = MAP.h / 2;
   camera?.reset?.();
   camera?.setDist?.(MAP.w * 1.53);
 }
@@ -236,7 +238,7 @@ function pick(p, zoom) {
     if (d < bd) { bd = d; best = s; }
   }
   if (best) return followShip(best.id, zoom);
-  const isl = MAP.islands.find(i => Math.hypot(i.x - w.x, i.y - w.y) < 520);
+  const isl = MAP.islands.find(i => Math.hypot(i.x - w.x, i.y - w.y) < 400);
   if (isl) { portSel = isl.id; setTab('ports'); }
 }
 
@@ -424,7 +426,7 @@ tabs.ports.addEventListener('click', e => {
   if (e.target.closest('[data-act="fly"]')) { const isl = islandById(portSel); flyTo(isl.port.x, isl.port.y, 1500); }
 });
 
-const KIND = { handel: 'Handel', kampf: 'Kampf', hafen: 'Häfen', werkstatt: 'Werkstatt', mannschaft: 'Mannschaft', auftrag: 'Aufträge', reich: 'Reich', wetter: 'Wetter' };
+const KIND = { handel: 'Handel', kampf: 'Kampf', hafen: 'Häfen', werkstatt: 'Werkstatt', mannschaft: 'Mannschaft', auftrag: 'Aufträge', reich: 'Reiche', wetter: 'Wetter' };
 function renderLog() {
   const el = tabs.log;
   const chips = Object.entries(KIND).map(([k, l]) => `<button type="button" data-kind="${k}" class="chip ${k} ${logFilter.has(k) ? 'on' : ''}" aria-pressed="${logFilter.has(k)}">${l}</button>`).join('');
