@@ -8,6 +8,7 @@ import WebSocket from 'ws';
 import * as Sim from '../src/sim/index.js';
 import { createMemoryAccounts, playerError } from '../server/accounts.mjs';
 import { startServer, sanitizePortRequest } from '../server/index.mjs';
+import { sanitizeCommand } from '../server/world.mjs';
 import { SHIP_TYPES, SHIP_RULES, insuranceCost, insurancePays, resaleValue, insurable, freeCover, START } from '../src/config/schiffe.js';
 import { buildQuote } from '../src/port/shipyard.js';
 import { marketRow } from '../src/world/economy.js';
@@ -22,7 +23,7 @@ const player = async (gold = 20000) => {
 const denied = (p, re) => assert.rejects(p, err => re.test(err.player));
 
 test('Schiffstypen passen zu Kampfwerten und Datenbank-Migration', () => {
-  const sql = readFileSync(new URL('../supabase/migrations/20261224000000_schiffsverlust.sql', import.meta.url), 'utf8');
+  const sql = ['20261224000000_schiffsverlust', '20270102000000_schiffstypen'].map(f => readFileSync(new URL(`../supabase/migrations/${f}.sql`, import.meta.url), 'utf8')).join('\n');
   for (const [id, t] of Object.entries(SHIP_TYPES)) {
     assert.equal(t.crewMax, Sim.CONFIG.hulls[id].crew);
     assert.ok(insurancePays(id) > insuranceCost(id) && insurancePays(id) + insuranceCost(id) < t.price, 'Versicherungsbetrug lohnt sich nicht');
@@ -116,7 +117,7 @@ test('Im Netzwerk: neues Schiff segelt mit eigenem Rumpf, nach dem Untergang ble
     assert.equal(r.profile.gold, rest - insuranceCost('brigg'));
     const gold = r.profile.gold;
     assert.equal((await sail()).error, undefined);
-    assert.deepEqual([ship().hull, ship().crewMax, ship().gunsFitted, ship().speedMul], ['brigg', 140, 6, 1.05]);
+    assert.deepEqual([ship().hull, ship().crewMax, ship().gunsFitted, ship().speedMul], ['brigg', 140, 6, SHIP_TYPES.brigg.speed]);
     sink();
     const d = await next('docked');
     assert.equal(d.outcome, 'niederlage');
@@ -188,4 +189,74 @@ test('Fehlt Migration 6, wird das Schiff wie früher abgeschleppt', async () => 
     assert.equal(d.outcome, 'niederlage'); assert.equal(d.lost, undefined);
     assert.equal(d.profile.ships[0].type, 'schaluppe'); assert.equal(d.profile.losses, 1);
   } finally { ws.close(); await server.close(); }
+});
+
+// ---------------------------------------------------------------- Fahrverhalten
+
+const DEG = Math.PI / 180, STEP = 1 / 60;
+/** Ein Schiff allein bei gleichmäßigem Wind, deg: Kurs zum Wind */
+function trial(hull, deg, { load = 0, storm = false } = {}) {
+  const st = Sim.createState(1), s = Sim.createShip('a', 'a', '', 2000, 2000, st.wind.from + deg * DEG, hull);
+  Object.assign(st.wind, { nextShift: 1e9, target: st.wind.from });
+  Object.assign(s, { speedMul: SHIP_TYPES[hull].speed, cargoLoad: load, sail: 0, sailTarget: 0 });
+  st.ships = [s];
+  if (storm) st.weather = { cells: [{ type: 'sturm', x: 2000, y: 2000, vx: 0, vy: 0, r: 1500, from: -1e3, until: 1e6 }] };
+  /** Fährt `sec` Sekunden auf der Stelle weiter. Rückgabe: mittlere Fahrt der letzten 20 Sekunden */
+  const run = (sec, cmd) => {
+    let sum = 0, n = 0;
+    for (let i = 0; i < sec / STEP; i++) { s.x = s.y = 2000; Sim.step(st, { a: cmd }, STEP); if (i * STEP > sec - 20) { sum += s.speed; n++; } }
+    return sum / n;
+  };
+  return { st, s, run };
+}
+const pace = (hull, deg, o) => trial(hull, deg, o).run(45, { sailSet: 1 });
+
+test('Fahrverhalten: Höchsttempo nah beieinander, aber kein Schiff ist auf jedem Kurs das schnellste', () => {
+  const types = Object.keys(SHIP_TYPES), top = types.map(t => Math.max(...[80, 95, 120, 140].map(d => pace(t, d))));
+  assert.ok(Math.max(...top) / Math.min(...top) < 1.15, `Höchsttempo ${top.map(v => v.toFixed(1))}`);
+  // Jedes schnelle Schiff hat einen Kurs, auf dem ein stärkeres es einholt
+  for (const [fast, strong] of [['schaluppe', 'brigg'], ['schoner', 'brigg'], ['korvette', 'fregatte'], ['korvette', 'schwer'], ['schoner', 'schwer']]) {
+    assert.ok(pace(fast, 60) > pace(strong, 60) * 1.1, `${fast} gewinnt am Wind gegen ${strong}`);
+    assert.ok(pace(fast, 180) < pace(strong, 180), `${strong} holt ${fast} vor dem Wind ein`);
+  }
+});
+
+test('Fahrverhalten: große Schiffe kommen langsamer in Fahrt, laufen länger nach und drehen weiter', () => {
+  const measure = hull => {
+    const { st, s } = trial(hull, 95), top = pace(hull, 95), go = (cmd, until) => { let t = 0; while (!until() && t < 60) { Sim.step(st, { a: cmd }, STEP); t += STEP; } return t; };
+    s.sail = s.sailTarget = 1;
+    const start = go({ sailSet: 1 }, () => s.speed > top * 0.85), from = s.heading;
+    const turn = go({ sailSet: 1, rudder: 1 }, () => Math.abs(Sim.wrap(s.heading - from)) > 170 * DEG), v = s.speed;
+    return { start, turn, stop: go({ sailSet: 0 }, () => s.speed < v * 0.25) };
+  };
+  const [small, mid, big, fat] = ['schaluppe', 'fregatte', 'schwer', 'fleute'].map(measure);
+  for (const k of ['start', 'turn', 'stop']) {
+    assert.ok(mid[k] > small[k] * 1.2 && big[k] > mid[k] * 1.2 && fat[k] > mid[k] * 1.2, `${k}: ${[small, mid, big, fat].map(m => m[k].toFixed(1))}`);
+  }
+});
+
+test('Fahrverhalten: volle Ladung bremst die Fleute kaum, die Korvette deutlich', () => {
+  const loss = hull => 1 - pace(hull, 120, { load: 1 }) / pace(hull, 120);
+  assert.ok(loss('fleute') < 0.07 && loss('korvette') > 0.17, `${loss('fleute')}, ${loss('korvette')}`);
+});
+
+test('Rudern: auf Befehl in jede Richtung, langsamer als Kreuzen, im Sturm kaum noch, und liegen bleiben geht weiter', () => {
+  const row = { sailSet: 0, row: true };
+  for (const hull of Object.keys(SHIP_TYPES)) {
+    const head = trial(hull, 0).run(40, row), stern = trial(hull, 180).run(40, row);
+    assert.ok(head > 0.8 && stern > head * 1.5, `${hull}: ${head}, ${stern}`);
+    assert.ok(head < pace(hull, 60) * Math.cos(60 * DEG) * 0.6, `${hull}: Kreuzen bringt mehr`);
+    assert.ok(trial(hull, 0, { storm: true }).run(40, row) < head * 0.5, `${hull}: im Sturm`);
+  }
+  assert.ok(trial('schaluppe', 0).run(40, row) > trial('schwer', 0).run(40, row) * 1.7, 'kleine rudern besser');
+  const { s, run } = trial('brigg', 90);
+  assert.ok(run(30, row) > 1 && s.rowing);
+  assert.ok(Math.abs(run(40, { sailSet: 0 })) < 0.1 && !s.rowing, 'Segel gestrichen ohne Befehl: das Schiff liegt');
+  run(5, row); run(5, { sailSet: 0.5 });
+  assert.equal(s.rowing, false, 'Segel setzen beendet das Rudern');
+});
+
+test('Rudern: der Server nimmt den Befehl nur mit gestrichenen Segeln an', () => {
+  assert.deepEqual(sanitizeCommand({ sailSet: 0, row: true }), { rudder: 0, sailSet: 0, row: true });
+  for (const raw of [{ row: true }, { sailSet: 1, row: true }, { sailSet: 0, row: 1 }]) assert.equal(sanitizeCommand(raw).row, undefined);
 });

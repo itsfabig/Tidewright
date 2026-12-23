@@ -38,7 +38,7 @@ test('Rümpfe: jede Kanone feuert, und die Trefferfläche folgt der Größe', ()
 });
 
 test('Rümpfe: jede Klasse hat ihre eigenen Masten, zusammen tragen sie alles Tuch', () => {
-  const count = { schaluppe: 1, brigg: 2, fregatte: 3, schwer: 3 };
+  const count = { schaluppe: 1, schoner: 2, brigg: 2, fleute: 3, korvette: 3, fregatte: 3, schwer: 3 };
   for (const hull of Object.keys(Sim.CONFIG.hulls)) {
     const s = Sim.createShip('a', 'a', '', 0, 0, 0, hull), form = Sim.formOf(s);
     assert.equal(s.masts.length, count[hull], hull);

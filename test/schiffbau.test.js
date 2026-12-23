@@ -39,8 +39,9 @@ test('Jedes Schiff braucht Rumpfteile, Segeltuch, Tauwerk und Kanonen, große me
     assert.deepEqual(Object.keys(t.material).sort(), ['kanone', 'rumpfteile', 'segeltuch', 'tauwerk']);
     for (const [item, n] of Object.entries(t.material)) {
       assert.ok(isCargo(item) && Number.isInteger(n) && n > 0);
-      if (last) assert.ok(n > last.material[item]);
+      if (last) assert.ok(n >= last.material[item]);
     }
+    if (last) assert.ok(t.material.rumpfteile > last.material.rumpfteile && t.price > last.price);
     if (last) assert.ok(t.repair >= last.repair && t.labour > last.labour);
     last = t;
   }
@@ -68,7 +69,7 @@ test('Nach einer schweren Fregatte kann dieselbe Werft in einer frischen Welt no
   for (const port of SHIP_TYPES.schwer.ports) {
     const eco = createEconomy(), quote = type => buildQuote(type, () => 0, item => marketRow(eco, port, item));
     for (const [item, n] of Object.entries(quote('schwer').buy)) eco.ports[port].stock[item] -= n;
-    for (const type of ['schaluppe', 'brigg', 'fregatte']) assert.ok(canBuild(quote(type)), `${type} in ${port}`);
+    for (const type of Object.keys(SHIP_TYPES).filter(t => t !== 'schwer')) assert.ok(canBuild(quote(type)), `${type} in ${port}`);
   }
 });
 

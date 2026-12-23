@@ -258,7 +258,8 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
     s.masts.forEach((m, mi) => {
       const mv = v.masts[mi]; if (!mv) return;
       mv.group.visible = m.up; mv.fallen.visible = !m.up;
-      if (mv.spars) { mv.spars.visible = m.up; v.flagPivot.position.copy(v.flagAt[m.up ? 0 : 1]); }
+      if (mv.spars) mv.spars.visible = m.up;
+      if (mv.flag) { v.flagPivot.position.copy(v.flagAt[m.up ? 0 : 1]); }
       v.detail.children[mi].visible = m.up && (mi === 0 || s.masts[mi - 1].up);
       if (mv.extra) mv.extra.visible = m.up && set > 0.08;
       if (m.up) mv.rig.rotation.y = -yardA;

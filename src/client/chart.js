@@ -116,7 +116,7 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
   const skillOf = m => m?.skill ?? COURSE_RULES.skill, extra = m => 1 + (m?.speed ?? 0);
   const ownSpeed = me => (me.speedMul || 1) / (auto ? sailTrim(skillOf(auto.mate)) * extra(auto.mate) : 1);
   /** m: wer steuert, der angestellte Steuermann { skill, speed } oder null für den einfachen Autopiloten */
-  const seconds = (me, path, m = mate) => courseSeconds(me, path, state.wind, ownSpeed(me) * extra(m), me.cargoLoad, skillOf(m));
+  const seconds = (me, path, m = mate) => courseSeconds(me, path, state.wind, ownSpeed(me) * extra(m), me.cargoLoad, skillOf(m), me.hull);
 
   /** Liegt der Punkt vor einem Piratennest oder dem eigenen Lager? Dann sein Name mit Stärke */
   function nestName(p) {
