@@ -105,7 +105,7 @@ So spielt es sich:
   - **Handelskapitän:** fährt mit einem deiner Schiffe eine feste Route, auch wenn du offline bist. Du wählst zwei Häfen und die Ware für hin und zurück. Er läuft nur aus, wenn sich die Fahrt nach Lohn und Proviant lohnt.
   - **Kriegskapitän:** segelt mit einem deiner Schiffe neben dir her, mit zweien sind es drei Schiffe. Er kämpft gegen jeden, der euch beschießt oder den du angreifst, auf andere Spieler schießt er nie zuerst.
   - **Steuermann:** steuert dein eigenes Schiff auf der Seekarte besser als der einfache Autopilot und warnt früher.
-  - **Freischalten:** Platz 1 kostet 200 Gold und drei Fahrten in einen anderen Hafen. Platz 2 kostet 2.500 Gold, 40 Fahrten und einen Angestellten auf Stufe 3.
+  - **Freischalten:** Platz 1 kostet 200 Gold und drei Fahrten in einen anderen Hafen. Platz 2 kostet 2.500 Gold, 15 Fahrten und einen Angestellten auf Stufe 3.
   - **Können:** Mit den Dienststunden steigt jeder bis Stufe 5, auf Stufe 3 und 5 wählst du einen Perk. Der Lohn steigt mit. Wer die Aufgabe wechselt, arbeitet sich einen Tag lang ein und behält sein altes Können.
   - **Mannschaftskasse:** Daraus kommen Lohn, Ware, Proviant, Kugeln und Reparaturen der Kapitäne, die Erlöse der Handelskapitäne gehen hinein.
   - **Verlust:** Sinkt das Schiff eines Kapitäns, ist es weg (die Versicherung zahlt). Er selbst überlebt und fällt acht Stunden aus.
