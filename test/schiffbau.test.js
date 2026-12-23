@@ -127,8 +127,8 @@ test('Der Höchstpreis in der Anfrage wird geprüft', () => {
 
 test('Reparatur: große Schiffe brauchen mehr Material', async () => {
   assert.deepEqual([repairMaterial(25), repairMaterial(25, 2), repairMaterial(10, 3), repairMaterial(0, 3)], [3, 5, 3, 0]);
-  const g = await guest(), ship = g.player().ships[0], per = SHIP_TYPES.fregatte.repair;
-  ship.hull = 40;
+  const g = await guest(), ship = g.player().ships[0], per = SHIP_TYPES.brigg.repair;
+  Object.assign(ship, { type: 'brigg', hull: 40 });
   const own = g.count('planken'), before = g.stock.planken;
   const r = await g.ask({ action: 'repair', kind: 'hull', pct: 60 });
   assert.equal(r.error, undefined);

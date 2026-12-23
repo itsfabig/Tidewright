@@ -49,14 +49,14 @@ async function withCaptain(fn) {
 
 test('Auslaufen mit Notration: bezahlt, sofort verbraucht, nichts bleibt übrig', async () => {
   await withCaptain(async ({ captain, food, stock, sail }) => {
-    stock.proviant = 2;
+    stock.proviant = 1;                             // 80 Mann brauchen 2
     assert.match((await sail(false)).error, /Proviant/, 'ohne Nachfrage gibt es keine');
     assert.equal(captain().gold, 500);
     const r = await sail(true);
     assert.equal(r.error, undefined);
-    assert.equal(captain().gold, 440);
+    assert.equal(captain().gold, 476);
     assert.equal(food(), 0);
-    assert.equal(stock.proviant, 2, 'der Markt bleibt unberührt');
+    assert.equal(stock.proviant, 1, 'der Markt bleibt unberührt');
   });
 });
 

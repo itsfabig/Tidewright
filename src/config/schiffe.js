@@ -49,6 +49,17 @@ export const SHIP_RULES = {
   starter: 'schaluppe',       // kostenloser Ersatz, wenn das letzte Schiff verloren ist
 };
 
+/**
+ * Womit jeder neue Kapitän beginnt. Für Konten steht dasselbe in der Datenbank
+ * (ensure_player, Migration 14), test/ships.test.js vergleicht beide.
+ * aboard: Munition und Proviant an Bord, store: Bauteile im Hafenlager.
+ */
+export const START = {
+  type: 'schaluppe', name: 'Möwe', port: 'port_royal', gold: 500,
+  aboard: { rundkugel: 90, kettenkugel: 25, kartaetsche: 25, proviant: 8 },
+  store: { planken: 10, segeltuch: 5 },
+};
+
 const NAMES = ['Seeschwalbe', 'Albatros', 'Windsbraut', 'Morgenstern', 'Aurora', 'Seepferd', 'Kormoran', 'Merkur', 'Neptun', 'Wellenreiter', 'Isabella', 'Hoffnung'];
 export const randomShipName = (random = Math.random) => NAMES[Math.floor(random() * NAMES.length)];
 
@@ -58,7 +69,7 @@ export const insurancePays = type => Math.round(SHIP_TYPES[type].price * SHIP_RU
 export const resaleValue = s => Math.round(SHIP_TYPES[s.type].price * SHIP_RULES.resale * (s.hull + s.rig) / 200);
 export const builtIn = (type, port) => !SHIP_TYPES[type].ports || SHIP_TYPES[type].ports.includes(port);
 
-/** Das erste Schiff ist von Anfang an kostenlos versichert, die Ersatz-Schaluppe nie */
+/** Geschenkte Schiffe sind kostenlos versichert, nur die Schaluppe nicht: Sie wird umsonst ersetzt, wenn sie das letzte Schiff war */
 export const freeCover = s => !!s.starter && s.type !== SHIP_RULES.starter;
 export const insurable = s => !s.insured && !s.starter;
 /** Geschenkte Schiffe kann man nicht verkaufen */

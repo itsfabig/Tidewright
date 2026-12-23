@@ -80,7 +80,7 @@ import {
 } from '../src/port/rules.js';
 import { GOODS, isCargo } from '../src/world/economy.js';
 import { MAP, islandById } from '../src/world/map.js';
-import { SHIP_TYPES, SHIP_RULES, randomShipName } from '../src/config/schiffe.js';
+import { SHIP_TYPES, SHIP_RULES, START, randomShipName } from '../src/config/schiffe.js';
 
 /** Fehler mit Meldung für den Spieler */
 export function playerError(text) {
@@ -519,13 +519,12 @@ export function createMemoryAccounts(tokens = {}) {
       if (!players.has(id)) {
         const sid = 's-' + id;
         const p = {
-          id, name, gold: 500, wins: 0, losses: 0, homePort: 'port_royal', activeShip: sid,
-          ships: [newShip(sid, 'fregatte', 'Möwe', 'port_royal', true)],
+          id, name, gold: START.gold, wins: 0, losses: 0, homePort: START.port, activeShip: sid,
+          ships: [newShip(sid, START.type, START.name, START.port, true)],
           items: [],
         };
-        add(p, 'rundkugel', 200, null, sid); add(p, 'kettenkugel', 60, null, sid);
-        add(p, 'kartaetsche', 60, null, sid); add(p, 'proviant', 20, null, sid);
-        add(p, 'planken', 10, 'port_royal', null); add(p, 'segeltuch', 5, 'port_royal', null);
+        for (const [item, n] of Object.entries(START.aboard)) add(p, item, n, null, sid);
+        for (const [item, n] of Object.entries(START.store)) add(p, item, n, START.port, null);
         players.set(id, p);
       }
       return profile(players.get(id));

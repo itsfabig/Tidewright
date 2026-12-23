@@ -158,7 +158,7 @@ test('Auf dem Server: Sieg zählt, die Belohnung kommt genau einmal und wird ges
     server.advance(0.5);
   }
   assert.equal(server.daily.of('a').list[0].done, true);
-  assert.ok((await next('daily')).text.includes('1 von'));
+  assert.match((await next('daily')).text, job.goal === 1 ? /geschafft/ : /1 von/);
   const s = Sim.getShip(server.world.state, me), port = islandById('port_royal').port;
   s.x = port.x; s.y = port.y;
   server.advance(0.5);

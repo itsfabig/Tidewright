@@ -3,6 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { SHIP_TYPES } from '../src/config/schiffe.js';
 import * as Sim from '../src/sim/index.js';
 import { createWorld } from '../server/world.mjs';
 import { PIRATE_TYPES, NPC_RULES } from '../server/npc.mjs';
@@ -167,12 +168,12 @@ test('Ferne Piraten verraten Größe und Stufe für die Karte', () => {
 
 /** Duelle auf offener See: So oft gewinnt ein Spielerschiff, das die KI mit vollem Geschick steuert */
 function duels(type, hull, n) {
-  let wins = 0;
+  let wins = 0, losses = 0;
   for (let i = 0; i < n; i++) {
     const w = createWorld({ random: seeded(i * 31 + 7), weather: false, npcs: { traders: [], pirates: [type] } });
     ticks(w, 120);
     w.join(1);
-    const me = Sim.getShip(w.state, w.launch(1, 'port_royal', { hull })), p = w.state.ships.find(s => s.kind === 'pirate');
+    const me = Sim.getShip(w.state, w.launch(1, 'port_royal', { hull, speed: SHIP_TYPES[hull].speed })), p = w.state.ships.find(s => s.kind === 'pirate');
     const at = PIRATE_TYPES[type].rand ? LAIR : SEA, a = i * 2.4;
     Object.assign(me, { x: at.x, y: at.y, heading: i * 1.7 });
     Object.assign(p, { x: at.x + Math.sin(a) * 450, y: at.y - Math.cos(a) * 450, heading: i * 0.9 });
@@ -186,14 +187,17 @@ function duels(type, hull, n) {
       w.tick();
     }
     if (me.alive && !p.alive) wins++;
+    if (!me.alive) losses++;
   }
-  return wins / n;
+  return { wins: wins / n, losses: losses / n };
 }
 
-test('Piraten: Die schwere Fregatte ist mit dem Startschiff gefährlich, kleine bleiben machbar', () => {
+test('Piraten: Die schwere Fregatte ist mit einer Fregatte gefährlich, kleine bleiben machbar, auch mit der Schaluppe vom Start', () => {
   const heavy = duels('schwer', 'fregatte', 16), small = duels('schaluppe', 'fregatte', 8);
-  assert.ok(heavy <= 0.4, `gegen die schwere Fregatte ${heavy}`);
-  assert.ok(small >= 0.7, `gegen die Schaluppe ${small}`);
+  assert.ok(heavy.wins <= 0.4, `gegen die schwere Fregatte ${heavy.wins}`);
+  assert.ok(small.wins >= 0.7, `gegen die Schaluppe ${small.wins}`);
+  const first = duels('schaluppe', 'schaluppe', 12);          // gleich stark: dauert oft lange, geht aber selten verloren
+  assert.ok(first.wins >= 0.3 && first.losses <= 0.2, `Schaluppe gegen Schaluppe ${JSON.stringify(first)}`);
 });
 
 test('Piraten: starke setzen sich angeschlagen einmal zum Flicken ab und kommen zurück', () => {

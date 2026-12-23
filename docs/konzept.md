@@ -197,7 +197,7 @@ flowchart TB
 
 **Stand der offenen Welt:** Zwei Reiche mit je fünf Häfen und ein neutraler Freihafen, Schutzzonen und eigener Wirtschaft (Lager, Produktionsketten, Bevölkerung), Laderaum, Anlegen durch Einsegeln, NPC-Händler und Piraten, Beutekisten, Interessengebiete und KI-Kapitäne über das Netzwerk (`npm run bots`). Noch offen aus Phase 4: Marktaufträge zwischen Spielern.
 
-**Stand Verlust:** Besiegte Schiffe sind weg, mit allem an Bord. Versicherung (60 % des Werts, für das erste Schiff kostenlos), kostenlose Schaluppe im Heimathafen und vier Schiffstypen in der Werft sind eingebaut. Noch offen: Teile der Ausrüstung als Beute.
+**Stand Verlust:** Besiegte Schiffe sind weg, mit allem an Bord. Versicherung (60 % des Werts, nicht für die geschenkte Schaluppe vom Start), kostenlose Schaluppe im Heimathafen und vier Schiffstypen in der Werft sind eingebaut. Noch offen: Teile der Ausrüstung als Beute.
 
 **Stand Schiffbau:** Neubauten und Reparaturen verbrauchen echtes Material aus dem Bestand des Spielers oder dem Lager der Insel. Schiffbauwaren verschwinden nur noch, wenn wirklich jemand baut, flickt oder etwas daraus herstellt. Einen festen Verbrauch durch die Inseln gibt es dafür nicht mehr.
 

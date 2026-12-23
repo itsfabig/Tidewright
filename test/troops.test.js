@@ -38,6 +38,9 @@ async function game(world = {}) {
   const me = join();
   await me.ok({ action: 'view' });
   me.player().gold = 20000;
+  // Mit einer Fregatte, auf die Startschaluppe passen nur zehn Leute
+  const { crewMax, ammoCapacity, provisionsCapacity, cargoCapacity } = SHIP_TYPES.fregatte;
+  Object.assign(me.player().ships[0], { type: 'fregatte', crew: crewMax, crewMax, ammoCapacity, provisionsCapacity, cargoCapacity });
   return { server, wait, join, ...me };
 }
 
@@ -298,12 +301,12 @@ test('Prisen: Herrichten und verkaufen lohnt sich nicht, bezahlte überstehen ei
   assert.equal(segel?.quantity, Army.scrapGoods('brigg').segeltuch);
 });
 
-test('Spieler gegen Spieler: Der Verlierer liegt sofort im Hafen, Truppen und Ladung sind weg, die geschenkte Fregatte gibt es nicht umsonst', async () => {
+test('Spieler gegen Spieler: Der Verlierer liegt sofort im Hafen, Truppen und Ladung sind weg, die geschenkte Schaluppe gibt es nicht umsonst', async () => {
   const g = await atSea({ 3: 30 }), b = g.join();
   await b.ok({ action: 'view' });
   await b.say({ type: 'sail' });
   const theirs = b.ship();
-  Object.assign(theirs, { x: g.ship().x + 32, y: g.ship().y, speed: 0, sail: 0, sailTarget: 0, crew: 60 });
+  Object.assign(theirs, { x: g.ship().x + 32, y: g.ship().y, speed: 0, sail: 0, sailTarget: 0, crew: 30 });
   g.server.world.holds.get(theirs.id).items = { tabak: 7 };
   await g.say({ type: 'troops' });
   assert.ok(b.snap().troops.attacked);
