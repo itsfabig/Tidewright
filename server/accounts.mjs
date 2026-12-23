@@ -15,7 +15,7 @@
 //   recordBattle(id, won, gold, details)  -> Profil nach dem Gefecht (ohne Ausfahrt)
 //   portState(id)                         -> { profile, port, market }
 //   portAction(id, action, args)          -> { profile, port, market, message }
-//        action: trade { item, qty } · repair { kind, pct } · load { item, qty, buy }
+//        action: trade { item, qty } · repair { kind, pct, need } (need: Material, bestimmt der Server) · load { item, qty, buy }
 //                hire { count } · aid {}
 //   trade(id, { port, item, qty, gold, place }) -> { profile, port, message }
 //        Handel zum Preis, den der Weltserver aus dem echten Hafenlager berechnet hat.
@@ -29,7 +29,7 @@
 //        Schiff versenkt: weg mit allem an Bord. insurance: Summe, falls versichert.
 //        Ohne weiteres Schiff gibt es im Heimathafen kostenlos eine Schaluppe.
 //   shipAction(id, action, args)          -> { profile, port, message }
-//        action: buy { type, name, gold } · sell { ship, gold } · insure { ship, gold } · switch { ship }
+//        action: buy { type, name, gold, port, take } (take: eigenes Baumaterial aus `port`, wie bei workshopApply) · sell { ship, gold } · insure { ship, gold } · switch { ship }
 //        Preise bestimmt der Server (src/config/schiffe.js).
 //   finishSortie(...)                     -> wie früher (Gefecht ohne Hafenwechsel)
 //   releaseShips()                        -> Anzahl Schiffe, die "auf See" hingen
@@ -90,7 +90,7 @@ const tradeText = (item, qty, gold) => `${Math.abs(qty)} × ${GOODS[item]?.name 
 /** Parameter der Hafen-Aktionen für die SQL-Funktionen */
 const PORT_RPC = {
   trade: (id, a) => ['market_trade', { p_id: id, p_item: a.item, p_qty: a.qty }],
-  repair: (id, a) => ['ship_repair', { p_id: id, p_kind: a.kind, p_pct: a.pct }],
+  repair: (id, a) => ['ship_repair', { p_id: id, p_kind: a.kind, p_pct: a.pct, ...(a.need ? { p_need: a.need } : {}) }],
   load: (id, a) => ['ship_load', { p_id: id, p_item: a.item, p_qty: a.qty, p_buy: !!a.buy }],
   hire: (id, a) => ['crew_hire', { p_id: id, p_count: a.count }],
   aid: id => ['port_aid', { p_id: id }],
@@ -98,7 +98,11 @@ const PORT_RPC = {
 
 /** Aktionen der Werft für die SQL-Funktionen (Migration 6) */
 const SHIP_RPC = {
-  buy: (id, a) => ['ship_buy', { p_id: id, p_type: a.type, p_name: a.name, p_gold: a.gold, p_max: SHIP_RULES.maxShips }],
+  // Eigenes Baumaterial bucht ship_build (Migration 12), ohne sie siehe buildInSteps
+  buy: (id, a) => [total(a.take?.store) + total(a.take?.hold) ? 'ship_build' : 'ship_buy', {
+    p_id: id, p_type: a.type, p_name: a.name, p_gold: a.gold, p_max: SHIP_RULES.maxShips,
+    ...(total(a.take?.store) + total(a.take?.hold) ? { p_take: a.take } : {}),
+  }],
   sell: (id, a) => ['ship_sell', { p_id: id, p_ship: a.ship, p_gold: a.gold }],
   insure: (id, a) => ['ship_insure', { p_id: id, p_ship: a.ship, p_gold: a.gold }],
   switch: (id, a) => ['ship_switch', { p_id: id, p_ship: a.ship }],
@@ -158,6 +162,19 @@ export async function createAccounts({ url, secret }) {
     }
   }
 
+  /** Neubau mit eigenem Material ohne Migration 12: Material einzeln abbuchen, dann kaufen. Klappt etwas nicht, kommt es zurück. */
+  async function buildInSteps(id, { take, port, ...args }) {
+    const parts = ['store', 'hold'].flatMap(place => Object.entries(take[place] ?? {}).map(([item, qty]) => ({ place, item, qty }))), done = [];
+    const move = (p, sign) => rpc('world_trade', { p_id: id, p_port: port, p_item: p.item, p_qty: sign * p.qty, p_gold: 0, p_place: p.place });
+    try {
+      for (const p of parts) { await move(p, -1); done.push(p); }
+      return await rpc(...SHIP_RPC.buy(id, args));
+    } catch (err) {
+      for (const p of done) await move(p, 1);
+      throw err;
+    }
+  }
+
   return {
     /** Kurzer Test beim Start: Schlüssel gültig, Migration eingespielt? Rückgabe: Fehlertext oder null */
     async check() {
@@ -183,9 +200,15 @@ export async function createAccounts({ url, secret }) {
     recordBattle: (id, won, gold, details = {}) =>
       rpc('record_battle', { p_id: id, p_won: won, p_gold: gold, p_details: details }),
     portState: id => rpc('port_state', { p_id: id }),
-    portAction(id, action, args = {}) {
+    async portAction(id, action, args = {}) {
       if (!PORT_RPC[action]) throw playerError('Unbekannte Aktion.');
-      return rpc(...PORT_RPC[action](id, args));
+      try {
+        return await rpc(...PORT_RPC[action](id, args));
+      } catch (err) {
+        // Ohne Migration 12 kennt die Datenbank nur den alten Bedarf (1 je 10 %)
+        if (err.missing && action === 'repair' && args.need) return rpc(...PORT_RPC.repair(id, { ...args, need: null }));
+        throw err;
+      }
     },
     startSortie: id => rpc('start_sortie', { p_id: id }),
     finishSortie: (id, ship, cond, outcome, gold, details = {}) =>
@@ -210,7 +233,13 @@ export async function createAccounts({ url, secret }) {
     },
     async shipAction(id, action, args = {}) {
       if (!Object.hasOwn(SHIP_RPC, action)) throw playerError('Unbekannte Aktion.');
-      return rpc(...SHIP_RPC[action](id, args));
+      const [fn, params] = SHIP_RPC[action](id, args);
+      try {
+        return await rpc(fn, params);
+      } catch (err) {
+        if (!err.missing || fn !== 'ship_build') throw err;
+        return buildInSteps(id, args);
+      }
     },
     workshopGet: id => rpc('workshop_get', { p_id: id }),
     workshopApply: (id, { version, port, data, gold = 0, take = {}, give = {}, message = null, remote = false }) => remote
@@ -334,10 +363,12 @@ export function createMemoryAccounts(tokens = {}) {
     p.gold -= gold;
   };
   const shipActions = {
-    buy(p, { type, name, gold }) {
+    buy(p, { type, name, gold, take: out = {} }) {
       const s = inPort(p);
       if (!Object.hasOwn(SHIP_TYPES, type)) throw playerError('Diesen Schiffstyp gibt es nicht.');
       if (p.ships.length >= SHIP_RULES.maxShips) throw playerError(`Mehr als ${SHIP_RULES.maxShips} Schiffe kannst du nicht besitzen. Verkauf erst eins.`);
+      for (const [item, n] of Object.entries(out.store ?? {})) take(p, item, n, s.port, null);
+      for (const [item, n] of Object.entries(out.hold ?? {})) take(p, item, n, null, s.id);
       pay(p, gold);
       const n = newShip(shipId(p), type, name, s.port);
       p.ships.push(n); p.activeShip = n.id;
@@ -395,12 +426,12 @@ export function createMemoryAccounts(tokens = {}) {
       p.gold += gold; m.stock += n;
       return `${n} × ${m.name} für ${gold} Gold verkauft.`;
     },
-    repair(p, { kind, pct }) {
+    repair(p, { kind, pct, need: wanted }) {
       if (kind !== 'hull' && kind !== 'rig') throw playerError('Unbekannte Reparatur.');
       const s = inPort(p), item = kind === 'hull' ? 'planken' : 'segeltuch';
       const n = Math.min(Math.max(pct | 0, 0), 100 - s[kind]);
       if (n <= 0) throw playerError('Da gibt es nichts zu reparieren.');
-      const need = repairMaterial(n), have = Math.min(need, count(p, item, s.port, null));
+      const need = wanted ?? repairMaterial(n), have = Math.min(need, count(p, item, s.port, null));
       take(p, item, have, s.port, null);
       const bought = marketBuy(p, item, need - have);
       const labour = n * R.labourPerPct;

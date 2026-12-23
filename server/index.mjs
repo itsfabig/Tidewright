@@ -67,6 +67,8 @@ import { forecast, WEATHER_TYPES } from '../src/world/weather.js';
 import * as Eco from '../src/world/economy.js';
 import { createEncoder } from '../src/net/snapshot.js';
 import { repairMaterial, provisionsNeeded, rationFor, seaworthiness } from '../src/port/rules.js';
+import { buildQuote, canBuild } from '../src/port/shipyard.js';
+import { splitTake } from '../src/craft/workshop.js';
 
 const MAX_CATCHUP = 10;          // höchstens so viele Takte nachholen, falls der Server hängt
 const SAVE_EVERY = 60;           // Sekunden zwischen zwei Sicherungen der Wirtschaft
@@ -96,7 +98,11 @@ export function sanitizePortRequest(msg) {
     const count = int(msg.count, -1000, 1000);
     return count ? { action: a, args: { count } } : null;
   }
-  if (a === 'ship_buy') return typeof msg.shipType === 'string' && Object.hasOwn(SHIP_TYPES, msg.shipType) ? { action: a, args: { type: msg.shipType } } : null;
+  if (a === 'ship_buy') {
+    if (typeof msg.shipType !== 'string' || !Object.hasOwn(SHIP_TYPES, msg.shipType)) return null;
+    const max = int(msg.max, 1, 1e6);                  // höchstens so viel will der Spieler zahlen
+    return { action: a, args: { type: msg.shipType, ...(max ? { max } : {}) } };
+  }
   if (a === 'ship_switch') return typeof msg.ship === 'string' && msg.ship.length <= 64 ? { action: a, args: { ship: msg.ship } } : null;
   if (a === 'ship_insure' || a === 'ship_sell') return { action: a, args: {} };
   if (typeof a === 'string' && a.startsWith('crew_')) return sanitizeCrewRequest(msg);
@@ -505,14 +511,38 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     return { ...res, message: `${res.message ?? 'Verkauft.'} Davon ${bonus.gold} Gold Bonus für den Stadtauftrag.` };
   }
 
-  /** Werft: Schiff kaufen, verkaufen, versichern oder wechseln. Die Preise macht der Server. */
+  /**
+   * Neubau: eigenes Material (Hafenlager, dann Laderaum) und dazu, was die Werft mit Aufschlag
+   * aus dem Lager der Insel nimmt. Ein offener Stadtauftrag sperrt die Werft nicht: Das Material
+   * steckt danach im Schiff und kann nicht für den Bonus zurückverkauft werden.
+   */
+  async function buildShip(conn, { type, max }, deny) {
+    const { profile } = await conn.store.portState(conn.captain), ship = activeShip(profile), port = conn.port;
+    const count = (item, from) => countItems(profile, item, from === 'store' ? { port } : { ship: ship?.id ?? null });
+    const q = buildQuote(type, item => count(item, 'store') + (ship ? count(item, 'hold') : 0), item => Eco.marketRow(world.economy, port, item));
+    if (!canBuild(q)) deny(`Für den Bau fehlt hier Material: ${goodsText(q.missing)}. Bring es selbst mit oder warte auf Nachschub.`);
+    if (max && q.gold > max) deny(`Das Material ist gerade teurer geworden: Der Neubau kostet jetzt ${q.gold} Gold.`);
+    const stock = world.economy.ports[port].stock;
+    for (const [item, n] of Object.entries(q.buy)) stock[item] -= n;                // sofort reservieren
+    try {
+      const res = await conn.store.shipAction(conn.captain, 'buy', { type, name: randomShipName(), gold: q.gold, port, take: splitTake(q.own, count) });
+      const used = [goodsText(q.own) && `von dir ${goodsText(q.own)}`, goodsText(q.buy) && `vom Markt ${goodsText(q.buy)}`].filter(Boolean).join(', ');
+      observer.note('handel', `Die Werft in ${islandById(port).name} baut für ${who(conn)} eine ${SHIP_TYPES[type].name}: ${used}`, { port });
+      return res;
+    } catch (err) {
+      for (const [item, n] of Object.entries(q.buy)) stock[item] += n;              // Bau gescheitert: Ware zurück
+      throw err;
+    }
+  }
+
+  /** Werft: Schiff bauen lassen, verkaufen, versichern oder wechseln. Die Preise macht der Server. */
   async function shipAction(conn, { action, args }) {
     const deny = text => { const err = new Error('werft'); err.player = text; throw err; };
     const act = (name, a) => conn.store.shipAction(conn.captain, name, a);
     let res;
     if (action === 'ship_buy') {
       if (!builtIn(args.type, conn.port)) deny(`Die Werft hier baut keine ${SHIP_TYPES[args.type].name}.`);
-      res = await act('buy', { type: args.type, name: randomShipName(), gold: SHIP_TYPES[args.type].price });
+      res = await buildShip(conn, args, deny);
     } else if (action === 'ship_switch') res = await act('switch', args);
     else {
       const ship = activeShip((await conn.store.portState(conn.captain)).profile);
@@ -586,7 +616,10 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
         const ship = activeShip(st.profile);
         if (req.action === 'repair') {
           const pct = Math.min(req.args.pct, 100 - ship[req.args.kind]);
-          if (pct > 0) await buyToStore(conn, st.profile, req.args.kind === 'hull' ? 'planken' : 'segeltuch', repairMaterial(pct));
+          if (pct > 0) {
+            req.args.need = repairMaterial(pct, SHIP_TYPES[ship.type]?.repair);
+            await buyToStore(conn, st.profile, req.args.kind === 'hull' ? 'planken' : 'segeltuch', req.args.need);
+          }
         } else if (req.action === 'load' && req.args.qty > 0 && req.args.buy) {
           const item = req.args.item, cat = Eco.GOODS[item].category;
           const aboard = cat === 'munition'
