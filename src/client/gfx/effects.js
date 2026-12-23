@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { paint, seeded, fbm, clamp01, noiseTexture } from './common.js';
 import { SWELL_GLSL } from './sea.js';
+import { comicSheet, dressMaterial } from './comic.js';
 
 const MAX = 1400, MAX_RINGS = 160, MAX_WAKE = 110;
 
@@ -37,6 +38,24 @@ const STYLE = {
   splinter: { tex: 'chip', color: '#9a6a3a', glow: 0, op: k => 1 - k ** 3, size: p => p.r ?? 2.6, spin: 9 },
 };
 
+// Comic-Stil: gezeichnete Ballen, die am Ende schrumpfen statt zu verblassen
+const COMIC_UVS = { puff: [0, 0.5], dot: [0.25, 0.5], chip: [0.5, 0.5], plume: [0.75, 0.5], star: [0, 0], flame: [0.25, 0] };
+const hold = (k, from) => (k < from ? 1 : 1 - (k - from) / (1 - from));
+const COMIC_STYLE = {
+  ...STYLE,
+  smoke: { tex: 'puff', color: '#fff8ea', glow: 0, op: k => Math.min(1, k * 25) * hold(k, 0.7), size: (p, k) => p.r * 3.5 * (0.45 + 0.55 * hold(k, 0.5)) },
+  dark: { tex: 'puff', color: '#5c5663', glow: 0, op: k => 0.95 * Math.min(1, k * 12) * hold(k, 0.65), size: (p, k) => p.r * 2.5 * (0.4 + 0.6 * hold(k, 0.45)) },
+  chimney: { tex: 'puff', color: '#d5d2df', glow: 0, op: k => 0.85 * Math.min(1, k * 8) * hold(k, 0.6), size: (p, k) => p.r * 1.9 * (0.35 + 0.65 * hold(k, 0.4)) },
+  spray: { tex: 'puff', color: '#ffffff', glow: 0, op: k => 0.9 * hold(k, 0.5), size: p => p.r * 2 },
+  flash: { tex: 'star', color: '#ffffff', glow: 0, op: k => hold(k, 0.6), size: (p, k) => p.r * 3.6 * (0.7 + 0.5 * k) },
+  fire: { tex: 'flame', color: '#ffffff', glow: 0, op: k => hold(k, 0.7), size: (p, k) => p.r * 2.6 * (1 - k * 0.5), upright: true },
+  ember: { tex: 'dot', color: '#ffc93a', glow: 0, op: () => 1, size: (p, k) => 1.3 * (1 - k) },
+  drop: { tex: 'dot', color: '#ffffff', glow: 0, op: () => 1, size: (p, k) => 1.7 * (1 - k * 0.5) },
+  plume: { ...STYLE.plume, color: '#ffffff', op: k => hold(k, 0.65) },
+  splinter: { ...STYLE.splinter, color: '#c98a45' },
+};
+const colorsOf = styles => Object.fromEntries(Object.entries(styles).map(([k, s]) => [k, new THREE.Color(s.color)]));
+
 export function createEffects(scene) {
   const quad = new THREE.PlaneGeometry(1, 1);
   const geo = new THREE.InstancedBufferGeometry(); geo.index = quad.index; geo.attributes.position = quad.attributes.position; geo.attributes.uv = quad.attributes.uv;
@@ -45,14 +64,14 @@ export function createEffects(scene) {
   geo.setAttribute('aPos', aPos); geo.setAttribute('aCol', aCol); geo.setAttribute('aTex', aTex); geo.instanceCount = 0;
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    uniforms: { uMap: { value: sheet() } },
+    uniforms: { uMap: { value: null }, uCell: { value: new THREE.Vector2(0.5, 0.5) } },
     vertexShader: /* glsl */`
-      attribute vec4 aPos, aCol, aTex; varying vec2 vUv; varying vec4 vC; varying float vGlow;
+      uniform vec2 uCell; attribute vec4 aPos, aCol, aTex; varying vec2 vUv; varying vec4 vC; varying float vGlow;
       void main() {
         float c = cos(aTex.z), s = sin(aTex.z);
         vec4 mv = viewMatrix * vec4(aPos.xyz, 1.0);
         mv.xy += mat2(c, s, -s, c) * position.xy * aPos.w;
-        vUv = aTex.xy + (uv * 0.98 + 0.01) * 0.5; vC = aCol; vGlow = aTex.w;
+        vUv = aTex.xy + (uv * 0.98 + 0.01) * uCell; vC = aCol; vGlow = aTex.w;
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */`
@@ -85,7 +104,12 @@ export function createEffects(scene) {
         float r = length(vQ), n = texture2D(uNoise, vW / 12.0).b * 0.5 + texture2D(uNoise, vW / 7.0).g * 0.6;
         float ring = smoothstep(0.62, 0.86, r) * (1.0 - smoothstep(0.88, 1.0, r)), blot = (1.0 - smoothstep(0.2, 1.0, r));
         float a = mix(ring * (0.35 + n), blot * smoothstep(0.35, 0.8, n + blot * 0.35), vK.y) * vK.x;
+      #ifdef COMIC
+        a = smoothstep(0.28, 0.36, a) * 0.95;
+        gl_FragColor = vec4(vec3(0.93, 0.98, 1.0), a);
+      #else
         gl_FragColor = vec4(vec3(0.86, 0.93, 0.93), clamp(a, 0.0, 0.9));
+      #endif
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -93,7 +117,8 @@ export function createEffects(scene) {
   const rings = new THREE.Mesh(rgeo, rmat); rings.frustumCulled = false; rings.renderOrder = 3; scene.add(rings);
 
   const list = [], col = new THREE.Color(), rnd = seeded(1);
-  const palette = Object.fromEntries(Object.entries(STYLE).map(([k, s]) => [k, new THREE.Color(s.color)]));
+  let styles = STYLE, uvs = UVS, palette = colorsOf(STYLE), comic = false;
+  const sheets = {};
 
   // ---- Kielwasser: Band je Schiff, Schaum im Shader ---------------------------------
   const wakes = {}, wakeMeshes = {}, spare = [];
@@ -114,7 +139,15 @@ export function createEffects(scene) {
         // geglättetes Wasser im Fahrwasser schimmert heller
         vec3 c = mix(vec3(0.16, 0.42, 0.46), vec3(0.86, 0.93, 0.93), clamp(a * 2.0, 0.0, 1.0));
         a = max(a, 0.16 * (1.0 - smoothstep(0.2, 0.75, x)) * (1.0 - age));
+      #ifdef COMIC
+        n = texture2D(uNoise, vP / 52.0).b * 0.45 + texture2D(uNoise, vP / 85.0).g * 0.75;      // größere, ruhige Flocken
+        // helles Fahrwasser mit weißen Schaumflocken, beides mit klarem Rand
+        float white = smoothstep(0.34, 0.42, (core * (0.45 + n) + arm * (0.3 + n)) * vWk.z);
+        float trail = (1.0 - smoothstep(0.50, 0.54, x + (n - 0.5) * 0.25)) * smoothstep(1.0, 0.6, age) * vWk.z * 0.4;
+        gl_FragColor = vec4(mix(vec3(0.12, 0.52, 0.72), vec3(0.93, 0.98, 1.0), white), max(white * 0.95, trail));
+      #else
         gl_FragColor = vec4(c, clamp(a * vWk.z, 0.0, 0.9));
+      #endif
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -134,6 +167,13 @@ export function createEffects(scene) {
 
   return {
     meshes: [mesh, rings],
+    /** Stil wechseln: andere Bilder und Farben, laufende Partikel ziehen mit um */
+    setComic(on) {
+      comic = on; styles = on ? COMIC_STYLE : STYLE; uvs = on ? COMIC_UVS : UVS; palette = colorsOf(styles);
+      mat.uniforms.uMap.value = sheets[on] ??= on ? comicSheet() : sheet();
+      mat.uniforms.uCell.value.set(on ? 0.25 : 0.5, 0.5);
+      for (const m of [mat, rmat, wmat]) dressMaterial(m);
+    },
     get count() { return list.length; },
     /** Partikel hinzufügen. x/y = Sim-Ebene, h = Höhe */
     spawn(p, density = 1) {
@@ -162,9 +202,10 @@ export function createEffects(scene) {
           if (r >= MAX_RINGS) continue;
           rA.setXYZW(r, p.x, p.y, p.r, 0.9 * (1 - k)); rB.setXY(r, p.k === 'foam' ? 1 : 0, 0); r++; continue;
         }
-        const s = STYLE[p.k], [u, v] = UVS[s.tex]; let size = s.size(p, k);
-        col.copy(palette[p.k]); if (p.k === 'fire') col.g *= 1 - k * 0.6;
-        aPos.setXYZW(n, p.x, p.h + (p.k === 'plume' ? size * 0.42 : 0), p.y, size); aCol.setXYZW(n, col.r, col.g, col.b, s.op(k)); aTex.setXYZW(n, u, v, p.rot, s.glow); n++;
+        const s = styles[p.k], [u, v] = uvs[s.tex]; let size = s.size(p, k);
+        col.copy(palette[p.k]); if (p.k === 'fire' && !comic) col.g *= 1 - k * 0.6;
+        aPos.setXYZW(n, p.x, Math.max(p.h + (p.k === 'plume' ? size * 0.42 : 0), comic && s.tex === 'puff' ? size * 0.36 : 0), p.y, size); aCol.setXYZW(n, col.r, col.g, col.b, s.op(k)); // Gezeichnete Ballen haben ihr Licht oben: nur leicht kippen
+        aTex.setXYZW(n, u, v, comic && (s.tex === 'puff' || s.upright) ? Math.sin(p.rot) * 0.4 : p.rot, s.glow); n++;
       }
       geo.instanceCount = n; aPos.needsUpdate = aCol.needsUpdate = aTex.needsUpdate = true;
       rgeo.instanceCount = r; rA.needsUpdate = rB.needsUpdate = true;

@@ -14,6 +14,7 @@ import { seeded, hash, smooth, noise, paint } from './gfx/common.js';
 import { groundMaterial, plantMaterial, treeGeometry, palmGeometry, shared } from './gfx/nature.js';
 import { buildTown } from './gfx/town.js';
 import { swellAt } from './gfx/sea.js';
+import { createSights3D, reefRocks } from './gfx/sights.js';
 
 let glowTex = null;
 /** Weicher Lichtschein (für das Leuchtfeuer) */
@@ -65,7 +66,7 @@ export function createIslands3D(scene, map, q, { shapes, yard, spawn }) {
     return m;
   };
 
-  const plant = keep(plantMaterial(q.extras)), n = q.leaves;
+  const plant = keep(plantMaterial(q.extras, q.comic)), n = q.leaves;
   const treeGeos = [treeGeometry(1, n), treeGeometry(2, n, { h: 18, r: 7, flat: 0.95 }), treeGeometry(3, n, { h: 13, r: 9, flat: 0.55 })].map(keep);
   const bushGeo = keep(treeGeometry(4, Math.max(5, n >> 1), { h: 3, r: 3.6, flat: 0.7, bush: true }));
   const palmGeos = [palmGeometry(5, q.fronds), palmGeometry(6, q.fronds)].map(keep);
@@ -78,7 +79,7 @@ export function createIslands3D(scene, map, q, { shapes, yard, spawn }) {
 
   for (const shape of shapes) {
     const { isl } = shape, rnd = seeded(hash(isl.id)), { box, town } = shape;
-    add(keep(terrain(shape, q.terrain)), keep(groundMaterial(isl.color)), false);
+    add(keep(terrain(shape, q.terrain)), keep(groundMaterial(isl.color, q.comic)), false);
 
     // ---- Pflanzen auf einem leicht verwackelten Raster (gleiche Folge auf jeder Stufe) ----
     const trees = [[], [], []], palms = [[], []], bushes = [], rocks = [], step = 12.5;
@@ -105,6 +106,11 @@ export function createIslands3D(scene, map, q, { shapes, yard, spawn }) {
     trees.forEach((l, i) => instances(treeGeos[i], plant, l, q.treeShadows));
     palms.forEach((l, i) => instances(palmGeos[i], plant, l, q.treeShadows));
     instances(bushGeo, plant, bushes, false); instances(rockGeo, rockMat, rocks, q.treeShadows);
+
+    if (!isl.port) {                                          // kleine Insel: keine Stadt, dafür Möwen
+      if (q.extras) for (let i = 0; i < 5; i++) birds.push({ x: isl.x, y: isl.y, r: 40 + rnd() * 90, h: 40 + rnd() * 40, w: (0.16 + rnd() * 0.16) * (rnd() < 0.5 ? -1 : 1), ph: rnd() * 6.28 });
+      continue;
+    }
 
     // ---- Stadt ----
     const t = buildTown(shape, q);
@@ -139,6 +145,9 @@ export function createIslands3D(scene, map, q, { shapes, yard, spawn }) {
     if (q.extras) for (let i = 0; i < 9; i++) birds.push({ x: p.x, y: p.y, r: 40 + rnd() * 110, h: 32 + rnd() * 34, w: (0.16 + rnd() * 0.16) * (rnd() < 0.5 ? -1 : 1), ph: rnd() * 6.28 });
   }
 
+  for (const r of map.reefs) instances(rockGeo, rockMat, reefRocks(r), q.treeShadows);
+  const sights = createSights3D(root, { map, shapes: shapes.filter(s => !s.isl.port), yard, keep, add });
+
   // Tonnen, Möwen und Kisten bewegen sich, deshalb eigene Instanzen
   const buoyGeo = keep(new THREE.LatheGeometry([[0, -1.5], [2, -0.6], [2.1, 0.9], [1, 2.2], [0.55, 5.2], [0, 5.4]].map(v => new THREE.Vector2(...v)), 9));
   { const p = buoyGeo.attributes.position, c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) (p.getY(i) > 2 ? [0.95, 0.75, 0.2] : [0.62, 0.08, 0.05]).forEach((v, k) => { c[i * 3 + k] = v; }); buoyGeo.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
@@ -147,7 +156,7 @@ export function createIslands3D(scene, map, q, { shapes, yard, spawn }) {
   const birdGeo = keep(new THREE.BufferGeometry());
   birdGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.9, 0, 0, 0.9, 1.3, 0.6, -0.25, 0, 0, -0.9, -1.3, 0.6, -0.25, 0, 0, 0.9, 1.3, 0.6, -0.5, 1.2, 0.6, 0.15, 3, 0.3, 0.7, -1.3, 0.6, -0.5, -3, 0.3, 0.7, -1.2, 0.6, 0.15], 3));
   birdGeo.computeVertexNormals();
-  const birdMesh = moving(birdGeo, keep(new THREE.MeshBasicMaterial({ color: '#f4f6f6', side: THREE.DoubleSide })), birds.length); birdMesh.castShadow = false;
+  const birdMesh = moving(birdGeo, keep(new THREE.MeshBasicMaterial({ color: '#f4f6f6', side: THREE.DoubleSide })), birds.length + 5 * MAX_WRECKS); birdMesh.castShadow = false;
   const MAX_CRATES = 64;
   const crates = moving(keep(new THREE.BoxGeometry(5, 4, 5)), keep(new THREE.MeshLambertMaterial({ map: crateTexture() })), MAX_CRATES);
 
@@ -164,8 +173,10 @@ export function createIslands3D(scene, map, q, { shapes, yard, spawn }) {
       };
       buoyMesh.count = buoys.length; buoys.forEach((b, i) => float(buoyMesh, i, b.x, b.y, b.ph, 0.75));
       buoyMesh.instanceMatrix.needsUpdate = true;
-      birdMesh.count = birds.length;
-      birds.forEach((b, i) => {
+      sights.update(state, t, amp);
+      const flock = [...birds, ...sights.birds.slice(0, 5 * MAX_WRECKS)];
+      birdMesh.count = flock.length;
+      flock.forEach((b, i) => {
         const a = b.ph + t * b.w, r = b.r * (1 + 0.3 * Math.sin(t * 0.21 + b.ph)), glide = Math.sin(t * 0.7 + b.ph) > 0.1;
         dummy.position.set(b.x + Math.cos(a) * r, b.h + Math.sin(t * 0.5 + b.ph) * 5, b.y + Math.sin(a) * r);
         dummy.rotation.set(0, -a + (b.w > 0 ? Math.PI : 0), 0.25 * Math.sign(b.w)); dummy.scale.set(0.85, glide ? 0.8 : 0.3 + 1.3 * Math.sin(t * 9 + b.ph), 0.85); dummy.updateMatrix(); birdMesh.setMatrixAt(i, dummy.matrix);
@@ -187,11 +198,11 @@ export function createIslands3D(scene, map, q, { shapes, yard, spawn }) {
       for (let i = 0; i < crates.count; i++) float(crates, i, list[i].x, list[i].y, list[i].id, 1.15);
       crates.instanceMatrix.needsUpdate = true;
     },
-    dispose() { scene.remove(root); for (const o of own) o.dispose?.(); },
+    dispose() { scene.remove(root); sights.dispose(); for (const o of own) o.dispose?.(); },
   };
 }
 
-const QUAY_CLEAR = 100;
+const QUAY_CLEAR = 100, MAX_WRECKS = 4;
 let plain = null, crateTex = null;
 const townMaterialPlain = () => (plain ??= new THREE.MeshLambertMaterial({ color: '#5a4630' }));
 const crateTexture = () => (crateTex ??= paint(64, 64, g => { g.fillStyle = '#b98a4e'; g.fillRect(0, 0, 64, 64); g.fillStyle = 'rgba(50,25,0,.5)'; for (let y = 12; y < 64; y += 12) g.fillRect(0, y, 64, 1.5); g.strokeStyle = '#7d5a2e'; g.lineWidth = 8; g.strokeRect(4, 4, 56, 56); g.beginPath(); g.moveTo(6, 6); g.lineTo(58, 58); g.stroke(); }));

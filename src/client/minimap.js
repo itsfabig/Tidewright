@@ -49,6 +49,26 @@ export function drawSea(map, size, dpr, { font = 9 } = {}) {
   g.strokeStyle = 'rgba(255,100,85,.85)'; g.setLineDash([7, 5]); ring(ow); g.stroke();
   g.fillStyle = 'rgba(255,120,95,.09)'; ring(pw); g.fill();
   g.setLineDash([]);
+  // Riffe: helles Flachwasser mit kleinen Kreuzen
+  for (const r of map.reefs) {
+    g.fillStyle = 'rgba(120,214,200,.45)';
+    for (const p of r.patches) { g.beginPath(); g.arc(p.x * k, p.y * k, p.r * k, 0, Math.PI * 2); g.fill(); }
+    g.strokeStyle = '#eafff6'; g.lineWidth = 1; g.beginPath();
+    for (const p of r.patches) for (const [dx, dy] of [[-1, -1], [1, -1]]) { const e = 0.35 * p.r * k; g.moveTo(p.x * k - dx * e, p.y * k - dy * e); g.lineTo(p.x * k + dx * e, p.y * k + dy * e); }
+    g.stroke();
+  }
+  for (const isl of map.islets) {
+    g.fillStyle = isl.color;
+    for (const b of isl.blobs) { g.beginPath(); g.arc(b.x * k, b.y * k, b.r * k, 0, Math.PI * 2); g.fill(); }
+  }
+  // Ihre Namen haben nur auf der großen Karte Platz
+  if (size > 260) {
+    g.fillStyle = '#d9ece6'; g.font = `600 ${Math.round(font * 0.8)}px Barlow, sans-serif`; g.textAlign = 'center';
+    for (const o of [...map.islets, ...map.reefs]) {
+      const half = g.measureText(o.name).width / 2 + 3;
+      g.fillText(o.name, Math.max(half, Math.min(size - half, o.x * k)), (o.y + o.reach + 40) * k + font * 0.8);
+    }
+  }
   for (const isl of map.islands) {
     g.fillStyle = isl.color;
     for (const b of isl.blobs) { g.beginPath(); g.arc(b.x * k, b.y * k, b.r * k, 0, Math.PI * 2); g.fill(); }
@@ -65,6 +85,22 @@ export function drawSea(map, size, dpr, { font = 9 } = {}) {
     g.fillStyle = '#fff3c4'; g.fillText(isl.name, x, ty);
   }
   return base;
+}
+
+/** Wracks (kleines Schiff mit gebrochenem Mast) und der eigene Schatz (rotes Kreuz) */
+export function drawSites(ctx, k, state, scale = 1) {
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (const s of state.sites ?? []) {
+    const x = s.x * k, y = s.y * k, r = 4 * scale;
+    const cross = () => { ctx.beginPath(); ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r); ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r); ctx.stroke(); };
+    if (s.kind === 'schatz') { ctx.strokeStyle = '#fff3c4'; ctx.lineWidth = 4.5; cross(); ctx.strokeStyle = '#e0261a'; ctx.lineWidth = 2.5; cross(); continue; }
+    ctx.fillStyle = '#ffd873'; ctx.strokeStyle = '#3a2008'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(x, y + 1, r, 0, Math.PI); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#ffd873'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + r * 0.6, y - r * 1.2); ctx.stroke();
+  }
+  ctx.restore();
 }
 
 /** Ziel der Postfahrt: pulsierender grüner Kreis */
@@ -138,6 +174,7 @@ export function createMinimap(card, map, { onOpen } = {}) {
     ctx.drawImage(base, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawWeather(ctx, k, state);
+    drawSites(ctx, k, state);
     if (target) drawTarget(ctx, k, target);
     const me = state.ships.find(s => s.id === 'player');
     if (route && me && !me.ghost) drawRoute(ctx, k, me, route);

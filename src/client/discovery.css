@@ -1,0 +1,10 @@
+/* Leiste am Wrack und am Schatz (discovery.js), an der Stelle der Einführung */
+#siteBar{position:absolute;left:50%;top:66px;transform:translateX(-50%);z-index:11;width:max-content;min-width:230px;max-width:min(460px,calc(100% - 640px));padding:6px 14px 8px;border-radius:5px;border:1px solid var(--brass);background:rgba(43,24,10,.92);color:var(--ink);font-size:14px;line-height:1.3;text-align:center;pointer-events:none}
+#siteBar[hidden]{display:none}
+#siteBar i{display:block;height:7px;margin-top:5px;border-radius:4px;background:#1b0e05;overflow:hidden}
+#siteBar b{display:block;width:0;height:100%;background:linear-gradient(#ffe39a,#d39b35)}
+#stage:has(#siteBar:not([hidden])) #guide{visibility:hidden}
+@media(max-height:640px){body:not(.touch) #siteBar{top:60px}}
+@media(max-width:1000px){body:not(.touch) #siteBar{left:calc(50% + 85px);max-width:calc(100% - 200px)}}
+@media(orientation:landscape){body.touch #siteBar{left:calc(50% + 10px);top:auto;bottom:calc(40px + env(safe-area-inset-bottom));max-width:calc(100% - 510px);min-width:200px;font-size:12px;padding:4px 10px 6px}}
+@media(orientation:portrait){body.touch #siteBar{top:auto;bottom:calc(345px + env(safe-area-inset-bottom));max-width:calc(100% - 20px);font-size:13px}body.touch .ruhig #siteBar{bottom:calc(250px + env(safe-area-inset-bottom))}}

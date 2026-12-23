@@ -9,7 +9,7 @@
 
 import { CONFIG } from '../sim/config.js';
 import { polar } from '../sim/ship.js';
-import { isLand } from './map.js';
+import { isLand, isBlocked, reefAt, reefGap } from './map.js';
 
 const DEG = Math.PI / 180;
 const wrap = a => { a = (a + Math.PI) % (2 * Math.PI); if (a < 0) a += 2 * Math.PI; return a - Math.PI; };
@@ -19,10 +19,17 @@ export const bearingTo = (from, to) => Math.atan2(to.x - from.x, -(to.y - from.y
 /** Kürzester Winkel zum Wind, unter dem ein Rahsegler noch Fahrt macht */
 export const MIN_OFF_WIND = 52 * DEG;
 
-/** Ist der Weg in Richtung `heading` auf `dist` Einheiten frei von Land? */
+/** Ist der Weg in Richtung `heading` auf `dist` Einheiten frei von Land und Riffen? */
 export function rayClear(map, x, y, heading, dist, pad = 55) {
   const sx = Math.sin(heading), sy = -Math.cos(heading);
-  for (let d = 40; d <= dist; d += 40) if (isLand(map, x + sx * d, y + sy * d, pad)) return false;
+  // Dicht am Riff genügt es, nicht näher heranzukommen. Wer schon drin ist, darf hinaus.
+  const near = reefAt(map, x, y, pad), gap = near && reefGap(near, x, y);
+  for (let d = 40; d <= dist; d += 40) {
+    const px = x + sx * d, py = y + sy * d;
+    if (isLand(map, px, py, pad)) return false;
+    const reef = reefAt(map, px, py, pad);
+    if (reef && (reef !== near || (gap > 0 && reefGap(reef, px, py) < gap - 1))) return false;
+  }
   // Am Kartenrand ist auch Schluss
   const ex = x + sx * dist, ey = y + sy * dist;
   return ex > map.margin + 60 && ex < map.w - map.margin - 60 && ey > map.margin + 60 && ey < map.h - map.margin - 60;
@@ -113,31 +120,34 @@ export const cruiseSpeed = (bearing, wind, skill, speedMul = 1) =>
 // davor Kreise. seaRoute legt deshalb Zwischenpunkte um die Inseln herum.
 // ---------------------------------------------------------------------
 
-const ROUTE_PAD = 90, ROUTE_NODES = 12;
+const ROUTE_PAD = 90, ROUTE_NODES = 12, ROUTE_NODES_SMALL = 8;
 const nodesOf = new WeakMap();
 
 /** Freies Wasser auf der Strecke a-b? Dicht an den Enden darf Land näher liegen (Häfen). */
 function legClear(map, a, b) {
   const d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.ceil(d / 40);
+  const inside = [reefAt(map, a.x, a.y, 20), reefAt(map, b.x, b.y, 20)];       // aus einem Riff heraus geht es immer
   for (let i = 1; i < n; i++) {
-    const t = i / n, end = Math.min(t, 1 - t) * d;
-    if (isLand(map, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, end < 200 ? 20 : ROUTE_PAD)) return false;
+    const t = i / n, end = Math.min(t, 1 - t) * d, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, pad = end < 200 ? 20 : ROUTE_PAD;
+    if (isLand(map, x, y, pad)) return false;
+    const reef = reefAt(map, x, y, pad);
+    if (reef && !inside.includes(reef)) return false;
   }
   return true;
 }
 
-/** Punkte rund um jede Insel, zwischen denen freie Fahrt ist (einmal je Karte berechnet) */
+/** Punkte rund um jede Insel und jedes Riff, zwischen denen freie Fahrt ist (einmal je Karte berechnet) */
 function routeNodes(map) {
   if (nodesOf.has(map)) return nodesOf.get(map);
   const nodes = [], edge = map.margin + 120;
-  for (const isl of map.islands) {
-    const r = Math.max(...isl.blobs.map(b => Math.hypot(b.x - isl.x, b.y - isl.y) + b.r)) + 160;
-    for (let i = 0; i < ROUTE_NODES; i++) {
-      const a = i / ROUTE_NODES * 2 * Math.PI, x = isl.x + Math.sin(a) * r, y = isl.y - Math.cos(a) * r;
-      if (x > edge && y > edge && x < map.w - edge && y < map.h - edge && !isLand(map, x, y, ROUTE_PAD)) nodes.push({ x, y, links: [] });
+  for (const o of [...map.land, ...map.reefs]) {
+    const r = o.reach + 160, n = o.port ? ROUTE_NODES : ROUTE_NODES_SMALL;
+    for (let i = 0; i < n; i++) {
+      const a = i / n * 2 * Math.PI, x = o.x + Math.sin(a) * r, y = o.y - Math.cos(a) * r;
+      if (x > edge && y > edge && x < map.w - edge && y < map.h - edge && !isBlocked(map, x, y, ROUTE_PAD)) nodes.push({ x, y, links: [] });
     }
   }
-  for (const a of nodes) for (const b of nodes) if (a !== b && legClear(map, a, b)) a.links.push(b);
+  nodes.forEach((a, i) => { for (const b of nodes.slice(i + 1)) if (legClear(map, a, b)) { a.links.push(b); b.links.push(a); } });
   nodesOf.set(map, nodes);
   return nodes;
 }

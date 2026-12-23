@@ -11,7 +11,7 @@
 .chart-legend span{display:flex;align-items:center;gap:6px}
 .chart-legend i{width:10px;height:10px;border-radius:50%}
 .chart-legend .haendler{background:#f0c75e}.chart-legend .piraten{background:#ff5a4e}.chart-legend .enemy{background:#ff9a8f}.chart-legend .mine{background:#7ce0a3}
-.chart-legend .kiste{width:8px;height:8px;border-radius:0;background:#c98a4a}.chart-legend .zone{border:1px solid #fff}.chart-legend .rand{height:0;width:18px;border-top:2px dashed #ff6455;border-radius:0}
+.chart-legend .kiste{width:8px;height:8px;border-radius:0;background:#c98a4a}.chart-legend .wrack{height:6px;border-radius:0 0 6px 6px;background:#ffd873}.chart-legend .riff{background:rgba(120,214,200,.75)}.chart-legend .schatz{display:grid;place-items:center;border-radius:0;font:700 15px/1 Barlow,sans-serif;color:#ff5a4e}.chart-legend .schatz::before{content:'✕'}.chart-legend .zone{border:1px solid #fff}.chart-legend .rand{height:0;width:18px;border-top:2px dashed #ff6455;border-radius:0}
 .chart-side h3{margin:0;font:700 17px Cinzel,Georgia,serif;color:var(--brass)}
 .chart-side{width:240px;display:flex;flex-direction:column;gap:12px}
 .chart-ports{display:grid;gap:6px}

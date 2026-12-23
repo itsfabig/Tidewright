@@ -11,8 +11,10 @@ import { elevationFor, rangeFor } from './ballistics.js';
 /**
  * skill 0..1: Geschick der Mannschaft. Weniger Geschick heißt, sie zögern länger
  * vor dem Schuss, schätzen die Entfernung schlechter und nutzen keine Fähigkeiten (unter 0.5).
+ * cunning: erfahrene Kapitäne (starke Piraten). Sie schützen Bug und
+ * Heck vor Längsfeuer, bleiben in Fahrt und nutzen Kartätschen und Fähigkeiten gezielt.
  */
-export function think(state, shipId, targetId, dt, { skill = 1 } = {}) {
+export function think(state, shipId, targetId, dt, { skill = 1, cunning = false } = {}) {
   const me = getShip(state, shipId), t = getShip(state, targetId);
   if (!me || !me.alive) return null;
   if (!t || !t.alive) return { rudder: 0, sailSet: 0.5, fire: null };
@@ -44,7 +46,9 @@ export function think(state, shipId, targetId, dt, { skill = 1 } = {}) {
 
   // 2) Wunschkurs: Ziel querab halten, Abstand je nach Munition
   const ideal = me.ammo === 'grape' ? 90 : me.ammo === 'chain' ? 160 : 190;
-  const offset = 90 * DEG - clamp((dist - ideal) / 200, -0.6, 1) * 65 * DEG;
+  // Erfahrene Kapitäne zeigen in Schussweite nie den Bug, sonst fegt die gegnerische Salve längs durchs Schiff
+  const closing = cunning && dist < c.maxRange * 0.85 ? 38 * DEG : 65 * DEG;
+  const offset = 90 * DEG - clamp((dist - ideal) / 200, -0.6, 1) * closing;
   let desired = brg - sign * offset;
   // In Reichweite und geladen: Breitseite zum Ziel drehen und feuern
   const loadedRange = c.maxRange * CONFIG.ammo[me.loaded[mem.side]].range * 0.85;
@@ -53,6 +57,10 @@ export function think(state, shipId, targetId, dt, { skill = 1 } = {}) {
   // Raking-Chance: liegt das Heck des Ziels zu uns, darauf zuhalten und querab legen
   const fromTarget = wrap(bearing(t, me) - t.heading);
   if (Math.abs(fromTarget) > 145 * DEG && dist < 260) desired = brg - sign * 90 * DEG;
+
+  // Heck in Gefahr: Der Gegner sitzt achtern und nah. Sofort die Breitseite zu ihm drehen, auch ungeladen
+  const exposed = cunning && Math.abs(rel) > 125 * DEG && dist < 320;
+  if (exposed) desired = brg - sign * 90 * DEG;
 
   // Festgefahren: geladen und in Reichweite, kommt aber (meist wegen des Winds) nicht zum Schuss.
   // Dann den Kurs ein paar Sekunden brechen: Wer besser dasteht, schließt auf, der andere fällt ab.
@@ -89,7 +97,7 @@ export function think(state, shipId, targetId, dt, { skill = 1 } = {}) {
   let sailSet = 1;
   if (dist < range * 1.2 && absRel > 105 * DEG) sailSet = absRel > 135 * DEG ? 0 : 0.5;
   // Ohne Fahrt dreht das Schiff kaum: nie treiben lassen
-  if (dist < 70 || mem.breakT > 0 || me.speed < 5) sailSet = 1;
+  if (dist < 70 || exposed || mem.breakT > 0 || me.speed < 5) sailSet = 1;
 
   // 6) Munition: Kartätsche auf kurze Distanz, Kette gegen intakte Takelage
   let ammo = null;
@@ -98,6 +106,7 @@ export function think(state, shipId, targetId, dt, { skill = 1 } = {}) {
     let want = 'round';
     if (d0 < 120 && t.crew > t.crewMax * 0.25) want = 'grape';
     else if (d0 < 260 && tSails > 0.55 && me.structure > me.structureMax * 0.5 && (state.time % 90) < 30) want = 'chain';
+    if (cunning) want = cunningAmmo(t, d0, fromTarget > 0 ? 'starboard' : 'port');
     if (want !== me.ammo) { ammo = want; mem.ammoT = 18; }
   }
 
@@ -107,14 +116,14 @@ export function think(state, shipId, targetId, dt, { skill = 1 } = {}) {
   else if (me.sails < me.sailsMax * 0.4) repair = 'rig';
 
   // 8) Feuern, wenn das Ziel eine Weile in der Schussachse liegt
-  let fire = null, aiming = false;
+  let fire = null, aiming = false, aimSign = sign;
   for (const side of ['port', 'starboard']) {
     const sg = side === 'starboard' ? 1 : -1;
     const aimErr = Math.abs(wrap(rel - sg * Math.PI / 2));
     const tol = clamp(Math.atan2(c.length * 0.25, dist) + 1.5 * DEG, 3 * DEG, 20 * DEG);
     const inRange = dist < c.maxRange * CONFIG.ammo[me.loaded[side]].range * 0.9;
     if (me.reload[side] === 0 && !me.salvo && inRange && aimErr < tol) {
-      aiming = true;
+      aiming = true; aimSign = sg;
       if (mem.aimT > 0.2 + (1 - skill) * 1.2) { fire = side; break; }
     }
   }
@@ -123,7 +132,7 @@ export function think(state, shipId, targetId, dt, { skill = 1 } = {}) {
 
   // Visier: Entfernung einstellen und die Krängung der gewählten Seite ausgleichen
   const h0 = c.gunHeight;
-  const comp = elevationFor(dist, v, h0) - me.heel * c.heelAim * sign;
+  const comp = elevationFor(dist, v, h0) - me.heel * c.heelAim * aimSign;
   const misjudge = 1 + (1 - skill) * 0.3 * Math.sin(state.time * 0.9 + me.x * 0.01);
   const aimRange = rangeFor(clamp(comp, c.elevMin, c.elevMax), v, h0) * misjudge;
 
@@ -131,7 +140,14 @@ export function think(state, shipId, targetId, dt, { skill = 1 } = {}) {
   let ability = null;
   if (skill < 0.5) ability = null;
   else if (dist < 260 && Math.abs(err) > 70 * DEG && me.speed > 6) ability = 'turn';
-  else if (aiming && dist < 170) ability = 'double';
+  else if (cunning && exposed && me.speed > 5) ability = 'turn';
+  else if (aiming && dist < (cunning ? 230 : 170)) ability = 'double';
+  else if (cunning && dist > 330 && absRel < 60 * DEG) ability = 'sprint';
 
   return { rudder, sailSet, fire, aimRange, ammo, repair, ability };
+}
+
+/** Munition erfahrener Kapitäne: nah auf die Mannschaft, sobald die Bordwand offen ist, sonst auf den Rumpf */
+function cunningAmmo(t, dist, side) {
+  return dist < 130 && t.armor[side].hp < t.armor[side].max * 0.4 && t.crew > t.crewMax * 0.25 && t.structure > t.structureMax * 0.35 ? 'grape' : 'round';
 }

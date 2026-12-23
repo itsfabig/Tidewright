@@ -86,7 +86,7 @@ export function titleOf(j) {
 export function hintOf(j) {
   if (j.type === 'jagd') return 'Jede Stufe zählt. Die kleinen kreuzen in der Kartenmitte.';
   if (j.type === 'stark') return j.tier >= 3 ? 'Stufe III und IV lauern am Kartenrand hinter den Inseln.' : 'Stufe II kreuzt in der Kartenmitte, die stärkeren am Kartenrand.';
-  if (j.type === 'bergung') return 'Segle über die Kisten besiegter Schiffe. Es zählt, was in den Laderaum passt.';
+  if (j.type === 'bergung') return 'Segle über die Kisten besiegter Schiffe oder birg ein Wrack. Es zählt, was in den Laderaum passt.';
   return `Er wartet in ${portName(j.from)} und läuft mit dir aus. Bleib in seiner Nähe und halte Piraten fern.`;
 }
 

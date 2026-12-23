@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { noiseTexture, seeded } from './common.js';
 import { SKY_COLORS } from './water.js';
+import { MOODS, dress } from './comic.js';
 import { weatherAt, cellPos, cellPower, isStorm, WEATHER_TYPES } from '../../world/weather.js';
 
 const mix = (a, b, t) => a + (b - a) * t;
@@ -30,7 +31,12 @@ const PUFF_FRAG = /* glsl */`
   void main() {
     float n = texture2D(uNoise, vUv * 0.22 + vSeed + uTime * 0.0015).r * 0.65 + texture2D(uNoise, vUv * 0.6 - vSeed).g * 0.35;
     float a = smoothstep(0.0, 0.55, 1.0 - length(vUv) + (n - 0.5) * 0.9) * smoothstep(1.0, 0.75, length(vUv));
-    vec3 col = mix(mix(uDark, uLight, clamp(0.35 + vUv.y * 0.45 + (n - 0.5) * 1.1, 0.0, 1.0)), uHaze, uHazeK);
+    float lit = clamp(0.35 + vUv.y * 0.45 + (n - 0.5) * 1.1, 0.0, 1.0);
+  #ifdef COMIC
+    a = smoothstep(0.22, 0.32, a);                       // Ballen mit klarem Rand in drei Tönen
+    lit = 0.1 + 0.4 * smoothstep(0.33, 0.37, lit) + 0.5 * smoothstep(0.58, 0.62, lit);
+  #endif
+    vec3 col = mix(mix(uDark, uLight, lit), uHaze, uHazeK);
     gl_FragColor = vec4(col, a * uOpacity * vNear * 0.9);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -74,9 +80,16 @@ function puffGeometry(r, seed, count) {
 /** observer: Kamera hoch über der Karte, Wolken bleiben von oben sichtbar */
 export function createWeather3D(scene, { sun, hemi, sky, observer = false }) {
   const storms = new Map();
-  const FAIR = { horizon: SKY_COLORS.horizon.clone(), zenith: SKY_COLORS.zenith.clone(), sun: sun.intensity, hemi: hemi.intensity };
-  const STORM = { horizon: new THREE.Color('#6f7d84'), zenith: new THREE.Color('#2f3a43') };
-  const CALM = { horizon: new THREE.Color('#dde3dc') };
+  const FAIR = { horizon: new THREE.Color(), zenith: new THREE.Color(), sun: 1, hemi: 1 };
+  const STORM = { horizon: new THREE.Color(), zenith: new THREE.Color() };
+  const CALM = { horizon: new THREE.Color() };
+  /** Farben und Licht des Grafik-Stils (MOODS in comic.js) */
+  function setLook(m) {
+    FAIR.horizon.set(m.fair.horizon); FAIR.zenith.set(m.fair.zenith); FAIR.sun = m.sunPower; FAIR.hemi = m.hemi;
+    STORM.horizon.set(m.storm.horizon); STORM.zenith.set(m.storm.zenith); CALM.horizon.set(m.calm);
+    sun.color.set(m.sun); hemi.color.set(m.sky); hemi.groundColor.set(m.ground);
+  }
+  setLook(MOODS.klassisch);
   let storm = 0, calm = 0, first = true;
 
   function build(c) {
@@ -90,7 +103,7 @@ export function createWeather3D(scene, { sun, hemi, sky, observer = false }) {
     const lid = new THREE.Mesh(puffGeometry(c.r, c.id * 77 + 5, 42), mat(PUFF_VERT, PUFF_FRAG));
     wall.renderOrder = 6; lid.renderOrder = 7; lid.frustumCulled = false;
     group.add(wall, lid);
-    scene.add(group);
+    scene.add(group); dress(group);
     return { group, uniforms, wall, lid };
   }
   function drop(id) {
@@ -101,6 +114,7 @@ export function createWeather3D(scene, { sun, hemi, sky, observer = false }) {
   }
 
   return {
+    setLook,
     get objects() { return [...storms.values()].map(s => s.group); },
     /** Wetter am Blickpunkt übernehmen. Rückgabe: { sea: Wellenhöhe, storm: 0..1, calm } */
     sample(state, x, y, map, dt) {

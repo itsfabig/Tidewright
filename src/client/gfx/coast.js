@@ -17,6 +17,7 @@ export const FAR = 260;                    // ab diesem Abstand zur Küste gilt 
 
 /** Stadt-Koordinaten: u entlang der Küste, v landeinwärts (0 = Kaikante) */
 export function townFrame(isl) {
+  if (!isl.port) return { toWorld: (u, v) => ({ x: isl.x + u, y: isl.y - v }), toLocal: () => ({ u: 1e6, v: 1e6 }), rot: 0 };      // kleine Insel ohne Stadt
   const p = isl.port, dx = Math.sin(p.heading), dy = -Math.cos(p.heading);
   const ox = p.x - dx * 70, oy = p.y - dy * 70;
   return {
@@ -28,7 +29,7 @@ export function townFrame(isl) {
 }
 
 export function createIslandShape(isl) {
-  const relief = RELIEF[isl.id] ?? { peak: 90, wood: 0.5 };
+  const relief = isl.relief ?? RELIEF[isl.id] ?? { peak: 90, wood: 0.5 };
   const town = townFrame(isl);
   const xs = isl.blobs.flatMap(b => [b.x - b.r, b.x + b.r]), ys = isl.blobs.flatMap(b => [b.y - b.r, b.y + b.r]);
   const box = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
@@ -58,7 +59,7 @@ export function createIslandShape(isl) {
     if (c > 0) return -Math.min(26, c * 0.16);
     const t = -c;
     let h = 3.4 * smooth(0, 26, t) + 7 * smooth(20, 130, t);
-    const m = smooth(70, 330, t);
+    const m = isl.port ? smooth(70, 330, t) : smooth(28, 115, t);          // kleine Inseln steigen schneller an
     if (m > 0) {
       const r1 = 1 - Math.abs(2 * fbm(x / 210 + 3, y / 210 + 8, 4) - 1);         // Grate
       h += relief.peak * m * (0.25 + 0.75 * r1 ** 2.2) * (0.55 + 0.6 * fbm(x / 330, y / 330, 2));

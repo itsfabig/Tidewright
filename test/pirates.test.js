@@ -120,7 +120,7 @@ test('Piraten: eine Schaluppe lässt große Händler in Ruhe, jagt aber kleine',
 test('Piraten: die starken bleiben am Kartenrand, die kleinen in der Mitte', () => {
   const ow = MAP.outerWaters;
   for (const seed of [3, 8]) {
-    const w = createWorld({ random: seeded(seed), npcs: { traders: [] } });
+    const w = createWorld({ random: seeded(seed), npcs: { traders: [] }, discoveries: false });
     let near = Infinity, far = 0, moved = 0;
     const start = new Map();
     for (let i = 0; i < 60 * 60 * 6; i++) {
@@ -160,4 +160,64 @@ test('Ferne Piraten verraten Größe und Stufe für die Karte', () => {
   const far = w.snapshotFor(1).state.ships.find(s => s.id === p.id);
   assert.deepEqual([far.far, far.tier, far.size], [true, 4, 1.15]);
   assert.equal(NPC_RULES.pirates.length, 5);
+});
+
+/** Duelle auf offener See: So oft gewinnt ein Spielerschiff, das die KI mit vollem Geschick steuert */
+function duels(type, hull, n) {
+  let wins = 0;
+  for (let i = 0; i < n; i++) {
+    const w = createWorld({ random: seeded(i * 31 + 7), weather: false, npcs: { traders: [], pirates: [type] } });
+    ticks(w, 120);
+    w.join(1);
+    const me = Sim.getShip(w.state, w.launch(1, 'port_royal', { hull })), p = w.state.ships.find(s => s.kind === 'pirate');
+    const at = PIRATE_TYPES[type].rand ? { x: 900, y: 900 } : MAP.pirateWaters, a = i * 2.4;
+    Object.assign(me, { x: at.x, y: at.y, heading: i * 1.7 });
+    Object.assign(p, { x: at.x + Math.sin(a) * 450, y: at.y - Math.cos(a) * 450, heading: i * 0.9 });
+    for (let t = 0; t < 60 * 400 && me.alive && p.alive; t++) {
+      if (t % 6 === 0) {
+        const { aimRange, ...cmd } = Sim.think(w.state, me.id, p.id, 0.1);
+        w.input(1, { ...cmd, aim: { x: me.x + Math.sin(me.heading) * aimRange, y: me.y - Math.cos(me.heading) * aimRange } });
+      }
+      w.tick();
+    }
+    if (me.alive && !p.alive) wins++;
+  }
+  return wins / n;
+}
+
+test('Piraten: Die schwere Fregatte ist mit dem Startschiff gefährlich, kleine bleiben machbar', () => {
+  const heavy = duels('schwer', 'fregatte', 16), small = duels('schaluppe', 'fregatte', 8);
+  assert.ok(heavy <= 0.4, `gegen die schwere Fregatte ${heavy}`);
+  assert.ok(small >= 0.7, `gegen die Schaluppe ${small}`);
+});
+
+test('Piraten: starke setzen sich angeschlagen einmal zum Flicken ab und kommen zurück', () => {
+  const w = createWorld({ random: seeded(), weather: false, npcs: { traders: [], pirates: ['schwer'] } });
+  ticks(w, 120);
+  w.join(1); w.launch(1, 'port_royal');
+  const p = w.state.ships.find(s => s.kind === 'pirate'), me = w.state.ships.find(s => s.kind === 'player'), npc = w.npcs.list[0];
+  const place = () => Object.assign(me, { x: p.x + 350, y: p.y, structure: me.structureMax });
+  Object.assign(p, { x: 900, y: 900 }); place();
+  ticks(w, 60);
+  assert.equal(npc.state, 'hunt');
+  p.structure = p.structureMax * 0.4; place();
+  ticks(w, 40);
+  assert.equal(npc.state, 'retreat');
+  assert.ok(p.repair.hull.t > 0, 'die Mannschaft flickt');
+  for (let i = 0; i < 60 * 20; i++) { place(); w.tick(); }
+  assert.equal(npc.state, 'hunt', 'danach greift er wieder an');
+  p.structure = p.structureMax * 0.4; p.repair.hull.cd = 0;
+  for (let i = 0; i < 60; i++) { place(); w.tick(); }
+  assert.equal(npc.state, 'hunt', 'ein zweites Mal flieht er nicht');
+});
+
+test('KI: erfahrene Kapitäne zeigen in Schussweite nicht den Bug', () => {
+  const angle = cunning => {
+    const st = Sim.createState(), [a, b] = st.ships;
+    Object.assign(a, { x: 2000, y: 2000, heading: 2.4, speed: 12 }); Object.assign(b, { x: 2200, y: 2280, speed: 0, heading: 1 });
+    a.reload.port = a.reload.starboard = 99;
+    for (let i = 0; i < 600; i++) { a.x = 2000; a.y = 2000; Sim.step(st, { player: { ...Sim.think(st, 'player', 'enemy', 1 / 60, { cunning }), fire: null } }, 1 / 60); }
+    return Math.abs(Sim.wrap(Math.atan2(b.x - a.x, a.y - b.y) - a.heading));
+  };
+  assert.ok(angle(true) > angle(false) + 0.1, `${angle(true)} gegen ${angle(false)}`);
 });
