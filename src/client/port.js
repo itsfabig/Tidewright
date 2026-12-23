@@ -18,12 +18,13 @@ import {
   PORT_RULES, buyTotal, sellTotal, provisionsNeeded, minCrew, repairMaterial, seaworthiness, rationFor, yardBonus,
 } from '../port/rules.js';
 import { buildQuote, canBuild } from '../port/shipyard.js';
-import { GOODS } from '../config/wirtschaft.js';
+import { GOODS, MOOD, SHIP_RUM } from '../config/wirtschaft.js';
 import { SHIP_TYPES, SHIP_RULES, insuranceCost, insurancePays, resaleValue, builtIn, insurable, freeCover, sellable } from '../config/schiffe.js';
 import { createWorkshopScreen, newsView } from './workshop.js';
 import { createCrewScreen, crewNews } from './mannschaft.js';
 import { createTavernScreen, tavernNews } from './tavern.js';
 import { titleOf, hintOf } from '../pve/daily.js';
+import { moodSpeed } from '../world/economy.js';
 
 const fmt = n => Number(n).toLocaleString('de-DE');
 const el = (tag, props = {}, ...kids) => {
@@ -63,6 +64,14 @@ export function forecastText(f, name) {
   const when = f.starts > 0 ? `${f.label} in ${min(f.starts)}` : `${f.label} noch ${min(f.ends)}`;
   const where = f.ports.map(p => (p.at <= 0 ? `jetzt vor ${name(p.id)}` : `vor ${name(p.id)} in ${min(p.at)}`));
   return `${when}, ${where.length ? where.join(', ') : `auf See bei ${name(f.near)}`}`;
+}
+
+/** Stimmung der Insel (-1 bis 1) in Worten */
+export const moodName = m => (m >= 0.6 ? 'ausgelassen' : m > 0.03 ? 'gut' : m >= -0.03 ? 'ruhig' : m > -0.6 ? 'gereizt' : 'schlecht');
+/** Was die Stimmung für die Werkstätten bedeutet */
+export function moodEffect(m) {
+  const p = Math.round((moodSpeed(m) - 1) * 100);
+  return p ? `Werkstätten hier arbeiten ${Math.abs(p)} % ${p > 0 ? 'schneller' : 'langsamer'}` : 'Werkstätten hier arbeiten normal schnell';
 }
 
 /**
@@ -142,6 +151,21 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       remote() ? null : meter(cargoAboard(), cargoCap(), `Laderaum ${fmt(cargoAboard())}/${fmt(cargoCap())}`));
   }
 
+  /** Stimmung der Insel: Vorrat an Rum und Zigarren und was er für die Werkstätten hier bedeutet */
+  function moodView() {
+    const m = data.port?.mood;
+    if (!m) return null;
+    const trend = m.goal > m.now + 0.03 ? ', steigt' : m.goal < m.now - 0.03 ? ', sinkt' : '';
+    return el('section', { className: 'port-mood' },
+      el('div', { className: 'mood-text' },
+        el('b', {}, `Stimmung: ${moodName(m.now)}${trend}`),
+        el('small', { className: m.now < -0.03 ? 'bad' : m.now > 0.03 ? 'good' : '' }, moodEffect(m.now))),
+      m.goods.map(g => el('div', { className: 'mood-good' },
+        meter(g.stock, g.target * MOOD.good, `${goodName(g.item)} ${fmt(g.stock)} von ${fmt(Math.round(g.target * MOOD.good))}`),
+        el('small', {}, `verbraucht ${fmt(g.perHour)} pro Stunde`))),
+      help('stimmung', `Die Insel braucht Rum und Zigarren, und jede laufende Werkstatt braucht mehr davon (hier laufen gerade ${fmt(m.shops)}). Sind beide Lager voll, arbeiten alle Werkstätten bis zu ${MOOD.bonus * 100} % schneller. Fehlt eines von beiden, werden sie nach und nach bis zu ${MOOD.malus * 100} % langsamer, nur Brennerei und Tabakstube nicht. Knappe Ware ist teuer, wer jetzt liefert, verdient gut daran.`));
+  }
+
   function marketView() {
     if (prices) return [marketTop(), boardView()];
     const p = data.port, room = cargoCap() - cargoAboard();
@@ -180,6 +204,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       marketTop(),
       help('markt', `${p.character ?? ''}. ${fmt(p.pop ?? 0)} Einwohner, Nahrung ${p.food ?? 100} %, Luxus ${p.luxury ?? 100} %. `,
         'Jede Ware liegt hier wirklich im Lager. Wenig Bestand heißt hoher Preis, und Nachschub kommt nur per Schiff. Volle Laderäume machen das Schiff etwas langsamer. Munition und Proviant kommen ins Hafenlager, an Bord lädst du sie unter Ausrüstung.'),
+      moodView(),
       remote() ? el('p', { className: 'port-hint' }, 'Dein Schiff ist nicht hier. Gekauftes kommt ins Hafenlager dieser Stadt, verkaufen kannst du, was dort liegt.') : null,
       el('div', { className: 'mk-bar' },
         el('div', { className: 'mk-tools' },
@@ -458,6 +483,21 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
   }
 
   // ---------------------------------------------------------------- Ausrüstung
+  /** Rum im Laderaum: Die Mannschaft trinkt ihn auf See */
+  function rumView(s) {
+    const aboard = count('rum', 'ship'), m = market('rum'), minutes = SHIP_RUM.minutes[s.type] ?? 3;
+    const n = Math.min(5, cargoCap() - cargoAboard()), cost = m && !m.order && n > 0 && m.stock >= n ? buyTotal(m, n) : null;
+    return el('section', { className: 'port-group' },
+      el('h3', {}, 'Rum für die Mannschaft'),
+      el('div', { className: 'port-row' },
+        el('div', { className: 'port-name' },
+          el('b', {}, aboard ? `${fmt(aboard)} im Laderaum, reicht für ${fmt(aboard * minutes)} min` : 'Keiner an Bord'),
+          el('small', {}, `Auf See trinkt sie alle ${minutes} min 1 Rum aus dem Laderaum, auch aus deiner Handelsware. Dafür segelt das Schiff ${SHIP_RUM.speed * 100} % schneller.`)),
+        el('div', { className: 'port-btns' },
+          cost == null ? el('span', { className: 'mk-no' }, n > 0 ? 'hier gerade knapp' : 'kein Platz')
+            : btn(`+${n} (${fmt(cost)} G)`, () => act({ action: 'trade', item: 'rum', qty: n, place: 'hold' }), { disabled: cost > gold(), cls: 'buy' }))));
+  }
+
   function equipView() {
     const s = ship();
     const ammoAboard = AMMO.reduce((a, t) => a + count(t, 'ship'), 0);
@@ -499,6 +539,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
         el('div', { className: 'port-btns wide' },
           foodRoom > 0 ? btn(`Auffüllen +${foodRoom} (${foodFill.label})`, () => act({ action: 'load', item: 'proviant', qty: foodRoom, buy: true }), { disabled: foodFill.gold > gold(), cls: 'buy' }) : null),
         el('p', { className: 'port-hint' }, `Die nächste Ausfahrt verbraucht ${foodNeed}.`))),
+      rumView(s),
       el('section', { className: 'port-group' },
         el('h3', {}, 'Munition'),
         help('equip', `Wenige Leute laden, segeln und pumpen langsamer, unter ${Math.round(s.crewMax * 0.12)} wird die Flagge gestrichen. Jede Ausfahrt verbraucht 1 Proviant pro angefangene ${PORT_RULES.crewPerProvision} Mann. Jede Kanone verschießt pro Breitseite eine Kugel, verschossene Kugeln sind weg.`),

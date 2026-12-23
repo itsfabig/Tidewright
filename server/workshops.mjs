@@ -294,6 +294,7 @@ export function createWorkshops({ eco, blocked = () => false, portOf = () => nul
     const crew = e.all.crew;
     Crew.staffShops(e.all, portOf(e.captain), t);
     for (const shop of e.all.shops) {
+      shop.mood = eco().ports[shop.port]?.mood ?? 0;
       const up = WS.settleUpgrade(shop, t);
       if (up) { e.dirty = true; note(`${e.name ?? 'Gast'}: ${nameOf(shop)} in ${portName(shop.port)} ausgebaut: ${WS.levelName(up.line, up.to)}`, shop.port); }
       if (!shop.type) continue;
@@ -340,7 +341,13 @@ export function createWorkshops({ eco, blocked = () => false, portOf = () => nul
     entries, loadAll,
 
     /** Jede Sekunde aufrufen */
-    tick() { for (const e of entries.values()) if (!e.busy && !e.broken) run(e); },
+    tick() {
+      for (const e of entries.values()) if (!e.busy && !e.broken) run(e);
+      // Laufende Werkstätten verbrauchen Rum und Zigarren der Insel (economy.js)
+      const { ports } = eco();
+      for (const id in ports) ports[id].shops = 0;
+      for (const e of entries.values()) for (const s of e.all.shops) if (s.type && !s.halt && ports[s.port]) ports[s.port].shops++;
+    },
 
     /** Gast ist weg: seine Werkstätten auch */
     remove: captain => entries.delete(captain),

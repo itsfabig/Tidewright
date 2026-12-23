@@ -29,6 +29,7 @@ import { createFleet } from './fleet.mjs';
 import { createConvoys } from './convoys.mjs';
 import { createDiscoveries } from './discoveries.mjs';
 import { SALVAGE } from '../src/config/pve.js';
+import { SHIP_RUM } from '../src/config/wirtschaft.js';
 import { setCourse, steer } from './autopilot.mjs';
 
 /** Simulationsschritt in Sekunden (wie im Browser) */
@@ -280,7 +281,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     stopAuto(c, null);
     c.auto = pilot;
     c.input.rudder = 0;
-    s.speedMul = (c.voyage.speed ?? 1) * pilot.trim;      // die Segel stehen nicht ganz so gut
+    setSpeed(c, s);
     return {};
   }
 
@@ -289,8 +290,29 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     if (!c.auto) return;
     c.auto = null;
     const s = Sim.getShip(state, c.shipId);
-    if (s) s.speedMul = c.voyage?.speed ?? 1;
+    if (s) setSpeed(c, s);
     if (reason) c.pending.push({ type: 'autopilot', ship: c.shipId, reason });
+  }
+
+  /** Tempo eines Spielerschiffs: Bauart, Autopilot (die Segel stehen nicht ganz so gut) und Rum für die Mannschaft */
+  function setSpeed(c, s) {
+    s.speedMul = (c.voyage?.speed ?? 1) * (c.auto?.trim ?? 1) * (s.rumUntil > state.time ? 1 + SHIP_RUM.speed : 1);
+  }
+
+  /** Die Mannschaft trinkt laufend Rum aus dem Laderaum, solange welcher da ist */
+  function pourRum() {
+    for (const [, c] of captains) {
+      const s = c.shipId && Sim.getShip(state, c.shipId), h = s?.alive && holds.get(s.id);
+      if (!h || s.rumUntil > state.time) continue;
+      if (h.items.rum > 0) {
+        h.items.rum--;
+        if (!h.items.rum) delete h.items.rum;
+        s.rumUntil = state.time + SHIP_RUM.minutes[s.hull] * 60;
+        updateLoad(s);
+      } else if (s.rumUntil == null) continue;
+      else s.rumUntil = null;
+      setSpeed(c, s);
+    }
   }
 
   // ------------------------------------------------------------ Takt
@@ -498,6 +520,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     tickCount++;
     if (tickCount % 10 === 0) collectCrates();
     if (tickCount % 6 === 0) housekeeping();
+    if (tickCount % 60 === 0) pourRum();
     if (tickCount % 60 === 0) { Eco.stepEconomy(eco, economySpeed / 60, captains.size); empireCtl?.update(); }
     if (tickCount % SNAPSHOT_EVERY === 0) { distributeEvents(); return true; }
     return false;

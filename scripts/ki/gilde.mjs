@@ -12,17 +12,20 @@
 //   auftrag     sitzt in den Häfen, macht Waren knapp, damit die Stadt sie
 //               sucht, und gibt ihr dieselbe Ware mit Bonus zurück
 //   ueberfall   jagt im Rudel Spieler und Händler vor den Häfen
+//   rum         sitzt in den Häfen und kauft Rum und Zigarren weg, ohne sie je
+//               zurückzugeben: drückt die Stimmung und damit alle Werkstätten
 //   alles       die Hälfte überfällt, die andere sitzt in den Häfen und
 //               kauft dort zusätzlich Proviant und Munition leer
 // =====================================================================
 
 import { MAP, safeZoneAt, isLand } from '../../src/world/map.js';
 import { GOODS, isCargo } from '../../src/world/economy.js';
-import { ISLANDS, ORDERS } from '../../src/config/wirtschaft.js';
+import { ISLANDS, ORDERS, MOOD } from '../../src/config/wirtschaft.js';
 import { quoteBuy, quoteSell } from './werkstatt.mjs';
 
-export const GOALS = ['handel', 'blockade', 'markt', 'auftrag', 'ueberfall', 'alles'];
+export const GOALS = ['handel', 'blockade', 'markt', 'auftrag', 'ueberfall', 'rum', 'alles'];
 const SUPPLIES = ['proviant', 'rundkugel', 'kettenkugel', 'kartaetsche'];
+const MOOD_GOODS = Object.keys(MOOD.perShopHour);
 
 const BUY_BELOW = 2.05;          // kauft leer, solange das Stück im Schnitt höchstens so viele Grundpreise kostet
 const SELL_ABOVE = 2.3;          // verkauft nur, wenn das Stück so viele Grundpreise bringt, der Preis bleibt also oben
@@ -42,12 +45,12 @@ export function createGuild({ goal, random, ownerOf = () => null }) {
   let prey = null;
   return {
     goal, start,
-    /** Aufgabe des i-ten Mitglieds: { role, post, blocks, ring } */
+    /** Aufgabe des i-ten Mitglieds: { role, post, blocks, ring, denies }. denies: diese Waren kauft er auf seinem Posten weg */
     job(i) {
       const raids = goal === 'ueberfall' || (goal === 'alles' && i % 2 === 0);
-      const sits = goal === 'markt' || goal === 'auftrag' || (goal === 'alles' && !raids);
+      const sits = ['markt', 'auftrag', 'rum'].includes(goal) || (goal === 'alles' && !raids);
       const n = goal === 'alles' ? i >> 1 : i;
-      return { role: raids ? 'raeuber' : sits ? 'markt' : 'handel', ring: goal === 'auftrag', post: sits ? ports[n % ports.length] : null, blocks: goal === 'blockade' || (goal === 'alles' && sits) };
+      return { role: raids ? 'raeuber' : sits ? 'markt' : 'handel', ring: goal === 'auftrag', denies: goal === 'rum' ? MOOD_GOODS : null, post: sits ? ports[n % ports.length] : null, blocks: goal === 'blockade' || (goal === 'alles' && sits) };
     },
     report(captain, ship) { members.add(captain); if (ship) ships.set(captain, ship); else ships.delete(captain); },
     has: shipId => [...ships.values()].includes(shipId) || members.has(ownerOf(shipId)),
@@ -73,10 +76,10 @@ export function createGuild({ goal, random, ownerOf = () => null }) {
   };
 }
 
-/** Proviant und Munition: alles, was da ist und bezahlt werden kann. Rückgabe: [{ item, n }] */
-export function blockadeMoves({ board, port, gold }) {
+/** Proviant und Munition (oder items): alles, was da ist und bezahlt werden kann. Rückgabe: [{ item, n }] */
+export function blockadeMoves({ board, port, gold, items = SUPPLIES }) {
   const out = [];
-  for (const item of SUPPLIES) {
+  for (const item of items) {
     let n = Math.min(board[port].prices[item].stock, 1000), cost = n > 0 ? quoteBuy(board, port, item, n) : null;
     while (n > 0 && cost > gold) { n = Math.floor(n / 2); cost = n > 0 ? quoteBuy(board, port, item, n) : null; }
     if (n > 0) { out.push({ item, n }); gold -= cost; }

@@ -14,6 +14,7 @@
 //   npm run spieler -- 48 --ausbau nie             alle Werkstätten ohne Ausbau (oder: lohnt, alles)
 //   npm run spieler -- 24 --fertig tief            jede Werkstatt ist ab dem Bau ausgebaut (breit: 6 Linien auf 3, tief: 3 auf 5)
 //   npm run spieler -- 24 --gilde 6 --gildenziel markt    dazu 6 Spieler, die sich absprechen (scripts/ki/gilde.mjs)
+//   npm run spieler -- 24 --gilde 5 --gildenziel rum      die Gilde kauft allen Inseln Rum und Zigarren weg
 //   npm run spieler -- 24 --gilde 6 --gildengold 20000    die Gilde ist schon reich, je Mitglied so viel mehr Gold
 //   npm run spieler -- 24 --gilde 6 --gildenziel ueberfall --flotte 2    jeder Räuber hat 2 Kriegskapitäne (0 bis 2)
 //   npm run spieler -- 24 --dienststufe 5          alle Angestellten sind von Anfang an da und auf Stufe 5

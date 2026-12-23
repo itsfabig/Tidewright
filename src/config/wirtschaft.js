@@ -173,7 +173,7 @@ export const ISLANDS = {
   },
   eichenholm: {
     pop: 1500, popMin: 600, popMax: 3500,
-    produce: { holz: 22, planken: 4, hanf: 8, tauwerk: 1.5, holzkohle: 4, rumpfteile: 0.5, eisenerz: 2 },
+    produce: { holz: 16, planken: 3, hanf: 8, tauwerk: 0.75, holzkohle: 4, rumpfteile: 0.3, eisenerz: 2 },
     start: {
       fisch: 0.6, getreide: 0.3, holz: 1.5, eisenerz: 2.5, hanf: 1.3, baumwolle: 1.5, zucker: 0.8, tabak: 0.5, holzkohle: 1.5, eisen: 0.3,
       planken: 1.5, tauwerk: 1.5, segeltuch: 1.1, tuch: 0.3, rumpfteile: 1.3, kanone: 0.8, werkzeug: 0.8, kleidung: 0.4, rum: 0.8, zigarren: 1.1,
@@ -181,7 +181,7 @@ export const ISLANDS = {
   },
   eisenfels: {
     pop: 1500, popMin: 600, popMax: 3500,
-    produce: { eisenerz: 9, holzkohle: 5, eisen: 6, holz: 5, rundkugel: 25, kettenkugel: 6, kartaetsche: 6, werkzeug: 1, kanone: 0.2 },
+    produce: { eisenerz: 9, holzkohle: 5, eisen: 5, holz: 5, rundkugel: 25, kettenkugel: 6, kartaetsche: 6, werkzeug: 1, kanone: 0.14 },
     start: {
       fisch: 0.8, getreide: 0.5, holz: 0.9, eisenerz: 2.5, hanf: 0.5, baumwolle: 1.7, zucker: 1.1, tabak: 0.9, holzkohle: 0.8, eisen: 1.1,
       planken: 0.8, tauwerk: 0.7, segeltuch: 1.2, tuch: 0.3, rumpfteile: 0.8, kanone: 1.3, werkzeug: 1.6, kleidung: 0.4, rum: 0.8, zigarren: 1,
@@ -197,7 +197,7 @@ export const ISLANDS = {
   },
   fischerhuk: {
     pop: 1600, popMin: 650, popMax: 3800,
-    produce: { fisch: 16, getreide: 4, hanf: 5, baumwolle: 6, tabak: 1.5, segeltuch: 2.2, tuch: 3, kleidung: 0.4, proviant: 1.5 },
+    produce: { fisch: 16, getreide: 4, hanf: 5, baumwolle: 6, tabak: 1.5, segeltuch: 1.1, tuch: 3, kleidung: 0.4, proviant: 1.5 },
     start: {
       fisch: 2.5, getreide: 1.2, holz: 0.5, eisenerz: 1.5, hanf: 0.7, baumwolle: 1.2, zucker: 1.1, tabak: 1.4, holzkohle: 0.7, eisen: 0.5,
       planken: 0.8, tauwerk: 0.8, segeltuch: 2.5, tuch: 0.6, rumpfteile: 0.8, kanone: 0.8, werkzeug: 0.7, kleidung: 0.4, rum: 1.5, zigarren: 1.2,
@@ -310,6 +310,31 @@ export const WORKSHOP = {
       },
     },
   },
+};
+
+/**
+ * Rum und Zigarren: Zusätzlich zur Bevölkerung (DEMAND) verbraucht jede laufende
+ * Werkstatt eines Spielers beides aus dem Lager der Insel. Wie gut der Hafen
+ * versorgt ist, macht die Stimmung der Insel (-1 bis 1), und die macht alle
+ * Werkstätten dort schneller oder langsamer. Eine Insel darf leer gekauft werden:
+ * Der Malus ist begrenzt, und der hohe Preis lockt Lieferanten an.
+ */
+export const MOOD = {
+  perShopHour: { rum: 4, zigarren: 3 },   // Verbrauch je laufender Werkstatt und Stunde
+  // Vorrat als Anteil am Normalbestand: ab good beste, bei normal keine, ab bad schlechteste Wirkung (die knappere Ware zählt)
+  good: 1, normal: 0.5, bad: 0.1,
+  bonus: 0.1, malus: 0.2,                 // Tempo der Werkstätten bei Stimmung 1 und -1
+  fallMinutes: 60, riseMinutes: 30,       // so lange dauert es von normal ganz nach unten und von ganz unten zurück
+  noMalus: ['brennerei', 'tabakstube'],   // sonst käme eine Insel schwer aus dem Mangel heraus
+};
+
+/**
+ * Rum an Bord: Auf See trinkt die Mannschaft eines Spielers Rum aus dem Laderaum
+ * und segelt dafür etwas schneller. Ohne Rum gibt es keinen Nachteil.
+ */
+export const SHIP_RUM = {
+  minutes: { schaluppe: 6, brigg: 4, fregatte: 3, schwer: 2 },   // so lange reicht 1 Rum
+  speed: 0.05,
 };
 
 /** Stadtaufträge (Bonus bei Mangel) und Postfahrten, siehe server/orders.mjs */

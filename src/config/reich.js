@@ -18,8 +18,8 @@ const warship = (type, extra) => ({ ...SHIP_TYPES[type].material, ...extra });
  * ports: Werften, die diesen Typ bauen (ohne Angabe: alle).
  */
 export const EMPIRE_SHIPS = {
-  klein: { name: 'Schoner', minutes: 6, material: { rumpfteile: 2, segeltuch: 10, tauwerk: 8, kanone: 1, planken: 10, holz: 40, eisen: 6 } },
-  gross: { name: 'Ostindienfahrer', minutes: 10, material: { rumpfteile: 4, segeltuch: 18, tauwerk: 14, kanone: 2, planken: 20, holz: 70, eisen: 12 } },
+  klein: { name: 'Schoner', minutes: 6, material: { rumpfteile: 3, segeltuch: 12, tauwerk: 10, kanone: 2, planken: 15, holz: 50, eisen: 8 } },
+  gross: { name: 'Ostindienfahrer', minutes: 10, material: { rumpfteile: 6, segeltuch: 22, tauwerk: 16, kanone: 3, planken: 30, holz: 90, eisen: 16 } },
   brigg: { name: 'Reichsbrigg', minutes: 10, hull: 'brigg', skill: 0.55, speed: 1.1, material: warship('brigg', { planken: 20, holz: 60, eisen: 12 }) },
   fregatte: { name: 'Reichsfregatte', minutes: 15, hull: 'fregatte', skill: 0.6, cunning: true, speed: 1.1, ports: SHIP_TYPES.fregatte.ports, material: warship('fregatte', { planken: 30, holz: 90, eisen: 20 }) },
 };
@@ -31,9 +31,9 @@ export const EMPIRE = {
     { type: 'fregatte', name: 'Leopard' },
     { type: 'brigg', name: 'Seeadler' },
   ],
-  maxSites: 4,             // so viele Schiffe baut das Reich gleichzeitig, höchstens eines je Hafen
+  maxSites: 5,             // so viele Schiffe baut das Reich gleichzeitig, höchstens eines je Hafen
   haulEvery: 1,            // Minuten, nach denen die Werft wieder Material vom Markt holt ...
-  haulShare: 0.1,          // ... höchstens so viel vom ganzen Bedarf auf einmal
+  haulShare: 0.05,         // ... höchstens so viel vom ganzen Bedarf auf einmal
   reserve: 0.5,            // so viel vom Normalbestand lässt sie den anderen übrig ...
   patience: 20,            // ... bis sie so lange gewartet hat, danach nur noch
   reserveLate: 0.2,
