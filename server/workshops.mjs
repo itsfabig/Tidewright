@@ -6,8 +6,9 @@
 // Eine Werkstatt läuft nur mit einem Verwalter oder solange der Spieler in
 // ihrem Hafen liegt (staffShops in src/crew/crew.js). Die Angestellten werden
 // zusammen mit den Werkstätten gespeichert, ihre Aktionen (crew_...) stehen
-// in crew.mjs. Ebenso die Tagesaufträge (daily.mjs), die Armee (troops.mjs) und
-// das Handelsbuch mit den Preisen, die der Spieler kennt (tradebook.mjs).
+// in crew.mjs. Ebenso die Tagesaufträge (daily.mjs), die Armee (troops.mjs),
+// das Handelsbuch mit den Preisen, die der Spieler kennt (tradebook.mjs), und der
+// gekaufte Lagerraum je Hafen (depot.mjs).
 //
 // Der Browser schickt { type: 'port', action: 'ws_...', ... }:
 //   ws_build   { kind }                    Werkstatt dieses Typs im aktuellen Hafen bauen
@@ -39,13 +40,15 @@ import { planCrew } from './crew.mjs';
 import { planDaily } from './daily.mjs';
 import { planTroops, islandOf } from './troops.mjs';
 import { planBook } from './tradebook.mjs';
+import { planDepot, planMove, fitsAboard, fitsInDepot } from './depot.mjs';
+import { depotRoom } from '../src/port/depot.js';
 import { learn, sheetOf, boardOf, realmPorts } from '../src/trade/book.js';
 import { settle as settleTroops } from '../src/army/troops.js';
 import { ARMY_RULES } from '../src/config/truppen.js';
 import { rollDaily, nextReset } from '../src/pve/daily.js';
 import { playerError } from './accounts.mjs';
 
-const { GOODS, isCargo } = Eco;
+const { GOODS } = Eco;
 const RETRY = 30000;             // ms, bis nach einem Datenbankfehler neu geladen wird
 const NOTE_EVERY = 300;          // Sekunden zwischen zwei Sammelmeldungen je Werkstatt für den Beobachter
 
@@ -118,16 +121,6 @@ function counter(profile, port, remote) {
   return (item, place) => (profile?.items ?? [])
     .filter(i => i.type === item && (place === 'hold' ? ship && i.ship === ship.id : i.port === port))
     .reduce((a, i) => a + i.quantity, 0);
-}
-
-/** Wie viel davon noch in den Laderaum passt, höchstens n */
-function fitsAboard(profile, item, n) {
-  if (!isCargo(item)) throw playerError(`${GOODS[item].name} kommt nicht in den Laderaum, nimm das Hafenlager.`);
-  const ship = activeShip(profile);
-  const aboard = (profile.items ?? []).filter(i => i.ship === ship?.id && isCargo(i.type)).reduce((a, i) => a + i.quantity, 0);
-  const fits = Math.min(n, (ship?.cargoCapacity ?? 100) - aboard);
-  if (fits <= 0) throw playerError('Der Laderaum ist voll.');
-  return fits;
 }
 
 /** Was vor dem ersten Durchgang noch fehlt, als Rat an den Spieler, oder null, wenn es losgehen kann */
@@ -214,19 +207,12 @@ function plan(all, { action, args }, { profile, port, now, timeScale, remote = f
   }
   if (action === 'ws_collect') {
     let n = check(WS.planCollect(shop, args.item, args.qty, args.from));
-    if (args.place === 'hold') {
-      n = fitsAboard(profile, args.item, n);
-    }
+    n = args.place === 'hold' ? fitsAboard(profile, args.item, n) : fitsInDepot(all.depots, profile, port, args.item, n);
     WS.takeOut(shop, args.item, n, args.from);
     return { give: { [args.place]: { [args.item]: n } }, message: `${n} ${GOODS[args.item].name} ${args.place === 'hold' ? 'in den Laderaum' : 'ins Hafenlager'} gebracht.` };
   }
   if (action === 'ws_load') {
-    const { item, to } = args, from = to === 'hold' ? 'store' : 'hold';
-    let n = Math.min(args.qty, count(item, from));
-    if (n <= 0) throw playerError(`Davon liegt nichts ${from === 'hold' ? 'im Laderaum' : 'im Hafenlager'}.`);
-    if (!isCargo(item)) throw playerError(`${GOODS[item].name} lädst du unter Ausrüstung um.`);
-    if (to === 'hold') n = fitsAboard(profile, item, n);
-    return { take: { [from]: { [item]: n } }, give: { [to]: { [item]: n } }, message: `${n} ${GOODS[item].name} ${to === 'hold' ? 'in den Laderaum' : 'ins Hafenlager'} gebracht.` };
+    return planMove(all, { items: { [args.item]: args.qty }, to: args.to }, { profile, port, remote });
   }
   if (action === 'ws_upgrade') {
     const p = check(WS.planUpgrade(shop, args.line, now, have, profile.gold, timeScale));
@@ -407,7 +393,7 @@ export function createWorkshops({ eco, blocked = () => false, portOf = () => nul
       return {
         shops: e.all.shops.map(s => ({ ...s, report: undefined, portName: portName(s.port) })),
         buildGold: WS.buildCost(e.all), now: now(), timeScale, crew: e.all.crew,
-        troops: e.all.troops,
+        troops: e.all.troops, depots: e.all.depots,
         daily: e.all.daily && { list: e.all.daily.list, until: nextReset(now()) },
         news: withReport ? e.all.shops.filter(WS.hasNews).map(s => ({ id: s.id, type: s.type, portName: portName(s.port), halt: s.halt, recipe: s.recipe, ...s.report })) : [],
       };
@@ -429,6 +415,12 @@ export function createWorkshops({ eco, blocked = () => false, portOf = () => nul
       const board = boardOf(e.all.book);
       for (const port of livePorts(e.all, here)) if (board[port]) board[port].live = true;
       return board;
+    },
+
+    /** Freie Plätze im Hafenlager. Ohne gespeicherte Stufen (Migration fehlt) gibt es keine Grenze. */
+    depotRoom(captain, profile, port) {
+      const e = entries.get(captain);
+      return e ? depotRoom(e.all.depots, profile.items, port) : Infinity;
     },
 
     /** Mannschaft des Spielers für die Anzeige */
@@ -461,7 +453,7 @@ export function createWorkshops({ eco, blocked = () => false, portOf = () => nul
         if (req.action === 'troop_seen') { e.all.troops.news = []; e.dirty = true; return {}; }
         const { profile } = await store.portState(captain);
         const all = structuredClone(e.all);
-        const planner = req.action.startsWith('crew_') ? planCrew : req.action.startsWith('daily_') ? planDaily : req.action.startsWith('troop_') ? planTroops : req.action.startsWith('book_') ? planBook : plan;
+        const planner = req.action.startsWith('crew_') ? planCrew : req.action.startsWith('daily_') ? planDaily : req.action.startsWith('troop_') ? planTroops : req.action.startsWith('book_') ? planBook : req.action.startsWith('depot_') ? planDepot : plan;
         const p = planner(all, req, { profile, port, now: now(), timeScale, remote, eco: eco(), live: livePorts(e.all, portOf(captain)) });
         const at = p.port ?? port, stock = eco().ports[at].stock, bought = Object.entries(p.buy ?? {});
         for (const [item, n] of bought) stock[item] -= n;                    // sofort reservieren

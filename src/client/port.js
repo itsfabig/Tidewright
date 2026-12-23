@@ -1,5 +1,5 @@
 // =====================================================================
-// HAFEN im Browser: Markt, Aufträge, Werft und Ausrüstung. Werkstätten
+// HAFEN im Browser: Markt, Aufträge, Werft und Ausrüstung. Lager (depot.js), Werkstätten
 // (workshop.js), Mannschaft (mannschaft.js), Kaserne (kaserne.js) und Taverne (tavern.js) bringen ihre Seiten selbst mit.
 //
 // Aufbau: Kopf (Stadt, Schiff, Gold), Navigation mit allen Orten und
@@ -19,12 +19,14 @@ import {
 } from '../port/rules.js';
 import { MAP, REALMS, islandById } from '../world/map.js';
 import { buildQuote, canBuild } from '../port/shipyard.js';
+import { depotCapacity, depotRoom, depotUsed } from '../port/depot.js';
 import { GOODS, ISLANDS, MOOD, SHIP_RUM } from '../config/wirtschaft.js';
 import { SHIP_TYPES, SHIP_RULES, insuranceCost, insurancePays, resaleValue, builtIn, insurable, freeCover, sellable } from '../config/schiffe.js';
 import { createWorkshopScreen, newsView } from './workshop.js';
 import { createCrewScreen, crewNews } from './mannschaft.js';
 import { createBarracksScreen, troopNews } from './kaserne.js';
 import { createTavernScreen, tavernNews } from './tavern.js';
+import { createDepotPage } from './depot.js';
 import { armySize, refitGoods, refitQuote, scrapGoods } from '../army/troops.js';
 import { titleOf, hintOf } from '../pve/daily.js';
 import { moodSpeed } from '../world/economy.js';
@@ -44,6 +46,7 @@ const CARGO = new Set(['nahrung', 'rohstoff', 'bauteil', 'handelsware']);
 // Orte im Hafen: [id, Name, Bild]. workshop, crew, barracks und tavern sind eigene Bildschirme (screens)
 const NAV = [
   ['market', 'Markt', '<path d="M4 9h16l-1.5-5h-13z"/><path d="M5 11h2v9H5zM17 11h2v9h-2zM7 14h10v6H7z"/>'],
+  ['depot', 'Lager', '<path d="M3 10l9-7 9 7v11H3z"/><path class="l" d="M7 13h10M7 17h10M12 13v8"/>'],
   ['jobs', 'Aufträge', '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path class="l" d="M9 8h6M9 12h6"/>'],
   ['yard', 'Werft', '<path d="M2 13h20l-3.5 7h-13z"/><path d="M11 2v9H4.5zM13 4l5.5 7H13z"/>'],
   ['equip', 'Ausrüstung', '<circle cx="7.5" cy="16" r="4.5"/><circle cx="16.5" cy="16" r="4.5"/><circle cx="12" cy="8" r="4.5"/>'],
@@ -108,6 +111,10 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
   const cargoAboard = () => itemsAt('ship').filter(i => CARGO.has(i.category)).reduce((a, i) => a + i.quantity, 0);
   const gunsOf = s => SHIP_TYPES[s.type]?.guns ?? 8;
   const cargoCap = () => remote() ? 0 : ship()?.cargoCapacity ?? 100;
+  /** Freie Plätze im Hafenlager hier. Ohne Angabe vom Server gibt es keine Grenze. */
+  const depotFree = () => data?.workshop?.depots ? depotRoom(data.workshop.depots, data.profile.items, data.port.id) : Infinity;
+  /** Erlös für n Stück hier, mit Bonus aus Stadtauftrag oder Baustelle */
+  const sellGold = (item, n) => { const m = market(item); return sellTotal(m, n) + (m.order ? Math.min(n, m.order.left) * m.order.bonus : 0) + yardBonus(m, n, m.empire); };
 
   const ask = msg => send({ type: 'port', ...msg, ...(town ? { town } : {}) });
 
@@ -153,7 +160,8 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
   function marketTop() {
     return el('div', { className: 'mk-top' },
       pick('Ansicht', [[false, 'Hier handeln'], [true, 'Handelsbuch']], prices, v => { prices = v; }),
-      remote() ? null : meter(cargoAboard(), cargoCap(), `Laderaum ${fmt(cargoAboard())}/${fmt(cargoCap())}`));
+      !remote() ? meter(cargoAboard(), cargoCap(), `Laderaum ${fmt(cargoAboard())}/${fmt(cargoCap())}`)
+        : depotFree() < Infinity ? meter(depotUsed(data.profile.items, data.port.id), depotCapacity(data.workshop.depots, data.port.id), `Hafenlager ${fmt(depotUsed(data.profile.items, data.port.id))}/${fmt(depotCapacity(data.workshop.depots, data.port.id))}`) : null);
   }
 
   /** Stimmung der Insel: Vorrat an Rum und Zigarren und was er für die Werkstätten hier bedeutet */
@@ -173,7 +181,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
 
   function marketView() {
     if (prices) return [marketTop(), boardView()];
-    const p = data.port, room = cargoCap() - cargoAboard();
+    const p = data.port, room = remote() ? depotFree() : cargoCap() - cargoAboard();       // dahin geht der Einkauf
     const own = m => count(m.item, 'port') + (CARGO.has(m.category) ? count(m.item, 'ship') : 0);
     const cats = Object.keys(CATEGORY).filter(c => data.market.some(m => m.category === c));
     if (filter !== 'alle' && filter !== 'meine' && !cats.includes(filter)) filter = 'alle';
@@ -183,12 +191,12 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       const hold = cargo ? count(m.item, 'ship') : 0, store = count(m.item, 'port');
       const buy = m.stock >= qty ? buyTotal(m, qty) : null;
       const o = m.order;            // Stadtauftrag: Bonus beim Verkauf, kein Einkauf
-      const sell = sellTotal(m, qty) + (o ? Math.min(qty, o.left) * o.bonus : 0) + yardBonus(m, qty, m.empire);
+      const sell = sellGold(m.item, qty);
       const unit = m.stock > 0 ? buyTotal(m, 1) : null;
       const trend = m.stock < m.target * 0.5 ? 'knapp' : m.stock > m.target * 1.5 ? 'reichlich' : '';
       const from = hold >= qty ? 'hold' : store >= qty ? 'store' : null;
-      const noRoom = cargo && !remote() && room < qty;
-      const no = o ? 'wird gesucht' : buy == null ? 'zu wenig da' : noRoom ? 'kein Platz' : null;
+      const noRoom = cargo && room < qty;
+      const no = o ? 'wird gesucht' : buy == null ? 'zu wenig da' : noRoom ? (remote() ? 'Lager voll' : 'kein Platz') : null;
       const mine = remote() || !cargo ? (store ? `${fmt(store)} im Lager` : '') : [hold ? `${fmt(hold)} an Bord` : '', store ? `${fmt(store)} im Lager` : ''].filter(Boolean).join(', ');
       return el('div', { className: 'mk-row' },
         el('div', { className: 'mk-name' },
@@ -373,7 +381,8 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     /** Arbeitet in dieser Stadt gerade ein Verwalter? Dann ist sie auch aus der Ferne offen */
     canVisit: id => id !== data?.port?.id && (id === data?.home || !!data?.towns.some(t => t.port === id)),
     isCargo: item => CARGO.has(GOODS[item]?.category),
-    cargoRoom: () => Math.max(0, cargoCap() - cargoAboard()), cargoCap,
+    cargoRoom: () => Math.max(0, cargoCap() - cargoAboard()), cargoCap, depotFree, sellGold, help,
+    openEquip: () => { tab = 'equip'; message = ''; render(); body.scrollTop = 0; },
     /** Ware hier als { ware: menge }: 'port' (Hafenlager) oder 'ship' (Laderaum) */
     goodsAt: where => itemsAt(where).reduce((o, i) => ({ ...o, [i.type]: (o[i.type] || 0) + i.quantity }), {}),
     /** Ware im eigenen Hafenlager eines beliebigen Hafens */
@@ -384,6 +393,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     left: (until, prefix = '') => withData(el('span', { className: 'ws-left' }, prefix + fmtLeft(until - serverNow())), { until: String(until), prefix }),
     bar: (from, until) => withData(el('div', { className: 'ws-prog' }, el('i', { style: `width:${share(from, until)}` })), { from: String(from), until: String(until) }),
   };
+  const depot = createDepotPage(ui);
   const screens = { workshop: createWorkshopScreen(ui), crew: createCrewScreen(ui), barracks: createBarracksScreen(ui), tavern: createTavernScreen(ui) };
   const enter = id => { place = id; message = ''; screens[id].open(); render(); };
   const openWorkshop = () => enter('workshop'), openTavern = view => { enter('tavern'); if (view) screens.tavern.show(view); };
@@ -623,7 +633,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       troopNews({ el, btn, act }, data.barracks?.news, () => { enter('barracks'); if (town) visit(null); }),
       tavernNews({ el, btn, act }, data.tavern?.news),
       newsView({ el, fmt, btn, act }, data.workshop?.news, openWorkshop),
-      tab === 'market' ? marketView() : tab === 'jobs' ? jobsView() : tab === 'yard' ? yardView() : equipView(),
+      tab === 'market' ? marketView() : tab === 'jobs' ? jobsView() : tab === 'yard' ? yardView() : tab === 'depot' ? depot.render() : equipView(),
     ].flat(Infinity).filter(Boolean));
     if (main.firstChild !== body) main.replaceChildren(body);
     body.scrollTop = keep;
@@ -658,7 +668,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       ...NAV.filter(([id]) => !(remote() && NAV_AWAY.has(id)) && (!screens[id] || id === 'workshop' || data[id])).map(([id, label, icon]) => {
         const b = el('button', {
           type: 'button', className: active === id ? 'on' : '', title: dot[id] || '',
-          onclick: () => { if (screens[id]) enter(id); else { place = null; tab = id; message = ''; render(); body.scrollTop = 0; } },
+          onclick: () => { if (screens[id]) enter(id); else { place = null; tab = id; message = ''; depot.reset(); render(); body.scrollTop = 0; } },
         }, el('span', {}, label), number[id] ? el('small', {}, String(number[id])) : null, dot[id] ? el('i', { className: 'port-dot' }) : null);
         if (active === id) b.setAttribute('aria-current', 'page');
         b.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>`);

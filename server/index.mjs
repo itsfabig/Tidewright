@@ -65,6 +65,7 @@ import { sanitizeTroopRequest, createTroops, islandOf } from './troops.mjs';
 import { sanitizeDailyRequest, createDaily } from './daily.mjs';
 import { createOrders, mailOffers } from './orders.mjs';
 import { sanitizeBookRequest, createNotice } from './tradebook.mjs';
+import { sanitizeDepotRequest, depotFull } from './depot.mjs';
 import { SHIP_TYPES, insuranceCost, insurancePays, resaleValue, builtIn, insurable, freeCover, sellable, randomShipName } from '../src/config/schiffe.js';
 import { EMPIRE } from '../src/config/reich.js';
 import { loadEnv } from './env.mjs';
@@ -121,6 +122,7 @@ export function sanitizePortRequest(msg) {
   if (typeof a === 'string' && a.startsWith('troop_')) return sanitizeTroopRequest(msg);
   if (typeof a === 'string' && a.startsWith('daily_')) return sanitizeDailyRequest(msg);
   if (typeof a === 'string' && a.startsWith('book_')) return sanitizeBookRequest(msg);
+  if (typeof a === 'string' && a.startsWith('depot_')) return sanitizeDepotRequest(msg);
   if (typeof a === 'string' && a.startsWith('cap_')) return sanitizeCharterRequest(msg);
   if (typeof a === 'string' && a.startsWith('ws_')) return sanitizeWorkshopRequest(msg);
   return null;
@@ -529,6 +531,13 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     if (remote) place = 'store';
     const n = Math.abs(qty);
     if (qty > 0) {
+      if (place === 'store' && Eco.isCargo(item)) {
+        const room = workshops.depotRoom(conn.captain, (await conn.store.portState(conn.captain)).profile, port);
+        if (!room) throw depotFull(port);
+        if (room < n) {
+          const err = new Error('lager'); err.player = `In deinem Hafenlager in ${islandById(port).name} ist nur noch Platz für ${room} Stück. Unter „Lager“ kannst du mehr Lagerraum kaufen.`; throw err;
+        }
+      }
       if (orders.find(port, item)) {
         const err = new Error('gesucht'); err.player = `${Eco.GOODS[item].name} wird hier dringend gesucht. Die Stadt gibt nichts davon ab.`; throw err;
       }
@@ -638,7 +647,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     // town: Stadt, in der ein Verwalter den Spieler vertritt. Sein Schiff bleibt, wo es ist.
     const remote = msg.town != null && msg.town !== conn.port, port = remote ? msg.town : conn.port;
     if (remote && !workshops.townsOf(captain).some(t => t.port === port)) return reply({ error: 'In dieser Stadt arbeitet gerade kein Verwalter für dich.', left: true });
-    if (remote && !/^(view|trade|cap_.+|ws_.+|crew_.+|book_.+)$/.test(req.action)) return reply({ error: 'Das geht nur in dem Hafen, in dem dein Schiff liegt.' });
+    if (remote && !/^(view|trade|cap_.+|ws_.+|crew_.+|book_.+|depot_.+)$/.test(req.action)) return reply({ error: 'Das geht nur in dem Hafen, in dem dein Schiff liegt.' });
     conn.busy = true;
     try {
       let res;
@@ -647,9 +656,9 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
       else if (req.action.startsWith('ship_')) res = await shipAction(conn, req);
       else if (req.action === 'mail' || req.action === 'mail_drop') res = mailAction(conn, req);
       else if (req.action.startsWith('cap_')) res = await charters.action(conn.store, captain, req, { port, name: who(conn), remote });
-      else if (/^(ws|crew|daily|troop|book)_/.test(req.action)) {
+      else if (/^(ws|crew|daily|troop|book|depot)_/.test(req.action)) {
         // Mannschaft, Tagesaufträge und Armee hängen am eigenen Schiff, nicht an der gezeigten Stadt
-        const here = /^(ws|book)_/.test(req.action) ? { port, remote } : { port: conn.port };
+        const here = /^(ws|book|depot)_/.test(req.action) ? { port, remote } : { port: conn.port };
         res = await workshops.action(conn.store, captain, req, { ...here, name: who(conn) });
         if (req.action === 'ws_seen') conn.report = false;
         if (/^ws_(build|type|set|upgrade|close)$/.test(req.action)) {

@@ -18,6 +18,7 @@ import { SHIP_RUM } from '../../src/config/wirtschaft.js';
 import { sailTo, courseTo, helm, fleeCourse, wayTo, nearestHaven, seaMiles } from '../../src/world/nav.js';
 import { SHIP_TYPES, insuranceCost, insurable, builtIn } from '../../src/config/schiffe.js';
 import { provisionsNeeded } from '../../src/port/rules.js';
+import { depotRoom, nextDepot } from '../../src/port/depot.js';
 import * as WS from '../../src/craft/workshop.js';
 import * as Crew from '../../src/crew/crew.js';
 import * as Plan from './werkstatt.mjs';
@@ -192,7 +193,17 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
     return part;
   }
 
+  /** Hafenlager: Lagerraum kaufen, solange die Ware nicht passt und das Gold locker reicht. Rückgabe: so viel passt hinein, höchstens n */
+  async function makeRoom(n) {
+    const port = view.port.id;
+    if (!view.workshop.depots) return n;
+    for (let next; depotRoom(view.workshop.depots, view.profile.items, port) < n && (next = nextDepot(view.workshop.depots, port)) && view.profile.gold > next.gold * 3;) {
+      if (await act({ action: 'depot_buy', level: next.level }, 'lagerraum') == null) break;
+    }
+    return Math.min(n, depotRoom(view.workshop.depots, view.profile.items, port));
+  }
   async function buy(item, n, place = 'hold', kind = 'einkauf') {
+    if (place === 'store' && isCargo(item)) n = await makeRoom(n);
     n = Math.min(n, 1000, place === 'hold' ? room() : 1000);
     if (n < 1) return 0;
     const d = await act({ action: 'trade', item, qty: n, place }, kind);
