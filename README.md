@@ -60,8 +60,11 @@ So spielt es sich:
 - **Postfahrten:** Unter *Aufträge* nimmst du Post zu einer anderen Insel mit. Das bringt wenig Gold, braucht aber weder Ware noch Startgeld. Bezahlt wird beim Einlaufen am Ziel, nach einer Niederlage ist die Post weg. Aufträge und Post liegen im Speicher des Servers und sind nach einem Neustart weg.
 - **Erste Schritte:** Neue Kapitäne sehen im Hafen und auf See immer den nächsten Schritt und im Hafen eine Fuhre, die sich gerade lohnt. Mit *Ausblenden* im Hafen ist die Einführung weg.
 - **Notration:** Ist der Proviant im Hafen ausverkauft und hast du selbst nicht genug, kannst du trotzdem auslaufen. Die Hafenbehörde gibt dir für 12 Gold pro Stück genau das Fehlende, teurer als am Markt. Es reicht nur für diese Ausfahrt und lässt sich nicht einlagern oder verkaufen.
-- **Schiffsverlust:** Wirst du besiegt, ist dein Schiff mit allem an Bord weg. Dein erstes Schiff ist kostenlos versichert, beim Verlust gibt es 60 % des Kaufpreises (2.100 Gold). Weitere Schiffe versicherst du in der Werft für 15 % des Kaufpreises. Wer kein Schiff mehr hat, bekommt in Port Royal kostenlos eine Schaluppe mit etwas Munition und Proviant.
-- **Neue Schiffe:** Die Werft verkauft Schaluppe (500 Gold), Brigg (1.500, größter Laderaum), Fregatte (3.500) und schwere Fregatte (9.000). Fregatten bauen nur Port Royal und Eichenholm. Du kannst bis zu fünf Schiffe besitzen und zwischen ihnen wechseln. Preise und Werte stehen in `src/config/schiffe.js`.
+- **Schiffsverlust:** Wirst du besiegt, ist dein Schiff mit allem an Bord weg. Dein erstes Schiff ist kostenlos versichert, beim Verlust gibt es 60 % des Werts (2.100 Gold). Weitere Schiffe versicherst du in der Werft für 15 % des Werts. Wer kein Schiff mehr hat, bekommt in Port Royal kostenlos eine Schaluppe mit etwas Munition und Proviant.
+- **Neue Schiffe:** Die Werft baut Schaluppe (Wert 500 Gold), Brigg (1.500, größter Laderaum), Fregatte (3.500) und schwere Fregatte (9.000). Fregatten bauen nur Port Royal und Eichenholm. Du kannst bis zu fünf Schiffe besitzen und zwischen ihnen wechseln. Zahlen stehen in `src/config/schiffe.js`.
+  - **Echtes Material:** Jeder Neubau braucht Rumpfteile, Segeltuch, Tauwerk und Kanonen. Was in deinem Hafenlager oder Laderaum liegt, wird zuerst verbaut. Den Rest kauft die Werft auf dem Markt der Insel, 15 % teurer, und dort fehlt es dann. Der Preis schwankt also mit den Lagern.
+  - **Material fehlt:** Hat auch der Markt zu wenig, kann die Werft nicht bauen. Sie zeigt, was fehlt und wo es das gibt.
+  - **Reparaturen:** Je 10 % Schaden brauchen Schaluppen 1, Briggs und Fregatten 2 und schwere Fregatten 3 Planken (Rumpf) oder Segeltuch (Takelage). Mit Konto braucht das Migration 12.
 - **Vier Schiffsformen:** Schaluppe (ein Mast mit großem Gaffelsegel, flach), Brigg (zwei Masten, bauchig), Fregatte (drei Masten) und schwere Fregatte (drei Masten, hoher Rumpf) sind schon von Weitem zu unterscheiden, und man sieht so viele Kanonen, wie das Schiff trägt. Treffer rechnen mit der echten Form. Je weniger Masten, desto mehr hält jeder aus und desto mehr fehlt, wenn er fällt: Ohne Mast wird nur noch langsam gerudert.
 - **Waren und Ketten:** 24 Waren in drei Produktionsketten: Schiffbau (Holz → Planken → Rumpfteile, Hanf → Tauwerk und Segeltuch), Eisen (Erz und Holzkohle → Eisen → Kanonen, Werkzeug, Munition) und Genuss (Baumwolle → Tuch → Kleidung, Zucker → Rum, Tabak → Zigarren). Jede Insel hat Schwerpunkte, jeden Rohstoff gibt es auf mindestens zwei Inseln.
 - **Werkstätten:** *Werkstätten* in der Navigation des Hafens zeigt deine Betriebe. Es gibt fünf Handwerke: Sägewerk, Schmiede, Weberei, Brennerei und Tabakstube. Jede Werkstatt kann nur die Rezepte ihres Handwerks und darf in jedem Hafen stehen. Du kannst bis zu drei führen (250, 750 und 2.000 Gold). Ob sich ein Ort lohnt, zeigt die Anzeige „Holz hier: billig, Planken hier: gefragt“.
@@ -274,6 +277,7 @@ src/
     ai.js               KI-Gegner, liefert Kommandos wie ein Spieler
   port/
     rules.js            Hafen-Regeln (Preisformel, Reparatur, Seetüchtigkeit), gleiche Zahlen wie in der Datenbank
+    shipyard.js         Schiffbau: eigenes Material, Einkauf der Werft und Preis eines Neubaus
   world/                Offene Welt, ohne DOM (Server, Browser und Bots nutzen sie)
     map.js              Karte: fünf Inseln, Häfen, Ausfahrten, Schutzzonen, Land
     nav.js              Navigation: Kurs um Land und gegen den Wind (Kreuzen), Seeweg um Inseln, Flucht
@@ -285,7 +289,7 @@ src/
     kapitaene.js        Freie Kapitäne: wer unterwegs ist, Heuer, Ausrüstung
     mannschaft.js       Angestellte: Aufgaben, Löhne, Stufen, Perks, Freischaltung, Flotte
     wetter.js           Wetter: Sturmstufen, Flaute, Häufigkeit, Schäden, Notmast
-    schiffe.js          Schiffe der Spieler: Preise, Laderaum, Versicherung
+    schiffe.js          Schiffe der Spieler: Wert, Baumaterial, Laderaum, Versicherung
   craft/
     workshop.js         Werkstatt-Regeln: Dauerproduktion, Verwalter, Ausbau in Stufen, Standortanzeige
   crew/
@@ -362,6 +366,7 @@ test/fernzugriff.test.js Tests für Städte mit Verwalter: Handel, Kapitäne und
 test/port.test.js       Tests für Markt, Laderaum, Werft, Ausrüstung und Fahrten
 test/net.test.js        Tests der Spieluhr: gleichmäßige Fahrt trotz unregelmäßiger Snapshots
 test/pirates.test.js    Tests für Rümpfe und Piratenstufen
+test/schiffbau.test.js  Tests für Neubau und Reparatur aus echtem Material
 test/ships.test.js      Tests für Schiffsverlust, Versicherung und Werft
 test/orders.test.js     Tests für Stadtaufträge, Postfahrten und Einführung
 test/workshop.test.js   Tests für Warenliste, Rezepte, Werkstatt (Regeln, Speicher-Konto, Server) und Händlerrouten

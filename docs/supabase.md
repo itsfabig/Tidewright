@@ -220,6 +220,18 @@ Damit angemeldete Spieler in der Stadt ihres Verwalters aus der Ferne handeln k�
 
 Ohne sie läuft das Spiel weiter. Die Stadt lässt sich dann ansehen, beim Handeln dort kommt aber ein Hinweis auf diese Migration. Gäste haben alles sofort.
 
+## Migration 12 einspielen: Schiffe aus echtem Material
+
+Die Migration bucht eigenes Baumaterial und den Schiffskauf angemeldeter Spieler in einem Schritt, damit auch bei einem Absturz nichts verloren geht. Außerdem brauchen große Schiffe damit bei der Reparatur mehr Planken und Segeltuch. Spielstände bleiben unverändert. Voraussetzung sind die Migrationen 1 bis 9.
+
+1. Neueste Dateien holen (**Fetch origin** bzw. **Pull origin**).
+2. Inhalt von `supabase/migrations/20261230000000_schiffbau.sql` komplett kopieren.
+3. Im Supabase-Dashboard **SQL Editor** → **New query**, einfügen, **Run**.
+4. Unten sollte **Success. No rows returned** stehen.
+5. Den Spielserver neu starten.
+
+Ohne sie läuft das Spiel weiter. Eigenes Baumaterial bucht der Server dann in mehreren Schritten statt in einem ab, und Reparaturen verbrauchen so viel wie früher. Gäste haben alles sofort.
+
 ### So spielt sich die offene Welt
 
 - **Fünf Inseln** mit eigenem Charakter: Port Royal (Hauptstadt: Rum, Zigarren, Kleidung, Proviant), Eichenholm (Holz, Planken, Hanf, Holzkohle, Rumpfteile), Eisenfels (Erz, Eisen, Kanonen, Werkzeug, Kugeln), Zuckerbucht (Zucker, Tabak, Baumwolle, Getreide, Tuch) und Fischerhuk (Fisch, Getreide, Segeltuch, Tuch, Proviant). Von Rand zu Rand segelt man etwa 5 bis 10 Minuten.
@@ -230,8 +242,8 @@ Ohne sie läuft das Spiel weiter. Die Stadt lässt sich dann ansehen, beim Hande
 - **Markt:** Handelswaren (Nahrung, Rohstoffe, Bauteile, Luxus) kommen in den **Laderaum** (100 Stück bei der Fregatte). Munition und Proviant kommen ins Hafenlager und von dort mit **Ausrüstung** an Bord. Die **Preistafel** zeigt die Preise aller Häfen.
 - **NPC-Händler** fahren Waren nach Gewinn, auch Kugeln und Proviant, fliehen vor Gefahr in die Schutzzonen, werfen notfalls Ladung über Bord und streichen die Flagge. Kleine **Piraten** kreuzen in der Kartenmitte, starke am Kartenrand.
 - **Beute:** Ein besiegtes Schiff hinterlässt Kisten mit einem Teil seiner Ladung (gestrichene Flagge mehr, versenkt weniger). Segle darüber, um sie einzusammeln. Für Piraten gibt es je nach Stufe 110 bis 820 Gold Kopfgeld.
-- **Werft und Ausrüstung** gibt es in jedem Hafen. Fehlendes Material wird zum Preis der Insel gekauft.
-- **Niederlage:** Dein Schiff ist verloren, mit allem an Bord. War es versichert, bekommst du 60 % des Kaufpreises. Ohne weiteres Schiff wartet in Port Royal kostenlos eine Schaluppe. Wer mitten im Gefecht das Spiel verlässt, lässt sein Schiff noch 30 Sekunden in der Welt.
+- **Werft und Ausrüstung** gibt es in jedem Hafen. Neue Schiffe entstehen aus Rumpfteilen, Segeltuch, Tauwerk und Kanonen: Du bringst sie mit, oder die Werft kauft sie mit 15 % Aufschlag auf dem Markt. Auch für Reparaturen wird Fehlendes am Markt gekauft.
+- **Niederlage:** Dein Schiff ist verloren, mit allem an Bord. War es versichert, bekommst du 60 % seines Werts. Ohne weiteres Schiff wartet in Port Royal kostenlos eine Schaluppe. Wer mitten im Gefecht das Spiel verlässt, lässt sein Schiff noch 30 Sekunden in der Welt.
 - **Notversorgung:** Wer weniger als 50 Gold hat und nicht auslaufen kann, bekommt bei der Hafenbehörde kostenlos Rumpf und Takelage bis 25 %, Mindestbesatzung und Proviant für eine Fahrt.
 - **Notration:** Ist im Hafen zu wenig Proviant da und hast du selbst nicht genug, kannst du mit einer Notration auslaufen. Sie kostet 12 Gold pro fehlendem Proviant (wer weniger hat, zahlt, was er hat), reicht nur für diese eine Ausfahrt und lässt sich weder einlagern noch verkaufen. Preis: `rationPrice` in `src/port/rules.js`.
 - **Gäste** (ohne Konto) spielen genauso, nur wird nichts gespeichert.

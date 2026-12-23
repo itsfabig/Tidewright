@@ -21,7 +21,7 @@ import * as WS from '../../src/craft/workshop.js';
 import * as Crew from '../../src/crew/crew.js';
 import * as Plan from './werkstatt.mjs';
 import { blockadeMoves, marketMoves } from './gilde.mjs';
-import { manageCrew, veterans } from './mannschaft.mjs';
+import { manageCrew, veterans, yardPrice } from './mannschaft.mjs';
 
 /**
  * Spielstile. on/off: Minuten online und offline im Wechsel. dwell: Sekunden im Hafen.
@@ -402,7 +402,14 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
 
   /** Reparieren, Mannschaft, Proviant, Munition und bei Bedarf ein besseres, versichertes Schiff */
   async function fitOut() {
-    for (const [kind, min] of [['hull', 80], ['rig', 80]]) if (ship()[kind] < min) await act({ action: 'repair', kind, pct: 100 - ship()[kind] }, 'reparatur');
+    for (const [kind, min] of [['hull', 80], ['rig', 80]]) {
+      if (ship()[kind] >= min) continue;
+      // Reicht das Gold nicht für alles, flickt er so viel, wie er bezahlen kann
+      const m = view.market.find(r => r.item === (kind === 'hull' ? 'planken' : 'segeltuch'));
+      const perPct = 1 + SHIP_TYPES[ship().type].repair / 10 * m.base * (m.target / Math.max(1, m.stock)) ** 0.6 * 1.3;
+      const pct = Math.min(100 - ship()[kind], Math.floor(view.profile.gold / perPct));
+      if (pct > 0) await act({ action: 'repair', kind, pct }, 'reparatur');
+    }
     if (ship().crew < ship().crewMax) await act({ action: 'hire', count: ship().crewMax - ship().crew });
     const want = [['proviant', guild?.blocks ? ship().provisionsCapacity : provisionsNeeded(ship().crewMax) * 2]];
     want.push(['rundkugel', Math.round(ship().ammoCapacity * (S.hunts ? 0.55 : 0.3))], ['kettenkugel', Math.round(ship().ammoCapacity * 0.12)]);
@@ -414,7 +421,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
     }
     // Schaluppe nur, solange es nicht für mehr reicht
     const next = guild?.role === 'raeuber' ? ['schwer', 'fregatte', 'brigg'] : S.hunts ? ['fregatte', 'brigg'] : ['brigg'];
-    const type = next.find(t => builtIn(t, view.port.id) && view.profile.gold > SHIP_TYPES[t].price * 1.15 + 500);
+    const type = next.find(t => builtIn(t, view.port.id) && view.profile.gold > yardPrice(view, t) + insuranceCost(t) + 500);
     const better = type && (S.hunts ? HULLS.indexOf(type) > HULLS.indexOf(ship().type) : SHIP_TYPES[type].cargoCapacity > ship().cargoCapacity);
     if (better && view.profile.ships.length < 5 && !total(hold()) && S.maxCargo !== 40) {
       const paid = await act({ action: 'ship_buy', shipType: type }, 'schiffe');

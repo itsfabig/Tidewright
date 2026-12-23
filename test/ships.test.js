@@ -9,6 +9,8 @@ import * as Sim from '../src/sim/index.js';
 import { createMemoryAccounts, playerError } from '../server/accounts.mjs';
 import { startServer, sanitizePortRequest } from '../server/index.mjs';
 import { SHIP_TYPES, SHIP_RULES, insuranceCost, insurancePays, resaleValue, insurable, freeCover } from '../src/config/schiffe.js';
+import { buildQuote } from '../src/port/shipyard.js';
+import { marketRow } from '../src/world/economy.js';
 import { islandById } from '../src/world/map.js';
 
 const player = async (gold = 20000) => {
@@ -104,12 +106,14 @@ async function withGuest(fn) {
 }
 
 test('Im Netzwerk: neues Schiff segelt mit eigenem Rumpf, nach dem Untergang bleibt die alte Fregatte', async () => {
-  await withGuest(async ({ ask, sail, next, ship, sink, purse }) => {
+  await withGuest(async ({ server, ask, sail, next, ship, sink, purse }) => {
     purse(5000);
+    // 5 Segeltuch liegen vom Start an im Hafenlager
+    const rest = 5000 - buildQuote('brigg', item => (item === 'segeltuch' ? 5 : 0), item => marketRow(server.world.economy, 'port_royal', item)).gold;
     let r = await ask({ action: 'ship_buy', shipType: 'brigg' });
-    assert.equal(r.profile.gold, 3500);
+    assert.equal(r.profile.gold, rest);
     r = await ask({ action: 'ship_insure' });
-    assert.equal(r.profile.gold, 3500 - insuranceCost('brigg'));
+    assert.equal(r.profile.gold, rest - insuranceCost('brigg'));
     const gold = r.profile.gold;
     assert.equal((await sail()).error, undefined);
     assert.deepEqual([ship().hull, ship().crewMax, ship().gunsFitted, ship().speedMul], ['brigg', 140, 6, 1.05]);
