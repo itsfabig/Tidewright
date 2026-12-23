@@ -1,14 +1,15 @@
 // =====================================================================
 // TAVERNE: eigener Bildschirm für die freien Kapitäne.
 //
-// Zwei Ansichten: "Kapitäne" (wer gerade hier liegt, dazu der Auftrag für
-// eine Fahrt) und "Deine Fahrten". port.js öffnet ihn, hält die Daten vom
+// Drei Ansichten: "Kapitäne" (wer gerade hier liegt, dazu der Auftrag für
+// eine Fahrt), "Deine Fahrten" und "Gerüchte" (Preise anderer Häfen). port.js öffnet ihn, hält die Daten vom
 // Server und schickt die Aktionen. Preise und Fahrtzeiten rechnet der
 // Server, hier wird nur gezeichnet und der Erlös am Ziel geschätzt.
 // Der Rahmen (ws-...) ist derselbe wie bei den Werkstätten.
 // =====================================================================
 
-import { GOODS } from '../config/wirtschaft.js';
+import { GOODS, ISLANDS } from '../config/wirtschaft.js';
+import { BOOK_RULES, SOURCES } from '../trade/book.js';
 import { dangerLabel, purseFor } from '../config/kapitaene.js';
 import { buyTotal, sellTotal, yardBonus } from '../port/rules.js';
 import { tavernScene, portrait } from './tavernart.js';
@@ -40,7 +41,8 @@ export function createTavernScreen(ui) {
 
   const tavern = () => ui.data().tavern;
   const here = () => ui.data().port?.id;
-  const portName = id => ui.data().board?.[id]?.name ?? id;
+  const { portName } = ui;
+  const known = id => ui.data().board?.[id] ?? null;
   const captain = () => tavern().captains.find(c => c.id === chosen) ?? null;
   const goods = items => Object.entries(items).map(([i, n]) => `${fmt(n)} ${good(i)}`).join(', ');
   const change = fn => () => { fn(); ui.clearMessage(); ui.render(); };
@@ -74,7 +76,7 @@ export function createTavernScreen(ui) {
   const orderFor = (port, item) => ui.data().orders.find(o => o.port === port && o.item === item);
   /** Sucht die Werft dort diese Ware? Dann gibt es einen Aufschlag */
   const yardAt = (port, item) => { const e = ui.data().empire, s = e?.sites.find(x => x.port === port); return s && { left: s.left[item] ?? 0, bonus: e.bonus }; };
-  /** Marktzeile einer Ware in einem anderen Hafen, nach der Preistafel */
+  /** Marktzeile einer Ware in einem anderen Hafen, nach dem Handelsbuch. null: Die Preise dort kennt der Spieler nicht */
   function marketAt(port, item) {
     const p = ui.data().board?.[port]?.prices[item];
     return p ? { item, base: GOODS[item].base, stock: p.stock, target: p.target, order: orderFor(port, item) } : null;
@@ -88,11 +90,13 @@ export function createTavernScreen(ui) {
     const m = leg.market(item);
     return !m || m.order ? 0 : Math.min(1000, Math.floor(m.stock));
   }
-  /** Erlös am Ziel, geschätzt mit den Preisen von jetzt */
+  /** Erlös am Ziel, geschätzt nach dem Handelsbuch */
   function proceeds(dest, item, n) {
     const m = marketAt(dest, item), o = m?.order;
     return m && n ? sellTotal(m, n) + (o ? Math.min(n, o.left) * o.bonus : yardBonus(m, n, yardAt(dest, item))) : 0;
   }
+  /** Wie alt sind die Preise, mit denen gerechnet wird? */
+  const basis = id => (known(id)?.live ? 'mit den Preisen von jetzt' : `mit Preisen ${ui.since(known(id))}`);
   const income = leg => Object.entries(allOf(leg.cargo)).reduce((a, [i, n]) => a + proceeds(leg.to, i, n), 0);
   const purchase = leg => Object.entries(leg.cargo.market).reduce((a, [i, n]) => a + buyTotal(leg.market(i), n), 0);
 
@@ -101,11 +105,11 @@ export function createTavernScreen(ui) {
     const set = v => { const k = Math.max(0, Math.min(max, Math.round(v) || 0)); if (k) cargo[src][item] = k; else delete cargo[src][item]; ui.clearMessage(); ui.render(); };
     const input = el('input', { type: 'number', inputMode: 'numeric', min: 0, max, step: 1, value: String(n), disabled: ui.busy() || !max, ariaLabel: `Menge ${good(item)}` });
     input.addEventListener('change', () => set(Number(input.value)));
-    const m = leg.market(item), there = proceeds(leg.to, item, 10) / 10, cost = src === 'market' && have >= 10 ? buyTotal(m, 10) / 10 : null;
+    const m = leg.market(item), there = known(leg.to) ? proceeds(leg.to, item, 10) / 10 : null, cost = src === 'market' && have >= 10 ? buyTotal(m, 10) / 10 : null;
     const price = x => x.toLocaleString('de-DE', { maximumFractionDigits: 1 });
     return el('div', { className: `ws-row${n ? ' tv-picked' : ''}` },
       el('span', {}, el('b', {}, good(item)),
-        el('small', {}, `${fmt(have)} da`, cost != null ? ` · ${leg.id === 'out' ? 'hier' : 'dort'} ${price(cost)} G` : '', leg.id === 'out' ? ' · dort ' : ' · hier ', el('span', { className: cost == null ? '' : there > cost ? 'good' : 'poor' }, `${price(there)} G`))),
+        el('small', {}, `${fmt(have)} da`, cost != null ? ` · ${leg.id === 'out' ? 'hier' : 'dort'} ${price(cost)} G` : '', leg.id === 'out' ? ' · dort ' : ' · hier ', there == null ? 'unbekannt' : el('span', { className: cost == null ? '' : there > cost ? 'good' : 'poor' }, `${price(there)} G`))),
       el('span', { className: 'ws-acts' }, input,
         btn('Max', () => set(max), { cls: 'plain', disabled: !max || n === max }),
         n ? btn('×', () => set(0), { cls: 'plain', title: `${good(item)} weglassen` }) : null));
@@ -123,7 +127,8 @@ export function createTavernScreen(ui) {
       el('h3', {}, `${out ? round ? 'Ladung hin' : 'Ladung' : `Ladung zurück nach ${portName(leg.to)}`} (${fmt(total(allOf(leg.cargo)))} von ${fmt(c.cap)})`),
       out && round ? el('p', { className: 'hint' }, 'Ohne Ladung segelt das Schiff leer hin und holt nur die Ware für die Rückfahrt.') : null,
       box('hold', 'Aus deinem Laderaum', own('hold')), box('store', out ? 'Aus deinem Hafenlager' : `Aus deinem Hafenlager in ${where}`, own('store')),
-      box('market', out ? 'Frisch vom Markt, auf deine Kosten' : `Vom Markt in ${where}, Bestand und Preis von jetzt`, shown),
+      box('market', out ? 'Frisch vom Markt, auf deine Kosten' : known(leg.from) ? `Vom Markt in ${where}, Bestand und Preis ${ui.since(known(leg.from))}` : '', shown),
+      out || known(leg.from) ? null : el('p', { className: 'hint' }, `Was es in ${where} zu kaufen gibt, weißt du nicht. `, btn('In der Taverne nachfragen', () => show('rumors'), { cls: 'plain' })),
       market.length > SHOWN ? el('p', {}, btn(all[leg.id] ? 'Weniger zeigen' : `Alle ${market.length} Waren zeigen`, change(() => { all[leg.id] = !all[leg.id]; }), { cls: 'plain' })) : null);
   }
 
@@ -142,7 +147,7 @@ export function createTavernScreen(ui) {
     const offer = id => (round ? c.quotes[id].round : c.quotes[id]), q = offer(to);
     const n = total(allOf(cargo)), m = back ? total(allOf(backCargo)) : 0;
     const goodsGold = purchase(out), purse = back ? purseFor(purchase(back)) : 0, sum = q.price + goodsGold + purse;
-    const earned = (sell ? income(out) : 0) + (back && backSell ? income(back) : 0);
+    const earned = (sell ? income(out) : 0) + (back && backSell ? income(back) : 0), blind = sell && n > 0 && !known(to);
     const full = tavern().mine.length >= tavern().max;
     const why = !c.fit ? 'Das Schiff wird noch repariert' : q.missing ? 'Hier fehlt Proviant für die Fahrt' : full ? `Schon ${tavern().max} Fahrten unterwegs` : round && !m ? 'Erst Ladung für die Rückfahrt wählen' : !round && !n ? 'Erst Ladung wählen' : n > c.cap || m > c.cap ? 'Zu viel Ladung' : ui.gold() < sum ? `Kostet ${fmt(sum)} G, zu wenig Gold` : null;
     const line = (label, value, cls = '') => el('div', { className: `tv-line ${cls}` }, el('span', {}, label), el('b', {}, value));
@@ -157,7 +162,7 @@ export function createTavernScreen(ui) {
       tavern().oneWay ? null : pickOne([[false, 'Nur hin'], [true, 'Hin und zurück']], round, v => { round = v; }),
       el('div', { className: 'tv-ports' }, ports.map(id => el('button', {
         type: 'button', className: `tv-port${id === to ? ' on' : ''}`, ariaPressed: String(id === to), disabled: ui.busy(), onclick: change(() => { if (id !== to) backCargo = emptyBack(); to = id; }),
-      }, el('b', {}, portName(id)), el('span', {}, `${fmt(offer(id).price)} G`),
+      }, el('b', {}, portName(id).replace('erbucht', 'er\u00adbucht')), el('span', {}, `${fmt(offer(id).price)} G`),
       el('small', {}, minutes(offer(id).seconds), ' · ', el('span', { className: offer(id).danger ? 'poor' : 'good' }, dangerLabel(offer(id).danger)))))),
       el('div', { className: 'ws-cols' }, el('div', {}, legs.map(leg => cargoView(c, leg))),
         el('section', {},
@@ -174,7 +179,8 @@ export function createTavernScreen(ui) {
           goodsGold ? line('Ware vom Markt', `${fmt(goodsGold)} G`) : null,
           purse ? line(`Einkaufsgeld für ${portName(to)}`, `${fmt(purse)} G`) : null,
           line('Zusammen', `${fmt(sum)} G`, 'sum'),
-          earned ? line(round ? 'Erlös, geschätzt' : `Erlös in ${portName(to)}, geschätzt`, `${fmt(earned)} G`, earned > sum ? 'good' : 'poor') : null,
+          earned && !blind ? line(round ? 'Erlös, geschätzt' : `Erlös in ${portName(to)}, geschätzt`, `${fmt(earned)} G`, earned > sum ? 'good' : 'poor') : null,
+          blind ? el('p', { className: 'hint' }, `Was der Verkauf bringt, ist ungewiss: Die Preise in ${portName(to)} kennst du nicht.`) : earned ? el('p', { className: 'hint' }, `Gerechnet ${basis(to)}. Bei der Ankunft kann es anders aussehen.`) : null,
           purse ? el('p', { className: 'hint' }, 'Im Einkaufsgeld steckt etwas Reserve, falls die Preise steigen. Was übrig bleibt, bekommst du nach dem Einkauf zurück.') : null,
           el('p', { className: 'hint' }, `Von der Heuer samt Ausrüstung gehen ${fmt(q.advance)} G als Anzahlung an ${c.name}. ${fmt(q.rest)} G hebt der Wirt auf und zahlt sie ${round ? 'nach der Rückkehr' : 'bei der Ankunft'} aus. Geht das Schiff verloren, bekommst du sie zurück, die Ladung ist aber weg.`),
           el('div', { className: 'tv-go' }, btn(why ?? `Anheuern für ${fmt(sum)} G`, () => { hiring = true; act({ action: 'cap_hire', captain: c.id, to, cargo, sell, back: round ? { cargo: backCargo, sell: backSell } : null, max: sum }); }, { disabled: !!why })))));
@@ -197,6 +203,26 @@ export function createTavernScreen(ui) {
       el('p', { className: 'hint' }, `Du kannst bis zu ${tavern().max} Fahrten gleichzeitig in Auftrag geben. Auf der Seekarte sind deine Kapitäne grün.`));
   }
 
+  // ------------------------------------------------------------ Gerüchte
+
+  /** Der Wirt verkauft die Preise von jetzt aus einem anderen Hafen. Was man am wenigsten kennt, steht oben */
+  function rumorsView() {
+    const gold = BOOK_RULES.rumorGold, poor = ui.gold() < gold;
+    const age = id => (known(id) ? ui.ageOf(known(id)) : Infinity);
+    const ports = Object.keys(ISLANDS).filter(id => !known(id)?.live).sort((a, b) => (age(a) === age(b) ? 0 : age(b) - age(a)));
+    return el('div', { className: 'ws-paper' },
+      el('p', {}, `Seeleute reden gern. Für ${gold} Gold erzählt dir der Wirt, was in einem anderen Hafen gerade im Lager liegt und was es kostet. Du findest die Preise danach im Markt unter „Handelsbuch“.`),
+      ports.map(id => {
+        const b = known(id);
+        return el('div', { className: 'ws-row' },
+          el('span', {}, el('b', {}, portName(id)),
+            el('small', {}, b ? `Dein Stand: ${ui.since(b)}, ${SOURCES[b.by]}` : 'Preise unbekannt'),
+            el('small', {}, `Stellt her: ${Object.keys(ISLANDS[id].produce).map(good).join(', ')}`)),
+          btn(`Zuhören (${gold} G)`, () => act({ action: 'book_rumor', port: id }), { disabled: poor }));
+      }),
+      ports.length ? null : el('p', { className: 'hint' }, 'Du hast überall eigene Leute und weißt mehr als der Wirt.'));
+  }
+
   // ------------------------------------------------------------ Rahmen
 
   return {
@@ -211,10 +237,10 @@ export function createTavernScreen(ui) {
       const c = view === 'captains' ? captain() : null;
       title.replaceChildren(el('h2', {}, 'Taverne'), el('p', {}, `${ui.data().port?.name} · ${t.captains.length === 1 ? 'ein freier Kapitän' : `${t.captains.length || 'keine'} freie Kapitäne`}`));
       page.replaceChildren(
-        el('div', { className: 'ws-views', role: 'tablist' }, [['captains', 'Kapitäne'], ['voyages', `Deine Fahrten${t.mine.length ? ` (${t.mine.length})` : ''}`]].map(([id, label]) => el('button', {
+        el('div', { className: 'ws-views', role: 'tablist' }, [['captains', 'Kapitäne'], ['voyages', `Deine Fahrten${t.mine.length ? ` (${t.mine.length})` : ''}`], ['rumors', 'Gerüchte']].map(([id, label]) => el('button', {
           type: 'button', role: 'tab', ariaSelected: String(view === id), className: view === id ? 'on' : '', onclick: () => show(id),
         }, label))),
-        t.unavailable ? el('div', { className: 'ws-paper' }, el('p', { className: 'ws-note' }, t.unavailable)) : view === 'voyages' ? voyagesView() : c ? orderView(c) : listView());
+        view === 'rumors' ? rumorsView() : t.unavailable ? el('div', { className: 'ws-paper' }, el('p', { className: 'ws-note' }, t.unavailable)) : view === 'voyages' ? voyagesView() : c ? orderView(c) : listView());
       foot.replaceChildren(tavernNews(ui, t.news) ?? '', msg.text ? el('p', { className: `port-msg${msg.bad ? ' bad' : ''}`, role: 'status' }, msg.text) : '');
       return screen;
     },

@@ -17,9 +17,9 @@
 import {
   PORT_RULES, buyTotal, sellTotal, provisionsNeeded, minCrew, repairMaterial, seaworthiness, rationFor, yardBonus,
 } from '../port/rules.js';
-import { MAP, REALMS } from '../world/map.js';
+import { MAP, REALMS, islandById } from '../world/map.js';
 import { buildQuote, canBuild } from '../port/shipyard.js';
-import { GOODS, MOOD, SHIP_RUM } from '../config/wirtschaft.js';
+import { GOODS, ISLANDS, MOOD, SHIP_RUM } from '../config/wirtschaft.js';
 import { SHIP_TYPES, SHIP_RULES, insuranceCost, insurancePays, resaleValue, builtIn, insurable, freeCover, sellable } from '../config/schiffe.js';
 import { createWorkshopScreen, newsView } from './workshop.js';
 import { createCrewScreen, crewNews } from './mannschaft.js';
@@ -28,6 +28,7 @@ import { createTavernScreen, tavernNews } from './tavern.js';
 import { armySize, refitGoods, refitQuote, scrapGoods } from '../army/troops.js';
 import { titleOf, hintOf } from '../pve/daily.js';
 import { moodSpeed } from '../world/economy.js';
+import { BOOK_RULES, SOURCES, ageText, fadeOf } from '../trade/book.js';
 
 const fmt = n => Number(n).toLocaleString('de-DE');
 const el = (tag, props = {}, ...kids) => {
@@ -148,10 +149,10 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     list.map(([v, name]) => el('button', { type: 'button', className: value === v ? 'on' : '', ariaPressed: String(value === v), onclick: () => { set(v); render(); } }, name)));
 
   // ---------------------------------------------------------------- Markt
-  /** Oben im Markt: hier handeln oder die Preise aller Häfen, dazu der Laderaum */
+  /** Oben im Markt: hier handeln oder das Handelsbuch, dazu der Laderaum */
   function marketTop() {
     return el('div', { className: 'mk-top' },
-      pick('Ansicht', [[false, 'Hier handeln'], [true, 'Alle Preise']], prices, v => { prices = v; }),
+      pick('Ansicht', [[false, 'Hier handeln'], [true, 'Handelsbuch']], prices, v => { prices = v; }),
       remote() ? null : meter(cargoAboard(), cargoCap(), `Laderaum ${fmt(cargoAboard())}/${fmt(cargoCap())}`));
   }
 
@@ -224,15 +225,18 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
   }
 
   // ---------------------------------------------------------------- Aufträge
-  const portName = id => data.board?.[id]?.name ?? id;
+  const portName = id => islandById(id)?.name ?? id;
+  /** Wie alt ist, was der Spieler über einen Hafen weiß? */
+  const ageOf = b => (b.live ? 0 : serverNow() - b.at);
+  const since = b => (b.live ? 'von jetzt' : ageText(ageOf(b)));
 
-  /** Hafen, in dem eine Ware gerade am wenigsten kostet (ohne den Zielhafen) */
+  /** Hafen, in dem eine Ware nach dem Handelsbuch am wenigsten kostet (ohne den Zielhafen) */
   function cheapestSource(item, except) {
     let best = null;
     for (const [id, b] of Object.entries(data.board ?? {})) {
       const p = b.prices[item];
       if (id === except || p?.buy == null || !(p.stock >= 1) || data.orders.some(o => o.port === id && o.item === item)) continue;
-      if (!best || p.buy < best.buy) best = { id, buy: p.buy };
+      if (!best || p.buy < best.buy) best = { id, buy: p.buy, since: since(b) };
     }
     return best;
   }
@@ -296,14 +300,14 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
         el('h3', {}, 'Stadtaufträge'),
         help('stadt', 'Diese Städte brauchen dringend Ware und zahlen einen Bonus auf den Marktpreis. Du musst nichts annehmen: Verkauf die Ware dort, bevor es ein anderer tut.'),
         list.length ? list.map(o => {
-          const src = cheapestSource(o.item, o.port), sell = data.board?.[o.port]?.prices[o.item]?.sell ?? 0;
+          const src = cheapestSource(o.item, o.port), there = data.board?.[o.port], sell = there?.prices[o.item]?.sell;
           const hold = count(o.item, 'ship'), store = count(o.item, 'port');
           const from = hold ? 'hold' : 'store', n = Math.min(o.left, hold || store, 1000);
           return el('div', { className: 'port-row' },
             el('div', { className: 'port-name' },
               el('b', {}, `${portName(o.port)} sucht ${fmt(o.left)} ${goodName(o.item)}`),
-              el('small', { className: 'port-order' }, `Zahlt etwa ${fmt(Math.round(sell + o.bonus))} G pro Stück, davon ${o.bonus} G Bonus · noch ${Math.max(1, Math.round(o.seconds / 60))} min`),
-              el('small', {}, src ? `Am günstigsten in ${portName(src.id)} für ${fmt(Math.round(src.buy))} G` : 'Zurzeit nirgends zu kaufen', hold ? ` · an Bord ${fmt(hold)}` : '')),
+              el('small', { className: 'port-order' }, `${sell == null ? `Zahlt ${o.bonus} G Bonus pro Stück auf den Marktpreis, den du nicht kennst` : `Zahlt etwa ${fmt(Math.round(sell + o.bonus))} G pro Stück, davon ${o.bonus} G Bonus${there.live ? '' : ` (Preis ${since(there)})`}`} · noch ${Math.max(1, Math.round(o.seconds / 60))} min`),
+              el('small', {}, src ? `Laut Handelsbuch am günstigsten in ${portName(src.id)} für ${fmt(Math.round(src.buy))} G (${src.since})` : 'In deinem Handelsbuch steht kein Hafen, der das verkauft', hold ? ` · an Bord ${fmt(hold)}` : '')),
             o.port === here ? el('div', { className: 'port-btns' },
               btn(n ? `${fmt(n)} abliefern` : 'nichts dabei', () => act({ action: 'trade', item: o.item, qty: -n, place: from }), { disabled: !n, cls: 'buy' })) : null);
         }) : el('p', { className: 'port-hint' }, 'Gerade fehlt nirgends etwas Dringendes. Schau später noch einmal vorbei.')),
@@ -322,30 +326,35 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     ];
   }
 
-  // ---------------------------------------------------------------- Preistafel
+  // ---------------------------------------------------------------- Handelsbuch
+  const makes = (id, item) => Object.hasOwn(ISLANDS[id]?.produce ?? {}, item);
   function boardView() {
     // Nach Reichen geordnet, jede Gruppe beginnt mit einer Linie
-    const order = [...Object.keys(REALMS), null], groups = order.map(realm => MAP.islands.filter(i => i.realm === realm && data.board?.[i.id]));
-    const ports = groups.flat().map(i => [i.id, data.board[i.id]]), first = new Set(groups.map(g => g[0]?.id));
-    const cls = id => (id === here ? 'here ' : '') + (first.has(id) ? 'realm-start' : '');
-    const items = data.market.filter(m => CARGO.has(m.category));
-    const here = data.port?.id;
+    const order = [...Object.keys(REALMS), null], groups = order.map(realm => MAP.islands.filter(i => i.realm === realm));
+    const ports = groups.flat().map(i => [i.id, data.board?.[i.id] ?? null]), first = new Set(groups.map(g => g[0]?.id));
+    const here = data.port?.id, items = data.market.filter(m => CARGO.has(m.category));
+    const cls = (id, b) => `${id === here ? 'here ' : ''}${first.has(id) ? 'realm-start ' : ''}${b ? ['', 'old', 'older'][fadeOf(ageOf(b))] : 'unknown'}`;
+    const missing = ports.filter(([, b]) => !b).length;
     return [
-      el('p', { className: 'port-hint' }, 'Kaufpreise in allen Häfen. Grün ist der günstigste Hafen zum Einkaufen, gelb der beste zum Verkaufen.'),
+      help('buch', 'Preise ändern sich ständig, und du kennst nur, was du erfahren hast. Wo du anlegst, schreibst du sie auf. Wo deine Kapitäne liegen oder deine Werkstatt oder Kaserne steht, bleiben sie frisch. ',
+        `Für ${BOOK_RULES.rumorGold} Gold erzählt dir der Wirt in der Taverne die Preise von jetzt aus einem anderen Hafen. In Windrose hängen am Markt die Preise aller Häfen aus, aber sie sind mindestens ${BOOK_RULES.noticeMinutes} Minuten alt.`),
+      el('p', { className: 'port-hint' }, 'Kaufpreise, wie du sie zuletzt erfahren hast. Grün ist am günstigsten zum Einkaufen, gelb am besten zum Verkaufen. Alte Preise verblassen. ', el('span', { className: 'made-key' }, 'Ein Punkt heißt: wird dort hergestellt.')),
       el('div', { className: 'port-board' },
         el('table', {},
           el('thead', {},
             el('tr', {}, el('th', {}), groups.map((g, i) => g.length ? el('th', { colSpan: g.length, className: 'realm-start' }, REALMS[order[i]]?.name ?? 'Freihafen') : null)),
-            el('tr', {}, el('th', {}, 'Ware'), ports.map(([id, b]) => el('th', { className: cls(id) }, b.name.replace('erbucht', 'er\u00adbucht'))))),
+            el('tr', {}, el('th', {}, 'Ware'), ports.map(([id, b]) => el('th', { className: cls(id, b), title: b ? `Preise ${b.live ? 'von jetzt' : SOURCES[b.by]}` : 'Diese Preise kennst du noch nicht' },
+              portName(id).replace('erbucht', 'er\u00adbucht'), el('small', {}, b ? (b.live ? 'jetzt' : since(b)) : 'unbekannt'))))),
           el('tbody', {}, items.map(m => {
-            const prices = ports.map(([, b]) => b.prices[m.item]);
+            const prices = ports.map(([, b]) => b?.prices[m.item]);
             const buys = prices.map(p => p?.buy ?? Infinity), sells = prices.map(p => p?.sell ?? 0);
             const lo = Math.min(...buys), hi = Math.max(...sells);
             return el('tr', {}, el('th', {}, m.name), prices.map((p, i) => el('td', {
-              className: (buys[i] === lo ? 'cheap ' : '') + (sells[i] === hi ? 'dear ' : '') + cls(ports[i][0]),
-              title: p ? `Kaufen ${fmt(p.buy ?? 0)} G, verkaufen ${fmt(p.sell)} G, Lager ${fmt(p.stock)}` : '',
-            }, p?.buy == null ? '–' : fmt(Math.round(p.buy)))));
+              className: (p && buys[i] === lo ? 'cheap ' : '') + (p && sells[i] === hi ? 'dear ' : '') + (makes(ports[i][0], m.item) ? 'made ' : '') + cls(...ports[i]),
+              title: p ? `Kaufen ${fmt(p.buy ?? 0)} G, verkaufen ${fmt(p.sell)} G, Lager ${fmt(p.stock)}, ${since(ports[i][1])}` : '',
+            }, !p ? '?' : p.buy == null ? '–' : fmt(Math.round(p.buy)))));
           })))),
+      data.tavern ? el('div', { className: 'port-btns wide' }, btn(missing ? `In der Taverne umhören (${missing} ${missing === 1 ? 'Hafen' : 'Häfen'} unbekannt)` : 'In der Taverne umhören', () => openTavern('rumors'))) : null,
     ];
   }
 
@@ -360,7 +369,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     el, fmt, fmtLeft, btn, act, gold, count, market,
     data: () => data, busy: () => busy, render, message: () => ({ text: message, bad }), clearMessage: () => { message = ''; },
     openCrew: () => { enter('crew'); if (town) visit(null); },          // die Mannschaft gehört zum eigenen Hafen
-    remote, visit,
+    remote, visit, portName, since, ageOf,
     /** Arbeitet in dieser Stadt gerade ein Verwalter? Dann ist sie auch aus der Ferne offen */
     canVisit: id => id !== data?.port?.id && (id === data?.home || !!data?.towns.some(t => t.port === id)),
     isCargo: item => CARGO.has(GOODS[item]?.category),
@@ -490,7 +499,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
     if (!here) return chips;
     const src = Object.keys(q.missing).map(item => [item, cheapestSource(item, data.port?.id)]);
     return [chips, src.length
-      ? el('small', { className: 'yard-miss' }, src.map(([item, s]) => (s ? `${partName(item, 2)} gibt es in ${portName(s.id)} für ${fmt(Math.round(s.buy))} G.` : `${partName(item, 2)} gibt es gerade nirgends zu kaufen.`)).join(' '))
+      ? el('small', { className: 'yard-miss' }, src.map(([item, s]) => (s ? `${partName(item, 2)} gibt es in ${portName(s.id)} für ${fmt(Math.round(s.buy))} G (${s.since}).` : `In deinem Handelsbuch steht kein Hafen, der ${partName(item, 2)} verkauft.`)).join(' '))
       : el('small', {}, `Lohn ${fmt(q.labour)} G${q.market ? ` + Material über die Werft ${fmt(q.market)} G` : ', Material komplett von dir'}`)];
   }
 

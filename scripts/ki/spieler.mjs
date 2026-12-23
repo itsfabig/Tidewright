@@ -49,7 +49,7 @@ export const DEFAULT_MIX = { haendler: 5, handwerker: 5, ausbauer: 2, pirat: 3, 
 const CONTROL = 0.25;            // Sekunden zwischen zwei Steuerbefehlen
 const SIGHT = 1600;              // so weit sieht ein Spieler andere Schiffe vollständig (world.mjs: near)
 const AVG_SPEED = 9;             // grobe Reisegeschwindigkeit für die Routenplanung
-const CAUTION = 0.92;            // so viel vom Erlös der Preistafel erwartet er: andere liefern auch
+const CAUTION = 0.92;            // so viel vom Erlös des Handelsbuchs erwartet er: andere liefern auch
 const RESERVE = 80;              // so viel Gold bleibt für Proviant und Reparatur
 const SEAT_GOLD = 2500;          // ab so viel Gold besetzt ein Gildenmitglied seinen Markt, vorher handelt es
 /** Goldflüsse, die Investitionen sind und nicht zum laufenden Verdienst zählen */
@@ -356,7 +356,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
 
   // ------------------------------------------------------------ Hafen
 
-  /** Ziel und Ladung mit dem meisten Gewinn pro Zeit, wie ihn die Preistafel verspricht */
+  /** Ziel und Ladung mit dem meisten Gewinn pro Zeit, wie ihn das Handelsbuch verspricht */
   function chooseRoute(wantPort, only = null) {
     const here = view.port.id, board = view.board, aboard = hold();
     const free = Math.min(room(), S.maxCargo), gold = view.profile.gold - RESERVE;
@@ -408,7 +408,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
       for (const p of plans) {
         const open = Object.keys(p.missing);
         if (!open.length && p.shop.port === dest) profit += 400;
-        else if (open.some(i => board[dest].prices[i].stock >= p.missing[i])) profit += 200;
+        else if (open.some(i => board[dest]?.prices[i].stock >= p.missing[i])) profit += 200;
       }
       const score = profit / travel * (0.85 + 0.3 * random());
       if (!best || score > best.score) best = { dest, cargo, supplies, score, profit };
@@ -487,6 +487,7 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
       const war = S.hunts || style === 'geleit';
       await manageCrew({ roles: S.crew, view: () => view, act, worth: promise, hulls: war ? (guild ? ['schwer', 'fregatte', 'brigg'] : ['fregatte', 'brigg']) : ['brigg'], reserve: RESERVE + 300 });
     }
+    await askAround();
     if (view.profile.gold < 50) await act({ action: 'aid' });
 
     // Pirat ohne Munition: Postfahrt, bis er wieder welche bekommt
@@ -508,6 +509,14 @@ export function createPlayer({ server, captain, token, name, style, random, alwa
     }
     await stockRum();
     return castOff();
+  }
+
+  /** Wer mit Preisen rechnet und es sich leisten kann, fragt in der Taverne nach dem Hafen, von dem er am wenigsten weiß */
+  async function askAround() {
+    if (S.hunts || view.profile.gold < 600) return;
+    const age = id => (view.board[id] ? view.workshop.now - view.board[id].at : Infinity);
+    const id = MAP.islands.map(i => i.id).filter(i => !view.board[i]?.live && age(i) > 3600000).sort((a, b) => seaMiles(MAP, view.port.id, a) - seaMiles(MAP, view.port.id, b))[0];
+    if (id) await act({ action: 'book_rumor', port: id }, 'geruecht');
   }
 
   /** Gilde: Proviant und Munition des Hafens leer kaufen und wegsperren */

@@ -21,7 +21,7 @@
 .tv-ports{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-bottom:16px}
 .ws-paper button.tv-port{display:grid;grid-template-columns:1fr auto;gap:0 8px;height:auto;padding:8px 12px;text-align:left;font-weight:500;color:#33200f;text-shadow:none;background:rgba(255,248,226,.55);border:1px solid #b2905c;box-shadow:none}
 .ws-paper button.tv-port.on{border-color:var(--trade);background:#fff3cf;box-shadow:inset 5px 0 0 var(--trade)}
-.tv-port b{font-size:15px}.tv-port>span{font-weight:700}
+.tv-port b{font-size:15px;min-width:0}.tv-port>span{font-weight:700}
 .tv-port small{grid-column:1/-1;font-size:13px;color:var(--muted)}
 .ws-paper h4{margin:12px 0 4px;font:700 14px Barlow,sans-serif;color:var(--muted)}
 .ws-row.tv-picked{background:rgba(201,138,46,.16);box-shadow:inset 4px 0 0 var(--trade);padding-left:10px}

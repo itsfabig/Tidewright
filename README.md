@@ -60,7 +60,13 @@ So spielt es sich:
   - Noch herrscht Frieden, und Spieler gehören zu keinem Reich. Beitritt, Ruf und Krieg kommen später.
 - **Anlegen:** In die Hafeneinfahrt einer Insel segeln (der kleine Ring vor dem Hafen). Das Hafenfenster öffnet sich von selbst.
 - **Schutzzone:** Im großen Ring um jeden Hafen kann niemand schießen. Draußen wird gekämpft, wo man sich trifft.
-- **Handel:** Jede Insel stellt etwas her und braucht anderes. Die Preise ergeben sich aus den echten Lagern, und Ware kommt nur an, wenn ein Schiff sie bringt. *Alle Preise* im Markt vergleicht alle Häfen. Eine frische Welt startet mit Lagern, wie sie sich nach einigen Stunden einspielen, damit Handel ab der ersten Fahrt lohnt (`start` je Insel in `src/config/wirtschaft.js`).
+- **Handel:** Jede Insel stellt etwas her und braucht anderes. Die Preise ergeben sich aus den echten Lagern, und Ware kommt nur an, wenn ein Schiff sie bringt. Eine frische Welt startet mit Lagern, wie sie sich nach einigen Stunden einspielen, damit Handel ab der ersten Fahrt lohnt (`start` je Insel in `src/config/wirtschaft.js`).
+- **Handelsbuch:** Du kennst nur Preise, die du irgendwoher erfahren hast. Sie stehen im Markt unter *Handelsbuch*, mit ihrem Alter. Nach 15 und 60 Minuten werden sie blasser, unbekannte Preise zeigen ein Fragezeichen. Ein Punkt markiert, was ein Hafen herstellt, das siehst du immer.
+  - **Selbst besucht:** Beim Anlegen und Auslaufen schreibst du die Preise des Hafens auf. Neue Kapitäne kennen zum Start die Preise ihres eigenen Reichs.
+  - **Eigene Leute:** Wo deine Werkstatt oder Kaserne steht oder ein angestellter Kapitän im Hafen liegt, bleiben die Preise laufend aktuell. Freie Kapitäne bringen die Preise ihres Zielhafens mit.
+  - **Gerüchte:** In der Taverne verrät dir der Wirt für 25 Gold die aktuellen Preise eines Hafens.
+  - **Windrose:** Am Marktplatz des Freihafens hängen die Preise aller Häfen aus, 15 bis 30 Minuten alt. Du liest sie, wenn du dort anlegst.
+  - Zahlen stehen in `src/config/handelsbuch.js`.
 - **Stadtaufträge:** Fehlt einer Insel eine Ware, zahlt die Stadt einen Bonus auf den Marktpreis, bis die gesuchte Menge da ist. Du findest sie im Hafen unter *Aufträge*. Annehmen musst du nichts, wer zuerst liefert, verdient. So lange verkauft die Stadt diese Ware selbst nicht.
 - **Die Reiche bauen:** Den Inseln selbst ist Schiffbauware egal. Holz, Planken, Rumpfteile, Eisen, Kanonen, Segeltuch und Tauwerk verschwinden nur, wenn wirklich jemand baut, flickt oder etwas daraus herstellt: Spieler oder eines der beiden Reiche.
   - **Baustellen:** Geht ein Handels- oder Kriegsschiff unter, legt sein Reich in einem eigenen Hafen Ersatz auf Kiel. Unter *Aufträge* steht, was wo gebaut wird und was noch fehlt.
@@ -118,7 +124,7 @@ So spielt es sich:
   - Zahlen zum Nachstellen stehen in `src/world/course.js`.
 - **Taverne und freie Kapitäne:** *Taverne* im Hafen zeigt die freien Kapitäne, die gerade dort liegen. Sie haben ein eigenes Schiff und fahren eine einzelne Fracht für dich, auf Wunsch hin und zurück.
   - **Auftrag:** Du wählst Zielhafen und Ladung (aus Laderaum, Hafenlager oder frisch vom Markt) und ob die Ware am Ziel verkauft wird oder in dein Hafenlager kommt. Zwei Fahrten gleichzeitig sind möglich.
-  - **Hin und zurück:** Der Kapitän bringt Ware hin und kommt mit anderer Ware in den Starthafen zurück, aus deinem Hafenlager am Ziel oder dort frisch gekauft. Die Hinfahrt darf auch leer sein. Für den Einkauf bekommt er Geld mit (Preis von jetzt plus 20 %), der Rest kommt nach dem Einkauf zurück. Ist am Ziel weniger da, bringt er weniger mit. Die zweite Strecke kostet nur 80 % der Heuer. Mit Konto braucht das Migration 10. Es bleibt ein einmaliger Auftrag, feste Routen fahren nur angestellte Handelskapitäne.
+  - **Hin und zurück:** Der Kapitän bringt Ware hin und kommt mit anderer Ware in den Starthafen zurück, aus deinem Hafenlager am Ziel oder dort frisch gekauft. Die Hinfahrt darf auch leer sein. Für den Einkauf bekommt er Geld mit (Preis aus deinem Handelsbuch plus 20 %, unbekannte Häfen gehen also nur mit Ware aus deinem Hafenlager), der Rest kommt nach dem Einkauf zurück. Ist am Ziel weniger da, bringt er weniger mit. Die zweite Strecke kostet nur 80 % der Heuer. Mit Konto braucht das Migration 10. Es bleibt ein einmaliger Auftrag, feste Routen fahren nur angestellte Handelskapitäne.
   - **Ausrüstung:** Vor der Abfahrt kauft der Kapitän Proviant und fehlende Kugeln aus dem echten Lager der Insel. Ist der Proviant knapp, nimmt er Getreide oder Fisch. Fehlt alles, läuft er nicht aus.
   - **Segelkunst und Kampfkraft:** Billige Kapitäne kreuzen schlecht gegen den Wind, machen Umwege, brauchen länger und geben bei einem Überfall schneller auf. Gute sind teurer, schneller und erkennen Gefahr früher.
   - **Bezahlung:** Der ganze Preis wird sofort fällig. Etwa die Hälfte ist die Anzahlung, den Rest hebt der Wirt bis zur Ankunft auf. Geht das Schiff verloren, bekommst du den Rest zurück, die Ladung ist weg.
@@ -166,7 +172,7 @@ Um die Welt mit mehr Leben zu testen, verbinden sich KI-Kapitäne wie echte Spie
 npm run bots -- 5
 ```
 
-Das startet 5 KI-Kapitäne. Händler kaufen nach der Preistafel ein und segeln zum besten Hafen, Kaperfahrer jagen Piraten und (wenn sie keine finden) Händler. Optionen:
+Das startet 5 KI-Kapitäne. Händler kaufen nach ihrem Handelsbuch ein und segeln zum besten Hafen, Kaperfahrer jagen Piraten und (wenn sie keine finden) Händler. Optionen:
 
 ```
 npm run bots -- 6 --kaper 2                         6 Bots, davon 2 Kaperfahrer
@@ -303,6 +309,8 @@ src/
   port/
     rules.js            Hafen-Regeln (Preisformel, Reparatur, Seetüchtigkeit), gleiche Zahlen wie in der Datenbank
     shipyard.js         Schiffbau: eigenes Material, Einkauf der Werft und Preis eines Neubaus
+  trade/
+    book.js             Handelsbuch: wer welche Preise kennt, Alter, Speicherformat
   world/                Offene Welt, ohne DOM (Server, Browser und Bots nutzen sie)
     map.js              Karte: zwei Reiche, Inseln, Häfen, Ausfahrten, Schutzzonen, Land
     nav.js              Navigation: Kurs um Land und gegen den Wind (Kreuzen), Seeweg um Inseln, Flucht
@@ -311,6 +319,7 @@ src/
     economy.js          Inselwirtschaft: Lager, Produktion, Verbrauch, Bevölkerung, Preise
   config/
     wirtschaft.js       Konfiguration: Waren, Rezepte, Werkstatttypen, Grund- und Fachlinien, Inseln (zum Nachbalancieren)
+    handelsbuch.js      Handelsbuch: Preis eines Gerüchts, Aushang in Windrose, wann Preise verblassen
     kapitaene.js        Freie Kapitäne: wer unterwegs ist, Heuer, Ausrüstung
     mannschaft.js       Angestellte: Aufgaben, Löhne, Stufen, Perks, Freischaltung, Flotte
     truppen.js          Armee: Truppen, Kaserne, Entern, Prisen, Piratennester
@@ -388,6 +397,7 @@ server/
   nests.mjs             Piratennester auf kleinen Inseln und Kaps
   fleet.mjs             Schiffe der angestellten Kapitäne auf See: Handelsfahrt, Geleit, Kampf
   orders.mjs            Stadtaufträge mit Bonus und Postfahrten
+  tradebook.mjs         Handelsbuch: Gerüchte kaufen, Aushang in Windrose
   workshops.mjs         Lässt alle Werkstätten laufen, prüft und speichert die Aktionen der Spieler
   accounts.mjs          Anmeldung prüfen, Spielerdaten in Supabase lesen und schreiben
   env.mjs               Liest die .env (Supabase-Schlüssel)
@@ -408,6 +418,7 @@ test/welt.test.js       Tests der Karte: Ausgleich der Seewege, freie Häfen, La
 test/reich.test.js      Tests für Baustellen, Lieferungen und Kriegsschiffe der Reiche
 test/schiffbau.test.js  Tests für Neubau und Reparatur aus echtem Material
 test/ships.test.js      Tests für Schiffsverlust, Versicherung und Werft
+test/handelsbuch.test.js Tests für Handelsbuch, Gerüchte und Aushang
 test/orders.test.js     Tests für Stadtaufträge, Postfahrten und Einführung
 test/workshop.test.js   Tests für Warenliste, Rezepte, Werkstatt (Regeln, Speicher-Konto, Server) und Händlerrouten
 test/crew.test.js       Tests für Mannschaft, Handelskapitäne, Geleit und Umstieg

@@ -27,7 +27,7 @@ async function tavern({ pool = [{ hull: 'brigg', sail: 3, fight: 3 }], store = c
   let charters = null;
   const world = createWorld({ random: seeded(), npcs: false, captains: { pool, onArrive: e => charters.arrived(e), onLost: e => charters.lost(e), onShelter: e => charters.shelter(e) } });
   const orders = createOrders({ eco: () => world.economy, now: () => world.state.time });
-  charters = createCharters({ eco: () => world.economy, captains: () => world.captains, orders, onNews: (owner, n) => news.push(n), now: () => world.state.time });
+  charters = createCharters({ eco: () => world.economy, captains: () => world.captains, orders, known: (owner, port, item) => Eco.marketRow(world.economy, port, item), onNews: (owner, n) => news.push(n), now: () => world.state.time });
   for (const c of world.captains.list) c.port = 'port_royal';
   if (!store.players.has('a')) {
     await store.ensurePlayer('a', 'Anna');
@@ -219,7 +219,7 @@ test('Rückfahrt: Leer hin geht, und was am Ziel fehlt oder zu teuer ist, bleibt
   const none = await withOre(1);
   await assert.rejects(none.hire({ back: { cargo: { store: {}, market: {} }, sell: false } }), /Ware für die Rückfahrt/);
   await assert.rejects(none.hire({ back: { cargo: { store: { eisenerz: 161 }, market: {} }, sell: false } }), /nur 160/);
-  await assert.rejects(none.hire({ back: { cargo: { store: {}, market: { rum: 150 } }, sell: false } }), /In Eisenfels gibt es gerade nur/);
+  await assert.rejects(none.hire({ back: { cargo: { store: {}, market: { rum: 150 } }, sell: false } }), /Nach deinem Handelsbuch gibt es in Eisenfels nur/);
   assert.equal(goldOf(none.store), 5000);
 });
 

@@ -1,7 +1,7 @@
 // =====================================================================
 // KI-SPIELER, Werkstatt-Entscheidungen: Standort, Rezept, Preisgrenzen
 // des Verwalters und Ausbau. Reine Rechnung mit dem, was ein Spieler im
-// Hafenfenster sieht (Preistafel, Markt, eigene Werkstätten).
+// Hafenfenster sieht (Handelsbuch, Markt, eigene Werkstätten).
 // =====================================================================
 
 import { GOODS, WORKSHOP_TYPES } from '../../src/config/wirtschaft.js';
@@ -11,9 +11,9 @@ import { buyTotal, sellTotal } from '../../src/port/rules.js';
 const LOT = 30;                  // mit dieser Menge werden Preise verglichen
 const HAUL = 0.9;                // eigene Fahrt kostet Zeit: Preise anderswo zählen nur zu 90 %
 
-/** Marktzeile aus der Preistafel, wie sie src/port/rules.js braucht */
+/** Marktzeile aus dem Handelsbuch, wie sie src/port/rules.js braucht. Kennt er den Hafen nicht, rechnet er vorsichtig mit gut gefüllten Lagern */
 export const rowAt = (board, port, item) => {
-  const p = board[port].prices[item];
+  const p = board[port]?.prices[item] ?? { stock: 130, target: 100 };
   return { base: GOODS[item].base, factor: 1, stock: p.stock, target: p.target };
 };
 export const quoteBuy = (board, port, item, n) => {

@@ -37,6 +37,7 @@ import { MAP, islandById } from '../src/world/map.js';
 import * as Eco from '../src/world/economy.js';
 import { CAPTAIN_RULES as R, purseFor } from '../src/config/kapitaene.js';
 import { SHIP_TYPES } from '../src/config/schiffe.js';
+import { buyTotal } from '../src/port/rules.js';
 import { playerError } from './accounts.mjs';
 
 const { GOODS, isCargo } = Eco;
@@ -93,10 +94,11 @@ export function sanitizeCharterRequest(msg) {
 /**
  * eco(), captains(): Wirtschaft und freie Kapitäne der Welt (captains.mjs).
  * orders: Stadtaufträge (orders.mjs), damit auch eine Lieferung per Kapitän den Bonus bekommt.
+ * known(owner, port, item): Marktzeile, so weit der Spieler sie kennt, oder null. learn(owner, port): Er erfährt die Preise dort.
  * onNews(owner, { text, bad, profile? }): etwas ist passiert, der Spieler soll es sofort erfahren.
  * note(text, port): Eintrag für den Beobachter. now(): Uhr in Sekunden.
  */
-export function createCharters({ eco, captains, orders, onNews = () => {}, note = () => {}, log = () => {}, now = () => Date.now() / 1000 }) {
+export function createCharters({ eco, captains, orders, known, learn = () => {}, onNews = () => {}, note = () => {}, log = () => {}, now = () => Date.now() / 1000 }) {
   const list = new Map();          // Auftrags-ID -> Auftrag
   const news = new Map();          // Kapitän (Spieler) -> [{ text, bad }]
   const failed = new Map();        // Konten-Schnittstelle -> Text (Migration fehlt oder Datenbank weg)
@@ -165,13 +167,15 @@ export function createCharters({ eco, captains, orders, onNews = () => {}, note 
         goodsGold += Eco.buy(eco(), port, item, n);
         bought.push([item, n]);
       }
-      // Einkauf am Ziel: Der Preis kann bis dahin steigen, darum mit Reserve
+      // Einkauf am Ziel nach dem Handelsbuch: Der echte Preis kann höher sein, darum mit Reserve.
+      // Wie es dort jetzt wirklich aussieht, darf auch eine Ablehnung nicht verraten.
       let there = 0;
       for (const [item, n] of Object.entries(back?.cargo.market ?? {})) {
         if (orders.find(to, item)) throw playerError(`${GOODS[item].name} wird in ${portName(to)} dringend gesucht. Die Stadt gibt nichts davon ab.`);
-        const gold = Eco.quoteBuy(eco(), to, item, n);
-        if (gold == null) throw playerError(`In ${portName(to)} gibt es gerade nur ${Math.floor(eco().ports[to].stock[item])} ${GOODS[item].name}.`);
-        there += gold;
+        const row = known(owner, to, item);
+        if (!row) throw playerError(`Die Preise in ${portName(to)} kennst du nicht. Hör dich zuerst in der Taverne um.`);
+        if (row.stock < n) throw playerError(`Nach deinem Handelsbuch gibt es in ${portName(to)} nur ${row.stock} ${GOODS[item].name}.`);
+        there += buyTotal(row, n);
       }
       const purse = purseFor(there);
       const q = captains().quote(c, to, !!back);
@@ -258,6 +262,7 @@ export function createCharters({ eco, captains, orders, onNews = () => {}, note 
 
   /** Kapitän ist am Ziel: Ware ausladen oder verkaufen, danach vielleicht zurück */
   function arrived({ captain, job: ch, port, cargo }) {
+    if (ch.owner) learn(ch.owner, port);
     const lost = total(ch.cargo) - total(cargo);
     const short = lost > 0 ? ` ${lost} Stück gingen auf der Flucht über Bord.` : '';
     let gold = 0, bonus = 0, bonusFor = '', text;

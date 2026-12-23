@@ -2,7 +2,7 @@
 // KI-KAPITÄNE als Mitspieler: startet mehrere Bots, die sich wie echte
 // Browser über WebSocket mit dem Server verbinden. Sie bekommen nur das,
 // was ein Spieler auch bekommt (Snapshots der Umgebung, Hafenfenster,
-// Preistafel), und schicken nur Eingaben und Hafen-Aktionen. So lässt
+// Handelsbuch), und schicken nur Eingaben und Hafen-Aktionen. So lässt
 // sich die Welt mit vielen Schiffen testen, auch wenn man allein ist.
 //
 //   npm run server                     (in einem ersten Terminal)
@@ -12,7 +12,7 @@
 //   npm run bots -- 4 --server ws://192.168.178.20:8080/ws
 //
 // Händler-Bots kaufen dort, wo eine Ware billig ist, und segeln sie zum
-// Hafen mit dem besten Preis laut Preistafel. Werden sie angegriffen,
+// Hafen mit dem besten Preis laut Handelsbuch. Werden sie angegriffen,
 // fliehen sie in die nächste Schutzzone und wehren sich, wenn es eng wird.
 // Kaperfahrer jagen NPC-Händler und Piraten, sammeln die Beute ein und
 // verkaufen sie im nächsten Hafen.
@@ -86,7 +86,7 @@ function startBot(n, role) {
     }
     if (view.profile.gold < 50) { const r = await act({ action: 'aid' }); if (!r.error) view = r; }
 
-    // 3) Neue Ware: beste Spanne laut Preistafel
+    // 3) Neue Ware: beste Spanne laut Handelsbuch
     plan = role === 'kaper' ? { dest: null } : chooseRoute(view);
     if (plan.item) {
       let bought = 0;

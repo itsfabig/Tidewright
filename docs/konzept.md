@@ -41,6 +41,7 @@ Der Prototyp aus Phase 1 legt die Grundlage und wird in der Welt weiterverwendet
 
 - Jeder Hafen hat einen eigenen Markt mit Kauf- und Verkaufsaufträgen. Waren liegen physisch in einem Hafen und müssen per Schiff bewegt werden.
 - Preisunterschiede zwischen Häfen machen Handelsrouten lohnend und riskant, denn beladene Handelsschiffe sind Beute.
+- Niemand kennt alle Preise. Jeder Spieler führt ein Handelsbuch mit den Preisen, die er selbst gesehen, von eigenen Leuten gehört oder in der Taverne gekauft hat, und sieht, wie alt sie sind. Wissen ist damit selbst etwas wert: Wer viel unterwegs ist oder eigene Leute verteilt, handelt besser.
 
 ### Handwerk
 
@@ -218,6 +219,8 @@ flowchart TB
 Segeltuch und Tauwerk bleiben billig, weil die Webereien der KI-Spieler viel davon herstellen.
 
 **Stand Aufträge:** Stadtaufträge zahlen bei Mangel einen Bonus auf den Marktpreis, Postfahrten sichern ein kleines Einkommen ohne Startgeld. Eine kurze Einführung zeigt neuen Kapitänen die ersten Schritte. Noch offen: Handelsaufträge zwischen Spielern (Auktionshaus).
+
+**Stand Handelsbuch:** Vorher zeigte der Markt jederzeit die aktuellen Preise aller Häfen, die beste Fahrt ließ sich einfach ablesen. Jetzt kommt ein Preis nur auf vier Wegen ins Buch: selbst dort anlegen, eigene Leute vor Ort (Werkstatt, Kaserne oder angestellter Kapitän im Hafen, dort bleibt er laufend aktuell), ein Gerücht in der Taverne für 25 Gold oder der Aushang in Windrose, der alle Häfen mit 15 bis 30 Minuten alten Preisen zeigt. Neue Kapitäne kennen zum Start die Preise ihres eigenen Reichs. Was ein Hafen herstellt, bleibt immer sichtbar, ebenso Stadtaufträge und Baustellen, damit man auch ohne Preise eine Idee hat, wohin es sich lohnt. Das Buch merkt sich Lagerbestände statt fertiger Preise, deshalb stimmt auch die Schätzung für große Mengen. Angestellte Handelskapitäne entscheiden beim Ablegen weiter nach den echten Preisen, sonst lägen sie bei alten Preisen fest. Der Spieler sieht davon nur, was in seinem Buch steht. Zahlen stehen in `src/config/handelsbuch.js`. Noch offen: Preise mit anderen Spielern oder in einer Gilde teilen.
 
 **Stand Handwerk (Phase 5, zweite Fassung):** 25 Waren in drei Produktionsketten, alle Werte in `src/config/wirtschaft.js`. Jeder Spieler führt bis zu drei spezialisierte Werkstätten (Sägewerk, Schmiede, Weberei, Brennerei, Tabakstube) in Häfen seiner Wahl. Sie produzieren in Schleife, ein Verwalter kauft und verkauft nach Preisgrenzen aus einer eigenen Kasse. Jede Werkstatt hat sechs Grundlinien mit fünf Stufen (18 von 30 passen hinein), Wege auf Stufe 3 und 5, Fachlinien, die durch Herstellen steigen, und einen eigenen Bildschirm.
 

@@ -6,7 +6,8 @@
 // Eine Werkstatt läuft nur mit einem Verwalter oder solange der Spieler in
 // ihrem Hafen liegt (staffShops in src/crew/crew.js). Die Angestellten werden
 // zusammen mit den Werkstätten gespeichert, ihre Aktionen (crew_...) stehen
-// in crew.mjs. Ebenso die Tagesaufträge (daily.mjs) und die Armee (troops.mjs).
+// in crew.mjs. Ebenso die Tagesaufträge (daily.mjs), die Armee (troops.mjs) und
+// das Handelsbuch mit den Preisen, die der Spieler kennt (tradebook.mjs).
 //
 // Der Browser schickt { type: 'port', action: 'ws_...', ... }:
 //   ws_build   { kind }                    Werkstatt dieses Typs im aktuellen Hafen bauen
@@ -37,6 +38,8 @@ import * as Crew from '../src/crew/crew.js';
 import { planCrew } from './crew.mjs';
 import { planDaily } from './daily.mjs';
 import { planTroops, islandOf } from './troops.mjs';
+import { planBook } from './tradebook.mjs';
+import { learn, sheetOf, boardOf, knownRow, realmPorts } from '../src/trade/book.js';
 import { settle as settleTroops } from '../src/army/troops.js';
 import { ARMY_RULES } from '../src/config/truppen.js';
 import { rollDaily, nextReset } from '../src/pve/daily.js';
@@ -243,14 +246,15 @@ function plan(all, { action, args }, { profile, port, now, timeScale, remote = f
  * eco(): Wirtschaftszustand. blocked(port, item): Stadtauftrag offen.
  * portOf(captain): Hafen, in dem der Spieler gerade liegt, null auf See oder offline.
  * onTroops(captain, neuigkeit): Ausbildung oder Ausbau der Kaserne fertig.
+ * notice(): Aushang in Windrose (tradebook.mjs) oder null.
  * note(text, port): Eintrag für den Beobachter. now: Uhr in ms (Tests).
  */
-export function createWorkshops({ eco, blocked = () => false, portOf = () => null, onTroops = () => {}, note = () => {}, log = () => {}, timeScale = 1, now = Date.now, random = Math.random }) {
+export function createWorkshops({ eco, blocked = () => false, portOf = () => null, onTroops = () => {}, notice = () => null, note = () => {}, log = () => {}, timeScale = 1, now = Date.now, random = Math.random }) {
   const entries = new Map();       // Kapitän -> { store, name, all, version, at, dirty, busy, lock, broken }
   const failed = new Map();        // Konten-Schnittstelle -> { text, at } (Migration fehlt oder Datenbank weg)
 
   function adopt(store, captain, saved, name) {
-    const e = { store, captain, name, all: WS.restoreWorkshops(saved?.data, now()), version: saved?.version ?? 0, at: now(), dirty: false, busy: 0, lock: Promise.resolve(), notes: new Map() };
+    const e = { store, captain, name, all: WS.restoreWorkshops(saved?.data, now()), version: saved?.version ?? 0, at: now(), dirty: false, busy: 0, lock: Promise.resolve(), notes: new Map(), heard: [] };
     entries.set(captain, e);
     return e;
   }
@@ -291,8 +295,29 @@ export function createWorkshops({ eco, blocked = () => false, portOf = () => nul
     try { return await fn(); } finally { e.busy--; release(); }
   }
 
+  // ------------------------------------------------------------ Handelsbuch
+
+  /** Häfen, deren Preise der Spieler gerade aus erster Hand kennt: wo er liegt und wo eigene Leute sind. here: sein Hafen oder null */
+  const livePorts = (all, here) => new Set([
+    here, all.troops.home, ...all.shops.map(s => s.port), ...all.crew.list.map(e => (e.ship?.at === 'port' && !e.ship.lost ? e.ship.port : null)),
+  ].filter(p => islandById(p ?? '')));
+
+  function write(e, port, goods, at, by) { if (learn(e.all.book, port, goods, at, by)) e.dirty = true; }
+
+  /** Handelsbuch auffrischen, während der Spieler im Hafen `here` liegt */
+  function lookAround(e, here) {
+    const t = now(), book = e.all.book;
+    if (!book.started) {                                   // neuer Kapitän: Die Preise seines Reichs kennt er
+      for (const port of realmPorts(here)) write(e, port, sheetOf(eco(), port), t, 'reich');
+      book.started = true;
+    }
+    if (!islandById(here).realm) for (const [port, goods] of Object.entries(notice()?.ports ?? {})) write(e, port, goods, notice().at, 'windrose');
+    for (const port of livePorts(e.all, here)) write(e, port, sheetOf(eco(), port), t, port === here ? 'besuch' : 'leute');
+  }
+
   /** Produktion bis jetzt weiterlaufen lassen */
   function run(e) {
+    for (const n of e.heard.splice(0)) write(e, n.port, n.goods, n.at, n.by);
     const t = now(), seconds = Math.max(0, t - e.at) / 1000 * timeScale;
     e.at = t;
     const crew = e.all.crew, army = e.all.troops;
@@ -376,6 +401,7 @@ export function createWorkshops({ eco, blocked = () => false, portOf = () => nul
       }
       if (!e.busy) {
         run(e);
+        if (ship) lookAround(e, ship.port);
         if (ship && rollDaily(e.all, { now: now(), port: ship.port, hull: ship.hull, random })) e.dirty = true;
       }
       return {
@@ -389,6 +415,23 @@ export function createWorkshops({ eco, blocked = () => false, portOf = () => nul
 
     /** Städte, in denen gerade ein Verwalter des Spielers arbeitet: [{ port, name }] */
     townsOf: captain => { const e = entries.get(captain); return e && !e.broken ? Crew.townsOf(e.all, now()) : []; },
+
+    /** Jemand hat für diesen Spieler die Preise eines Hafens gesehen. by: siehe SOURCES in src/trade/book.js */
+    learn(captain, port, by) {
+      const e = entries.get(captain);
+      if (!e || e.broken) return;
+      e.heard.push({ port, goods: sheetOf(eco(), port), at: now(), by });       // eingetragen wird, sobald niemand mehr bucht
+    },
+    /** Preistafel mit allem, was der Spieler weiß. live: Häfen, deren Preise von jetzt sind */
+    board(captain, here) {
+      const e = entries.get(captain);
+      if (!e) return {};
+      const board = boardOf(e.all.book);
+      for (const port of livePorts(e.all, here)) if (board[port]) board[port].live = true;
+      return board;
+    },
+    /** Marktzeile einer Ware nach dem Handelsbuch des Spielers oder null */
+    knownRow: (captain, port, item) => { const e = entries.get(captain); return e ? knownRow(e.all.book, port, item) : null; },
 
     /** Mannschaft des Spielers für die Anzeige */
     crewOf: captain => entries.get(captain)?.all.crew ?? null,
@@ -420,8 +463,8 @@ export function createWorkshops({ eco, blocked = () => false, portOf = () => nul
         if (req.action === 'troop_seen') { e.all.troops.news = []; e.dirty = true; return {}; }
         const { profile } = await store.portState(captain);
         const all = structuredClone(e.all);
-        const planner = req.action.startsWith('crew_') ? planCrew : req.action.startsWith('daily_') ? planDaily : req.action.startsWith('troop_') ? planTroops : plan;
-        const p = planner(all, req, { profile, port, now: now(), timeScale, remote, eco: eco() });
+        const planner = req.action.startsWith('crew_') ? planCrew : req.action.startsWith('daily_') ? planDaily : req.action.startsWith('troop_') ? planTroops : req.action.startsWith('book_') ? planBook : plan;
+        const p = planner(all, req, { profile, port, now: now(), timeScale, remote, eco: eco(), live: livePorts(e.all, portOf(captain)) });
         const at = p.port ?? port, stock = eco().ports[at].stock, bought = Object.entries(p.buy ?? {});
         for (const [item, n] of bought) stock[item] -= n;                    // sofort reservieren
         let res;
