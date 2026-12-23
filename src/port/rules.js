@@ -68,6 +68,12 @@ export function sellTotal(m, qty) {
   return Math.floor(unit * qty / 100);
 }
 
+/**
+ * Aufschlag in Gold, wenn von qty verkauften Stück ein Teil an eine Baustelle des Reichs geht.
+ * empire: { left: so viel sucht sie noch, bonus: Anteil am Erlös } oder nichts
+ */
+export const yardBonus = (m, qty, empire) => (empire?.left > 0 ? Math.floor(sellTotal(m, Math.min(qty, empire.left)) * empire.bonus) : 0);
+
 /** Händlerbestand nach `hours` Stunden Erholung Richtung Zielbestand */
 export const regenStock = (stock, target, hours) =>
   Math.round(target + (stock - target) * Math.exp(-Math.max(0, hours) / R.regenHours));

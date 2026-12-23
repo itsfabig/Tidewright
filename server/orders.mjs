@@ -8,6 +8,10 @@
 // Solange der Auftrag läuft, verkauft die Stadt diese Ware nicht an Spieler,
 // sonst könnte man sie im selben Hafen kaufen und mit Bonus zurückgeben.
 //
+// Lieferungen an eine Baustelle des Reichs (empire.mjs) laufen auch hier
+// durch, damit jeder Verkauf beides mitnimmt. Die Stadt sucht nie, was ihre
+// Werft gerade braucht oder was niemand auf der Insel verbraucht.
+//
 // Postfahrten: immer verfügbar, wenig Gold, keine Ware nötig. Eine pro
 // Kapitän. Bezahlt wird beim Einlaufen im Zielhafen.
 //
@@ -29,8 +33,8 @@ export const mailReward = (from, to) =>
 export const mailOffers = from => MAP.islands.filter(i => i.id !== from)
   .map(i => ({ to: i.id, reward: mailReward(from, i.id) })).sort((a, b) => a.reward - b.reward);
 
-/** eco(): Wirtschaftszustand. now(): Uhr in Sekunden. onEvent(text, port): für den Beobachter */
-export function createOrders({ eco, now, onEvent = () => {} }) {
+/** eco(): Wirtschaftszustand. empire(): das Reich oder null. now(): Uhr in Sekunden. onEvent(text, port): für den Beobachter */
+export function createOrders({ eco, now, empire = () => null, onEvent = () => {} }) {
   let list = [], serial = 0, nextAt = 0;
   const mails = new Map();              // Kapitän -> { from, to, reward }
   const recent = new Map();             // "hafen:ware" -> Zeitpunkt, ab dem es wieder einen Auftrag geben darf
@@ -41,7 +45,7 @@ export function createOrders({ eco, now, onEvent = () => {} }) {
     for (const isl of MAP.islands) {
       if (list.some(o => o.port === isl.id)) continue;
       for (const m of Eco.marketView(eco(), isl.id)) {
-        if (!Eco.isCargo(m.item) || m.produced || R.never.includes(m.item)) continue;
+        if (!Eco.isCargo(m.item) || m.produced || R.never.includes(m.item) || !Eco.needed(eco(), isl.id, m.item) || empire()?.seeks(isl.id, m.item)) continue;
         const key = `${isl.id}:${m.item}`, ratio = m.stock / m.target;
         if (ratio > R.below || (recent.get(key) ?? 0) > now()) continue;
         if (!best || ratio < best.ratio) best = { port: isl.id, item: m.item, ratio, target: m.target };
@@ -71,15 +75,15 @@ export function createOrders({ eco, now, onEvent = () => {} }) {
   return {
     update, find,
     /**
-     * Lieferung vormerken. Rückgabe: { n, gold, undo } (n Stück bekommen den Bonus).
-     * undo() macht sie rückgängig, falls der Verkauf in der Datenbank scheitert.
+     * Lieferung vormerken, vor dem Verkauf aufrufen. Rückgabe: { n, gold, text, undo } (n Stück bekommen
+     * den Bonus, text: wofür). undo() macht sie rückgängig, falls der Verkauf in der Datenbank scheitert.
      */
     deliver(port, item, qty) {
       const o = find(port, item);
-      if (!o) return { n: 0, gold: 0, undo() {} };
+      if (!o) return { text: 'die Werft des Reichs', ...(empire()?.deliver(port, item, qty) ?? { n: 0, gold: 0, undo() {} }) };
       const n = Math.min(qty, o.left);
       o.left -= n;
-      return { n, gold: n * o.bonus, undo() { o.left += n; if (!list.includes(o)) list.push(o); } };
+      return { n, gold: n * o.bonus, text: 'den Stadtauftrag', undo() { o.left += n; if (!list.includes(o)) list.push(o); } };
     },
     /** Für das Hafenfenster: Restlaufzeit statt Uhrzeit, der Browser hat eine andere Uhr */
     view: () => list.filter(o => o.left > 0 && o.until > now()).map(o => ({ ...o, until: undefined, seconds: Math.round(o.until - now()) })),

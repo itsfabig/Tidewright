@@ -140,12 +140,13 @@ export const WORKSHOP_TYPES = {
 /**
  * Grundbedarf jeder Insel pro 1000 Einwohner und Minute. food: Fisch und
  * Getreide zusammen, gegenseitig austauschbar. Dazu kommen die Eingänge
- * der eigenen Produktion.
+ * der eigenen Produktion. Holz, Eisen, Segeltuch und andere Schiffbauwaren
+ * fehlen mit Absicht: Sie verbraucht nur, wer wirklich baut oder repariert,
+ * also Spieler und das Reich (src/config/reich.js).
  */
 export const DEMAND = {
   food: 4,
-  holz: 1.2, holzkohle: 0.3, planken: 0.3, tauwerk: 0.2, segeltuch: 0.25, tuch: 0.1,
-  eisen: 0.1, hanf: 0.2, werkzeug: 0.15, rumpfteile: 0.08, kanone: 0.03,
+  tuch: 0.1, werkzeug: 0.15,
   proviant: 0.4, rundkugel: 2, kettenkugel: 0.5, kartaetsche: 0.5,
   zucker: 0.5, rum: 0.5, tabak: 0.5, zigarren: 0.3, kleidung: 0.25,
 };
@@ -172,7 +173,7 @@ export const ISLANDS = {
   },
   eichenholm: {
     pop: 1500, popMin: 600, popMax: 3500,
-    produce: { holz: 22, planken: 4, hanf: 8, tauwerk: 1.5, holzkohle: 4, rumpfteile: 0.5, eisenerz: 2 },
+    produce: { holz: 16, planken: 3, hanf: 8, tauwerk: 0.75, holzkohle: 4, rumpfteile: 0.3, eisenerz: 2 },
     start: {
       fisch: 0.6, getreide: 0.3, holz: 1.5, eisenerz: 2.5, hanf: 1.3, baumwolle: 1.5, zucker: 0.8, tabak: 0.5, holzkohle: 1.5, eisen: 0.3,
       planken: 1.5, tauwerk: 1.5, segeltuch: 1.1, tuch: 0.3, rumpfteile: 1.3, kanone: 0.8, werkzeug: 0.8, kleidung: 0.4, rum: 0.8, zigarren: 1.1,
@@ -180,7 +181,7 @@ export const ISLANDS = {
   },
   eisenfels: {
     pop: 1500, popMin: 600, popMax: 3500,
-    produce: { eisenerz: 9, holzkohle: 5, eisen: 6, holz: 5, rundkugel: 25, kettenkugel: 6, kartaetsche: 6, werkzeug: 1, kanone: 0.2 },
+    produce: { eisenerz: 9, holzkohle: 5, eisen: 5, holz: 5, rundkugel: 25, kettenkugel: 6, kartaetsche: 6, werkzeug: 1, kanone: 0.14 },
     start: {
       fisch: 0.8, getreide: 0.5, holz: 0.9, eisenerz: 2.5, hanf: 0.5, baumwolle: 1.7, zucker: 1.1, tabak: 0.9, holzkohle: 0.8, eisen: 1.1,
       planken: 0.8, tauwerk: 0.7, segeltuch: 1.2, tuch: 0.3, rumpfteile: 0.8, kanone: 1.3, werkzeug: 1.6, kleidung: 0.4, rum: 0.8, zigarren: 1,
@@ -196,7 +197,7 @@ export const ISLANDS = {
   },
   fischerhuk: {
     pop: 1600, popMin: 650, popMax: 3800,
-    produce: { fisch: 16, getreide: 4, hanf: 5, baumwolle: 6, tabak: 1.5, segeltuch: 2.2, tuch: 3, kleidung: 0.4, proviant: 1.5 },
+    produce: { fisch: 16, getreide: 4, hanf: 5, baumwolle: 6, tabak: 1.5, segeltuch: 1.1, tuch: 3, kleidung: 0.4, proviant: 1.5 },
     start: {
       fisch: 2.5, getreide: 1.2, holz: 0.5, eisenerz: 1.5, hanf: 0.7, baumwolle: 1.2, zucker: 1.1, tabak: 1.4, holzkohle: 0.7, eisen: 0.5,
       planken: 0.8, tauwerk: 0.8, segeltuch: 2.5, tuch: 0.6, rumpfteile: 0.8, kanone: 0.8, werkzeug: 0.7, kleidung: 0.4, rum: 1.5, zigarren: 1.2,

@@ -71,6 +71,9 @@ function demandPerMin(id, port, item) {
   return d * k(port) + shopDemand(port, item);
 }
 
+/** Verbraucht diese Insel die Ware selbst (Einwohner oder eigene Produktion)? */
+export const needed = (eco, id, item) => demandPerMin(id, eco.ports[id], item) > 0;
+
 /** Rum und Zigarren für die laufenden Werkstätten der Spieler, pro Minute */
 const shopDemand = (port, item) => (MOOD.perShopHour[item] ?? 0) / 60 * port.shops;
 
@@ -122,6 +125,7 @@ export function restoreEconomy(saved, map = MAP) {
   const eco = createEconomy(map);
   if (!saved || typeof saved !== 'object' || !saved.ports) return eco;
   eco.time = Number(saved.time) || 0;
+  if (saved.empire) eco.empire = saved.empire;             // Baustellen des Reichs, geprüft in server/empire.mjs
   for (const id in eco.ports) {
     const s = saved.ports[id];
     if (!s) continue;

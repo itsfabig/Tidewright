@@ -15,7 +15,7 @@
 // =====================================================================
 
 import {
-  PORT_RULES, buyTotal, sellTotal, provisionsNeeded, minCrew, repairMaterial, seaworthiness, rationFor,
+  PORT_RULES, buyTotal, sellTotal, provisionsNeeded, minCrew, repairMaterial, seaworthiness, rationFor, yardBonus,
 } from '../port/rules.js';
 import { buildQuote, canBuild } from '../port/shipyard.js';
 import { GOODS, MOOD, SHIP_RUM } from '../config/wirtschaft.js';
@@ -178,7 +178,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       const hold = cargo ? count(m.item, 'ship') : 0, store = count(m.item, 'port');
       const buy = m.stock >= qty ? buyTotal(m, qty) : null;
       const o = m.order;            // Stadtauftrag: Bonus beim Verkauf, kein Einkauf
-      const sell = sellTotal(m, qty) + (o ? Math.min(qty, o.left) * o.bonus : 0);
+      const sell = sellTotal(m, qty) + (o ? Math.min(qty, o.left) * o.bonus : 0) + yardBonus(m, qty, m.empire);
       const unit = m.stock > 0 ? buyTotal(m, 1) : null;
       const trend = m.stock < m.target * 0.5 ? 'knapp' : m.stock > m.target * 1.5 ? 'reichlich' : '';
       const from = hold >= qty ? 'hold' : store >= qty ? 'store' : null;
@@ -188,7 +188,8 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       return el('div', { className: 'mk-row' },
         el('div', { className: 'mk-name' },
           el('b', {}, m.name), m.produced ? el('em', { className: 'made', title: 'Wird auf dieser Insel hergestellt' }, 'von hier') : null,
-          o ? el('small', { className: 'port-order' }, `Stadtauftrag: noch ${fmt(o.left)} gesucht, +${o.bonus} G pro Stück`) : null),
+          o ? el('small', { className: 'port-order' }, `Stadtauftrag: noch ${fmt(o.left)} gesucht, +${o.bonus} G pro Stück`)
+            : m.empire ? el('small', { className: 'port-order' }, `Werft des Reichs: noch ${fmt(m.empire.left)} gesucht, +${Math.round(m.empire.bonus * 100)} %`) : null),
         el('span', { className: 'mk-unit' }, unit == null ? 'ausverkauft' : `${fmt(unit)} G`),
         el('span', { className: 'mk-stock' }, fmt(m.stock), trend ? el('em', { className: trend }, ` ${trend}`) : null),
         el('span', { className: 'mk-mine' }, mine),
@@ -256,6 +257,32 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       }));
   }
 
+  /** Baustellen des Reichs: was gebaut wird, was noch fehlt, und hier gleich liefern */
+  function empireView() {
+    const e = data.empire, here = data.port?.id;
+    if (!e) return null;
+    const sites = [...e.sites].sort((a, b) => (b.port === here) - (a.port === here));
+    return el('section', { className: 'port-group' },
+      el('h3', {}, 'Das Reich baut'),
+      help('reich', `Das Reich ersetzt verlorene Handels- und Kriegsschiffe und braucht dafür echtes Material. Lieferst du an die Werft, bekommst du ${Math.round(e.bonus * 100)} % mehr als am Markt. Du musst nichts annehmen, wer zuerst liefert, verdient. Nach und nach kauft die Werft auch selbst auf dem Markt ein.`),
+      sites.length ? sites.map(s => {
+        const open = Object.entries(s.left).filter(([, n]) => n > 0), mine = s.port === here;
+        const all = Object.values(s.total).reduce((a, n) => a + n, 0), left = open.reduce((a, [, n]) => a + n, 0);
+        const offers = mine ? open.map(([item, n]) => {
+          const hold = count(item, 'ship'), store = count(item, 'port'), k = Math.min(n, hold || store);
+          return k ? { item, n: k, place: hold ? 'hold' : 'store', gold: sellTotal(market(item), k) + yardBonus(market(item), k, { left: k, bonus: e.bonus }) } : null;
+        }).filter(Boolean) : [];
+        return el('div', { className: 'port-row' },
+          el('div', { className: 'port-name' },
+            el('b', {}, `${portName(s.port)}: ${s.ship}`),
+            open.length ? el('ul', { className: 'yard-mat', ariaLabel: 'Fehlendes Material' }, open.map(([item, n]) =>
+              el('li', { className: count(item, 'ship') + (mine ? count(item, 'port') : 0) ? 'own' : '' }, `${fmt(n)} ${partName(item, n)}`))) : null,
+            el('small', {}, open.length ? `Das fehlt noch, ${Math.floor(100 * (all - left) / all)} % vom Material sind schon da` : `Material komplett, fertig in etwa ${Math.max(1, s.minutes ?? 1)} min`)),
+          offers.length ? el('div', { className: 'port-btns' }, offers.map(o =>
+            btn(`${fmt(o.n)} ${partName(o.item, o.n)} liefern, ${fmt(o.gold)} G`, () => act({ action: 'trade', item: o.item, qty: -o.n, place: o.place }), { cls: 'buy' }))) : null);
+      }) : el('p', { className: 'port-hint' }, 'Gerade liegt keine Baustelle. Sobald ein Schiff des Reichs untergeht, wird hier Material gesucht.'));
+  }
+
   function jobsView() {
     const here = data.port?.id, cur = data.mail?.current;
     const list = [...(data.orders ?? [])].sort((a, b) => (b.port === here) - (a.port === here));
@@ -276,6 +303,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
             o.port === here ? el('div', { className: 'port-btns' },
               btn(n ? `${fmt(n)} abliefern` : 'nichts dabei', () => act({ action: 'trade', item: o.item, qty: -n, place: from }), { disabled: !n, cls: 'buy' })) : null);
         }) : el('p', { className: 'port-hint' }, 'Gerade fehlt nirgends etwas Dringendes. Schau später noch einmal vorbei.')),
+      empireView(),
       remote() ? null : el('section', { className: 'port-group' },
         el('h3', {}, 'Postfahrten'),
         help('post', 'Post gibt es immer, sie braucht keinen Laderaum und kein Startgold. Wirst du unterwegs besiegt, ist sie weg.'),
@@ -667,7 +695,7 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       busy = false;
       if (msg.error) { message = msg.error; bad = true; }
       else {
-        data = { profile: msg.profile, port: msg.port, home: msg.home ?? msg.port?.id, towns: msg.towns ?? [], market: msg.market, board: msg.board, workshop: msg.workshop, crew: msg.workshop?.crew ?? null, tavern: msg.tavern, orders: msg.orders ?? [], forecast: msg.forecast ?? [], mail: msg.mail ?? null };
+        data = { profile: msg.profile, port: msg.port, home: msg.home ?? msg.port?.id, towns: msg.towns ?? [], market: msg.market, board: msg.board, workshop: msg.workshop, crew: msg.workshop?.crew ?? null, tavern: msg.tavern, orders: msg.orders ?? [], empire: msg.empire ?? null, forecast: msg.forecast ?? [], mail: msg.mail ?? null };
         if (msg.workshop?.now) clockOffset = msg.workshop.now - Date.now();
         refreshAsked = false;
         message = msg.message || note; note = ''; if (!quiet) bad = false;

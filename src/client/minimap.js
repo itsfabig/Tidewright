@@ -7,7 +7,7 @@
 import { SAFE_RADIUS } from '../world/map.js';
 import { cellPos, cellPower, STORM_RINGS, WEATHER_TYPES } from '../world/weather.js';
 
-const COLORS = { haendler: '#f0c75e', piraten: '#ff5a4e', enemy: '#ff9a8f', player: '#8fd3ff' };
+const COLORS = { haendler: '#f0c75e', reich: '#e8edf2', piraten: '#ff5a4e', enemy: '#ff9a8f', player: '#8fd3ff' };
 
 /** Stürme (dunkle Ringe, innen am stärksten) und Flauten (hell) mit Zugrichtung. Gestrichelt: erst angekündigt */
 export function drawWeather(ctx, k, state) {

@@ -33,8 +33,9 @@ const ROLE = {
   gast: { team: 'player', label: 'Gast', order: 1 },
   bot: { team: 'bot', label: 'Bot', order: 2 },
   haendler: { team: 'haendler', label: 'Händler', order: 3 },
-  pirat: { team: 'piraten', label: 'Pirat', order: 4 },
-  verlassen: { team: 'enemy', label: 'Verlassen', order: 5 },
+  reich: { team: 'reich', label: 'Reich', order: 4 },
+  pirat: { team: 'piraten', label: 'Pirat', order: 5 },
+  verlassen: { team: 'enemy', label: 'Verlassen', order: 6 },
 };
 const roleOf = info => ROLE[info?.role] ?? ROLE.verlassen;
 
@@ -55,7 +56,7 @@ const focus = { x: MAP.w / 2, y: MAP.h / 2 };
 let follow = null;           // Schiffs-ID, der die Kamera folgt
 let selected = null;         // Schiff in der Seitenleiste
 let portSel = MAP.islands[0].id, goodSel = null;
-let logFilter = new Set(['handel', 'kampf', 'hafen', 'werkstatt', 'mannschaft', 'auftrag', 'wetter']);
+let logFilter = new Set(['handel', 'kampf', 'hafen', 'werkstatt', 'mannschaft', 'auftrag', 'reich', 'wetter']);
 let tab = 'ships';
 const ghost = Sim.createShip('player', 'player', '', focus.x, focus.y, 0);
 ghost.ghost = true; ghost.sail = ghost.sailTarget = 0;
@@ -264,6 +265,7 @@ function doing(s, i) {
     if (i.state === 'fleeing') return `flieht vor ${esc(shipName(i.threat))}`;
     return `unterwegs nach ${esc(portName(i.dest))}`;
   }
+  if (i?.role === 'reich') return i.target ? `jagt ${esc(shipName(i.target))}` : 'auf Streife';
   if (i?.role === 'pirat') return i.state === 'hunt' ? `jagt ${esc(shipName(i.target))}` : 'kreuzt und sucht Beute';
   if (i?.origin) return `ausgelaufen in ${esc(portName(i.origin))}`;
   return 'auf See';
@@ -416,7 +418,7 @@ tabs.ports.addEventListener('click', e => {
   if (e.target.closest('[data-act="fly"]')) { const isl = islandById(portSel); flyTo(isl.port.x, isl.port.y, 1500); }
 });
 
-const KIND = { handel: 'Handel', kampf: 'Kampf', hafen: 'Häfen', werkstatt: 'Werkstatt', mannschaft: 'Mannschaft', auftrag: 'Aufträge', wetter: 'Wetter' };
+const KIND = { handel: 'Handel', kampf: 'Kampf', hafen: 'Häfen', werkstatt: 'Werkstatt', mannschaft: 'Mannschaft', auftrag: 'Aufträge', reich: 'Reich', wetter: 'Wetter' };
 function renderLog() {
   const el = tabs.log;
   const chips = Object.entries(KIND).map(([k, l]) => `<button type="button" data-kind="${k}" class="chip ${k} ${logFilter.has(k) ? 'on' : ''}" aria-pressed="${logFilter.has(k)}">${l}</button>`).join('');

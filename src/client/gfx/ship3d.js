@@ -16,6 +16,7 @@ export const LIVERY = {
   player: { hull: '#6a4527', band: '#24608f', trim: '#e2b659', sail: '#f7efdc' },
   enemy: { hull: '#53301f', band: '#a92f26', trim: '#d9a94c', sail: '#eadfc8' },
   haendler: { hull: '#7a5632', band: '#c39a3f', trim: '#efe0b4', sail: '#f3e8cd' },
+  reich: { hull: '#4a3020', band: '#e9e2cf', trim: '#b3262d', sail: '#fbf6ea' },
   piraten: { hull: '#2b221d', band: '#17130f', trim: '#7a2a22', sail: '#8d8172' },
   bot: { hull: '#463653', band: '#8a63c9', trim: '#d9c8f0', sail: '#eee8f3' },
 };
