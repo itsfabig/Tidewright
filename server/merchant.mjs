@@ -5,7 +5,8 @@
 // Wer das Schiff führt, ist ein Objekt `npc` mit
 //   dest    Zielhafen
 //   traits  { fights, strikeHull, strikeCrew, combat, seamanship?, sight? }
-//     fights      wehrt sich, wenn der Gegner nah ist, statt nur zu fliehen
+//     fights      wehrt sich, wenn der Gegner nah ist, statt nur zu fliehen.
+//                 Auf Spieler schießt jedes Handelsschiff erst, wenn sie es getroffen haben
 //     strikeHull  streicht die Flagge unter diesem Anteil am Rumpf (strikeCrew: Mannschaft)
 //     combat      Geschick im Gefecht (0..1, siehe sim/ai.js)
 //     seamanship  Segelkunst (0..1, siehe sailorCourse in nav.js), ohne Angabe normaler Kurs
@@ -33,7 +34,7 @@ export function createMerchantHelm(ctx, R) {
 
   /** Neue Fahrt: Gedächtnis leeren */
   function start(npc, s) {
-    npc.state = 'sailing'; npc.mem = {}; npc.threat = null;
+    npc.state = 'sailing'; npc.mem = {}; npc.threat = null; npc.attackers = new Set();
     npc.lastJettison = -1e9; npc.lastHitSeen = s.lastHitAt;
   }
 
@@ -85,6 +86,7 @@ export function createMerchantHelm(ctx, R) {
     // Getroffen worden: Stelle für die Routenplanung merken
     if (s.lastHitAt !== npc.lastHitSeen) {
       npc.lastHitSeen = s.lastHitAt;
+      npc.attackers.add(s.lastHitBy);
       ctx.dangerZones.push({ x: s.x, y: s.y, until: now + R.dangerMemory });
     }
     // Aufgeben, bevor das Schiff sinkt
@@ -94,7 +96,7 @@ export function createMerchantHelm(ctx, R) {
       npc.scanT = 0.5;
       const threat = findThreat(npc, s);
       if (threat) { npc.threat = threat.id; npc.state = 'fleeing'; npc.calm = 0; }
-      else if (npc.state === 'fleeing' && (npc.calm += 0.5) >= R.calmAfter) { npc.state = 'sailing'; npc.threat = null; npc.mem = {}; }
+      else if (npc.state === 'fleeing' && (npc.calm += 0.5) >= R.calmAfter) { npc.state = 'sailing'; npc.threat = null; npc.mem = {}; npc.attackers.clear(); }
     }
 
     const dest = islandById(npc.dest);
@@ -114,8 +116,10 @@ export function createMerchantHelm(ctx, R) {
     const refuge = nearestPort(map, s.x, s.y).island.port;
     const toRefuge = bearingTo(s, refuge), toThreat = bearingTo(s, threat);
     const safeWay = Math.abs(Sim.wrap(toRefuge - toThreat)) > 70 * Math.PI / 180 || dist(s, refuge) < d;
+    // Wer nur nahe kommt, hat noch nichts getan: Spieler werden erst beschossen, wenn sie getroffen haben
+    const mayFire = threat.kind === 'pirate' || npc.attackers.has(threat.id);
     let cmd;
-    if (t.fights && d < 230) {
+    if (t.fights && mayFire && d < 230) {
       cmd = Sim.think(ctx.state, s.id, threat.id, dt, { skill: t.combat }) || {};        // in die Enge getrieben: kämpfen
     } else {
       if ((npc.mem.fleeT = (npc.mem.fleeT || 0) - dt) <= 0) {
@@ -124,7 +128,7 @@ export function createMerchantHelm(ctx, R) {
       }
       cmd = { rudder: helm(s, npc.mem.flee), sailSet: 1 };
       // Abwehrfeuer, wenn der Gegner gerade querab liegt
-      if (d < 380) {
+      if (mayFire && d < 380) {
         const fight = Sim.think(ctx.state, s.id, threat.id, dt, { skill: t.combat });
         if (fight?.fire) { cmd.fire = fight.fire; cmd.aimRange = fight.aimRange; }
         if (!t.fights && s.ammo !== 'chain') cmd.ammo = 'chain';

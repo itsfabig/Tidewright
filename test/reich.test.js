@@ -9,7 +9,7 @@ import { startServer } from '../server/index.mjs';
 import { EMPIRE, EMPIRE_SHIPS } from '../src/config/reich.js';
 import { DEMAND, ISLANDS } from '../src/config/wirtschaft.js';
 import { PORT_RULES } from '../src/port/rules.js';
-import { MAP } from '../src/world/map.js';
+import { MAP, isBlocked } from '../src/world/map.js';
 import * as Eco from '../src/world/economy.js';
 import * as Sim from '../src/sim/index.js';
 import { toWorldView } from '../src/client/net.js';
@@ -212,4 +212,53 @@ test('Konfiguration: jedes Schiff des Reichs lässt sich in jeder seiner Werften
     for (const [item, n] of Object.entries(t.material)) assert.ok(n < Eco.ECONOMY_RULES.minTarget * 2, `${type}: ${item}`);
   }
   for (const n of EMPIRE.navy) assert.ok(EMPIRE_SHIPS[n.type].hull);
+});
+
+test('Handelsschiff: flieht vor Spielern, schießt aber erst, wenn es getroffen wurde', () => {
+  for (const type of ['klein', 'gross']) {
+    const w = createWorld({ random: seeded(), weather: false, discoveries: false, npcs: { traders: [type], pirates: [] } });
+    const trader = () => w.state.ships.find(s => s.alive && s.kind === 'trader');
+    for (let i = 0; i < 60 * 60 && !trader(); i++) w.tick();
+    w.join(1); w.launch(1, 'port_royal');
+    const s = trader(), p = Sim.getShip(w.state, w.shipOf(1)), c = MAP.center;
+    let shots = 0;
+    const sail = seconds => {
+      for (let i = 0; i < seconds * 60; i++) {
+        // Der Spieler liegt querab und kommt auf das Handelsschiff zu
+        Object.assign(s, { x: c.x, y: c.y, heading: 0, speed: 4 });
+        Object.assign(p, { x: c.x + 180, y: c.y, heading: -Math.PI / 2, speed: 8, protected: false, structure: p.structureMax, crew: p.crewMax });
+        w.tick();
+        for (const b of w.state.balls) if (b.owner === s.id) shots++;
+      }
+    };
+    sail(20);
+    assert.equal(w.npcs.describe().find(n => n.ship === s.id).threat, p.id, `${type}: der Spieler gilt als Gefahr`);
+    assert.equal(shots, 0, `${type}: schießt nicht zuerst`);
+    s.lastHitBy = p.id; s.lastHitAt = w.state.time;
+    sail(20);
+    assert.ok(shots > 0, `${type}: wehrt sich nach einem Treffer`);
+  }
+});
+
+test('Kriegsschiff: folgt keinem Piraten an den Kartenrand und zieht sich beschädigt zurück', () => {
+  const w = createWorld({ random: seeded(), weather: false, discoveries: false, empire: true, npcs: { traders: [], pirates: ['schaluppe'] } });
+  const ticks = n => { for (let i = 0; i < n; i++) w.tick(); };
+  const pirate = () => w.state.ships.find(s => s.alive && s.kind === 'pirate'), unit = () => w.empire.navy.find(n => n.shipId);
+  for (let i = 0; i < 60 * 120 && !(pirate() && unit()); i++) w.tick();
+  const u = unit(), s = Sim.getShip(w.state, u.shipId), p = pirate(), o = MAP.outerWaters;
+  // Freies Wasser suchen, in dem beide beiderseits der Grenze liegen können
+  const at = (a, r) => ({ x: o.x + Math.sin(a) * r, y: o.y - Math.cos(a) * r });
+  const angle = [...Array(72).keys()].map(i => i * Math.PI / 36).find(a => [-600, -350, -100, 100].every(d => !isBlocked(MAP, at(a, o.r + d).x, at(a, o.r + d).y, 200)));
+  const meet = r => {
+    Object.assign(s, { ...at(angle, r - 500), heading: 0, speed: 0, structure: s.structureMax });
+    Object.assign(p, { ...at(angle, r), heading: 0, speed: 0, structure: p.structureMax });
+    ticks(40);
+  };
+  meet(o.r - 100);
+  assert.equal(u.target, p.id, 'im Inneren wird er gejagt');
+  meet(o.r + 100);
+  assert.equal(u.target, null, 'am Rand nicht');
+  s.structure = s.structureMax * (EMPIRE.retreat - 0.05);
+  ticks(2);
+  assert.equal(u.home, true);
 });
