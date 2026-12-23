@@ -5,7 +5,7 @@
 // (der bestimmt, was gezahlt wird). Kampfwerte stehen unter `hulls` in
 // src/sim/config.js. Mannschaft, Laderaum, Munition und Proviant stehen
 // zusätzlich in der Datenbank (ship_types, Migration 6): Wer sie hier
-// ändert, ändert sie dort mit. Preise stehen nur hier.
+// ändert, ändert sie dort mit. Preise und Baumaterial stehen nur hier.
 // =====================================================================
 
 import { CONFIG } from '../sim/config.js';
@@ -13,25 +13,34 @@ import { CONFIG } from '../sim/config.js';
 const ship = (hull, data) => ({ name: CONFIG.hulls[hull].label, crewMax: CONFIG.hulls[hull].crew, guns: CONFIG.hulls[hull].guns, ...data });
 
 /**
- * price: Kaufpreis in Gold. speed: Tempo gegenüber der Fregatte.
+ * price: Wert in Gold, danach richten sich Versicherung und Wiederverkauf. Was ein Neubau
+ *   wirklich kostet, hängt vom Material ab (src/port/shipyard.js): am Normalbestand etwa so viel.
+ * material: Bauteile für einen Neubau. labour: Arbeitslohn der Werft in Gold.
+ * repair: Planken bzw. Segeltuch je 10 % Schaden.
+ * speed: Tempo gegenüber der Fregatte.
  * ports: Werften, die diesen Typ bauen (ohne Angabe: alle).
  */
 export const SHIP_TYPES = {
-  schaluppe: ship('schaluppe', { price: 500, speed: 1.1, cargoCapacity: 60, ammoCapacity: 150, provisionsCapacity: 8,
+  schaluppe: ship('schaluppe', { price: 500, labour: 100, repair: 1, material: { rumpfteile: 2, segeltuch: 5, tauwerk: 2, kanone: 1 },
+    speed: 1.1, cargoCapacity: 60, ammoCapacity: 150, provisionsCapacity: 8,
     about: 'Einmaster, flach und wendig. Gut für Post und kleine Fuhren. Fällt der Mast, liegt sie fast still.' }),
-  brigg: ship('brigg', { price: 1500, speed: 1.05, cargoCapacity: 160, ammoCapacity: 280, provisionsCapacity: 14,
+  brigg: ship('brigg', { price: 1500, labour: 450, repair: 2, material: { rumpfteile: 6, segeltuch: 8, tauwerk: 6, kanone: 2 },
+    speed: 1.05, cargoCapacity: 160, ammoCapacity: 280, provisionsCapacity: 14,
     about: 'Bauchiger Zweimaster mit dem größten Laderaum und genug Kanonen gegen kleine Piraten.' }),
-  fregatte: ship('fregatte', { price: 3500, speed: 1, cargoCapacity: 100, ammoCapacity: 400, provisionsCapacity: 20,
+  fregatte: ship('fregatte', { price: 3500, labour: 1100, repair: 2, material: { rumpfteile: 12, segeltuch: 15, tauwerk: 12, kanone: 5 },
+    speed: 1, cargoCapacity: 100, ammoCapacity: 400, provisionsCapacity: 20,
     ports: ['port_royal', 'eichenholm'], about: 'Ausgewogenes Kriegsschiff mit drei Masten.' }),
-  schwer: ship('schwer', { price: 9000, speed: 0.92, cargoCapacity: 140, ammoCapacity: 600, provisionsCapacity: 30,
+  schwer: ship('schwer', { price: 9000, labour: 3300, repair: 3, material: { rumpfteile: 28, segeltuch: 30, tauwerk: 30, kanone: 12 },
+    speed: 0.92, cargoCapacity: 140, ammoCapacity: 600, provisionsCapacity: 30,
     ports: ['port_royal', 'eichenholm'], about: 'Dreimaster mit hohem Rumpf. Stark und zäh, aber langsam und träge.' }),
 };
 
 export const SHIP_RULES = {
   maxShips: 5,
+  yardMarkup: 1.15,           // Material, das die Werft für dich am Markt kauft, kostet 15 % mehr
   insurancePremium: 0.15,     // Beitrag, einmal pro Schiff, gilt bis zum Verlust
-  insurancePayout: 0.6,       // Auszahlung beim Verlust, Anteil am Kaufpreis
-  resale: 0.4,                // Verkauf an die Werft, Anteil am Kaufpreis bei heilem Schiff
+  insurancePayout: 0.6,       // Auszahlung beim Verlust, Anteil am Wert
+  resale: 0.4,                // Verkauf an die Werft, Anteil am Wert bei heilem Schiff
   starter: 'schaluppe',       // kostenloser Ersatz, wenn das letzte Schiff verloren ist
 };
 

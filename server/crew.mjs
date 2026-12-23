@@ -282,7 +282,7 @@ export function createCrew({ workshops, fleet, eco, wind, presence, blocked = ()
     const s = e.ship, stock = eco().ports[s.port].stock, t = SHIP_TYPES[s.type];
     const pay = gold => { if (crew.cash < gold) return false; crew.cash -= gold; e.earned -= gold; return true; };
     for (const [part, item] of [['hull', 'planken'], ['rig', 'segeltuch']]) {
-      const pct = Math.min(10, Math.ceil(100 - s.cond[part])), need = repairMaterial(pct);
+      const pct = Math.min(10, Math.ceil(100 - s.cond[part])), need = repairMaterial(pct, t.repair);
       if (pct <= 0) continue;
       const price = Eco.quoteBuy(eco(), s.port, item, need);
       if (price == null || !pay(price + pct * PORT_RULES.labourPerPct)) continue;
