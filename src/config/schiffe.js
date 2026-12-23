@@ -15,22 +15,24 @@ const ship = (hull, data) => ({ name: CONFIG.hulls[hull].label, crewMax: CONFIG.
 /**
  * price: Wert in Gold, danach richten sich Versicherung und Wiederverkauf. Was ein Neubau
  *   wirklich kostet, hängt vom Material ab (src/port/shipyard.js): am Normalbestand etwa so viel.
- * material: Bauteile für einen Neubau. labour: Arbeitslohn der Werft in Gold.
+ * material: Bauteile für einen Neubau. Rumpfteile sind der Engpass (nur Eichenholm stellt sie her):
+ *   Mit anderthalbmal so vielen waren sie in der Simulation auf Dauer zweieinhalbmal so teuer.
+ * labour: Arbeitslohn der Werft in Gold.
  * repair: Planken bzw. Segeltuch je 10 % Schaden.
  * speed: Tempo gegenüber der Fregatte.
  * ports: Werften, die diesen Typ bauen (ohne Angabe: alle).
  */
 export const SHIP_TYPES = {
-  schaluppe: ship('schaluppe', { price: 500, labour: 100, repair: 1, material: { rumpfteile: 2, segeltuch: 5, tauwerk: 2, kanone: 1 },
+  schaluppe: ship('schaluppe', { price: 500, labour: 110, repair: 1, material: { rumpfteile: 1, segeltuch: 6, tauwerk: 5, kanone: 1 },
     speed: 1.1, cargoCapacity: 60, ammoCapacity: 150, provisionsCapacity: 8,
     about: 'Einmaster, flach und wendig. Gut für Post und kleine Fuhren. Fällt der Mast, liegt sie fast still.' }),
-  brigg: ship('brigg', { price: 1500, labour: 450, repair: 2, material: { rumpfteile: 6, segeltuch: 8, tauwerk: 6, kanone: 2 },
+  brigg: ship('brigg', { price: 1500, labour: 480, repair: 2, material: { rumpfteile: 4, segeltuch: 12, tauwerk: 9, kanone: 2 },
     speed: 1.05, cargoCapacity: 160, ammoCapacity: 280, provisionsCapacity: 14,
     about: 'Bauchiger Zweimaster mit dem größten Laderaum und genug Kanonen gegen kleine Piraten.' }),
-  fregatte: ship('fregatte', { price: 3500, labour: 1100, repair: 2, material: { rumpfteile: 12, segeltuch: 15, tauwerk: 12, kanone: 5 },
+  fregatte: ship('fregatte', { price: 3500, labour: 1200, repair: 2, material: { rumpfteile: 8, segeltuch: 22, tauwerk: 15, kanone: 5 },
     speed: 1, cargoCapacity: 100, ammoCapacity: 400, provisionsCapacity: 20,
     ports: ['port_royal', 'eichenholm'], about: 'Ausgewogenes Kriegsschiff mit drei Masten.' }),
-  schwer: ship('schwer', { price: 9000, labour: 3300, repair: 3, material: { rumpfteile: 28, segeltuch: 30, tauwerk: 30, kanone: 12 },
+  schwer: ship('schwer', { price: 9000, labour: 3700, repair: 3, material: { rumpfteile: 20, segeltuch: 35, tauwerk: 25, kanone: 12 },
     speed: 0.92, cargoCapacity: 140, ammoCapacity: 600, provisionsCapacity: 30,
     ports: ['port_royal', 'eichenholm'], about: 'Dreimaster mit hohem Rumpf. Stark und zäh, aber langsam und träge.' }),
 };

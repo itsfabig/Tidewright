@@ -64,6 +64,14 @@ test('In einer frischen Welt baut jede Werft ihre Schiffe, etwa zum bisherigen P
   }
 });
 
+test('Nach einer schweren Fregatte kann dieselbe Werft in einer frischen Welt noch jedes kleinere Schiff bauen', () => {
+  for (const port of SHIP_TYPES.schwer.ports) {
+    const eco = createEconomy(), quote = type => buildQuote(type, () => 0, item => marketRow(eco, port, item));
+    for (const [item, n] of Object.entries(quote('schwer').buy)) eco.ports[port].stock[item] -= n;
+    for (const type of ['schaluppe', 'brigg', 'fregatte']) assert.ok(canBuild(quote(type)), `${type} in ${port}`);
+  }
+});
+
 test('Preis: Eigenes Material spart Gold, über die Werft kostet es mehr als am Markt', () => {
   const eco = createEconomy(), row = item => marketRow(eco, 'port_royal', item), need = SHIP_TYPES.brigg.material;
   const all = buildQuote('brigg', () => 0, row), half = buildQuote('brigg', item => (item === 'kanone' ? 1 : 0), row), none = buildQuote('brigg', () => 1000, row);
@@ -107,7 +115,7 @@ test('Fehlt Material oder Gold oder ist der Preis gestiegen, passiert nichts', a
   assert.match((await g.ask({ action: 'ship_buy', shipType: 'brigg', max: 500 })).error, /teurer geworden/);
   assert.deepEqual(g.stock, before);
   g.stock.rumpfteile = 2;
-  assert.match((await g.ask({ action: 'ship_buy', shipType: 'brigg' })).error, /fehlt hier Material: 4 Rumpfteile/);
+  assert.match((await g.ask({ action: 'ship_buy', shipType: 'brigg' })).error, /fehlt hier Material: 2 Rumpfteile/);
   assert.equal(g.stock.rumpfteile, 2);
   assert.deepEqual([g.player().items, g.player().ships.length, g.player().gold], [items, 1, 9999]);
 });
