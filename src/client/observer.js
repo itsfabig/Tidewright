@@ -17,6 +17,7 @@ import { MAP, islandById } from '../world/map.js';
 import { createRenderer } from './renderer.js';
 import { setupQualityButton } from './quality.js';
 import { connect, defaultUrl } from './net.js';
+import { colorOf, describeShip } from './parties.js';
 import { lineChart, sparkline, attachHover } from './obscharts.js';
 
 const STEP = 1 / 60;
@@ -33,11 +34,16 @@ const ROLE = {
   gast: { team: 'player', label: 'Gast', order: 1 },
   bot: { team: 'bot', label: 'Bot', order: 2 },
   haendler: { team: 'haendler', label: 'Händler', order: 3 },
-  reich: { team: 'reich', label: 'Reich', order: 4 },
-  pirat: { team: 'piraten', label: 'Pirat', order: 5 },
-  verlassen: { team: 'enemy', label: 'Verlassen', order: 6 },
+  reichshandel: { team: 'reich', label: 'Händler des Reichs', order: 4 },
+  reich: { team: 'reich', label: 'Kriegsschiff des Reichs', order: 5 },
+  pirat: { team: 'piraten', label: 'Pirat', order: 6 },
+  verlassen: { team: 'enemy', label: 'Verlassen', order: 7 },
 };
-const roleOf = info => ROLE[info?.role] ?? ROLE.verlassen;
+/** Der Server meldet alle Händler als 'haendler', wem sie gehören, steht am Schiff (role, realm) */
+const roleOf = s => ROLE[s.realm && s.kind === 'trader' ? 'reichshandel' : info[s.id]?.role] ?? ROLE.verlassen;
+const dot = s => `<i class="dot" style="background:${colorOf(s.team)}"></i>`;
+
+for (const d of document.querySelectorAll('.legend .dot')) d.style.background = colorOf(d.classList[1]);
 
 const canvas = $('view'), stage = $('stage');
 const renderer = await createRenderer(canvas, { banner: $('banner'), vignette: $('vignette'), observer: true });
@@ -114,7 +120,7 @@ function onAdmin(msg) {
 function onGod(msg) {
   state = msg.state;
   holds = msg.holds; info = msg.info;
-  for (const s of state.ships) s.team = roleOf(info[s.id]).team;
+  for (const s of state.ships) { const r = roleOf(s); s.team = s.realm ?? r.team; s.what = s.role || s.realm ? describeShip(s) : r.label; }
   acc = 0;
   renderer.onEvents(msg.events ?? [], state);
   if (follow && !state.ships.some(s => s.id === follow)) follow = null;
@@ -274,7 +280,7 @@ function doing(s, i) {
 const bar = (v, max, cls = '') => `<span class="obar ${cls}"><i style="width:${Math.max(0, Math.min(100, v / (max || 1) * 100))}%"></i></span>`;
 
 function shipDetail(s) {
-  const i = info[s.id] ?? {}, role = roleOf(i), h = holds[s.id];
+  const i = info[s.id] ?? {}, role = roleOf(s), h = holds[s.id];
   const c = Sim.shipCondition(s);
   const load = total(h?.items);
   const rows = Object.entries(h?.items ?? {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])
@@ -283,7 +289,7 @@ function shipDetail(s) {
   const extra = i.role === 'spieler' || i.role === 'gast' || i.role === 'bot'
     ? `<div class="kv"><span>Siege</span><b>${fmt(i.wins ?? 0)}</b><span>Kopfgeld</span><b>${fmt(i.gold ?? 0)} Gold</b></div>` : '';
   return `<div class="detail">
-    <div class="head"><i class="dot ${role.team}"></i><b>${esc(s.name)}</b><span class="tag">${role.label}</span></div>
+    <div class="head">${dot(s)}<b>${esc(s.name)}</b><span class="tag">${s.what}</span></div>
     ${i.captain && !s.name.includes(i.captain) ? `<div class="muted">Kapitän: ${esc(i.captain)}</div>` : ''}
     <div class="muted">${doing(s, i)}</div>
     <div class="kv"><span>Fahrt</span><b>${fmt(s.speed * Sim.CONFIG.knots, 1)} kn</b><span>Kurs</span><b>${fmt(((s.heading * 180 / Math.PI) % 360 + 360) % 360)}°</b></div>
@@ -304,15 +310,15 @@ function shipDetail(s) {
 function renderShips() {
   const el = tabs.ships;
   const list = state ? state.ships.filter(s => !s.ghost) : [];
-  list.sort((a, b) => roleOf(info[a.id]).order - roleOf(info[b.id]).order || a.name.localeCompare(b.name));
+  list.sort((a, b) => roleOf(a).order - roleOf(b).order || a.name.localeCompare(b.name));
   const sel = selected && list.find(s => s.id === selected);
   if (selected && !sel) { selected = null; renderer.setSelected?.(null); }
   const rows = list.map(s => {
-    const h = holds[s.id], role = roleOf(info[s.id]);
+    const h = holds[s.id], role = roleOf(s);
     const load = total(h?.items);
     return `<li data-id="${esc(s.id)}" class="${s.id === selected ? 'on' : ''}${s.alive ? '' : ' dead'}">
-      <i class="dot ${role.team}"></i>
-      <span class="name">${esc(s.name)}<small>${role.label} · ${doing(s, info[s.id])}</small></span>
+      ${dot(s)}
+      <span class="name">${esc(s.name)}<small>${s.what} · ${doing(s, info[s.id])}</small></span>
       <span class="load">${h ? `${fmt(load)}/${fmt(h.cap)}` : ''}${load ? `<small>${goodsLine(h.items)}</small>` : ''}</span>
     </li>`;
   }).join('');
@@ -462,7 +468,7 @@ function renderBar() {
   const h = Math.floor(econTime / 60), m = Math.floor(econTime % 60);
   $('obsClock').textContent = `${clock(Date.now())} · Wirtschaftszeit ${h} h ${m} min${speed !== 1 ? ` · Zeitraffer ×${fmt(speed, speed % 1 ? 1 : 0)}` : ''}`;
   const count = {};
-  for (const s of state?.ships ?? []) if (!s.ghost && s.alive) { const r = roleOf(info[s.id]).label; count[r] = (count[r] || 0) + 1; }
+  for (const s of state?.ships ?? []) if (!s.ghost && s.alive) { const r = roleOf(s).label; count[r] = (count[r] || 0) + 1; }
   $('obsCounts').textContent = Object.entries(count).map(([k, n]) => `${n} ${k}`).join(' · ') || 'keine Schiffe auf See';
 }
 setInterval(renderBar, 1000);

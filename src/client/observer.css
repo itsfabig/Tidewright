@@ -15,7 +15,6 @@ body.observer canvas:active{cursor:grabbing}
 #obsBar .legend{order:5;flex-basis:100%}
 
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;border:2px solid #062a33;flex:none}
-.dot.player{background:#8fd3ff}.dot.bot{background:#c9a7ff}.dot.enemy{background:#ff5a4e}.dot.haendler{background:#f0c75e}.dot.reich{background:#e8edf2}.dot.piraten{background:#1a1a1a;border-color:#ff8a7a}
 
 #obsSide{position:absolute;top:10px;right:10px;bottom:10px;width:390px;display:flex;flex-direction:column;
   background:rgba(6,30,37,.92);border:1px solid var(--line);border-radius:10px;font-size:14px;backdrop-filter:blur(3px);transition:transform .2s}

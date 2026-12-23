@@ -126,6 +126,7 @@ So spielt es sich:
   - **Prisen:** Siegst du, segelt das Schiff mit der ganzen Ladung in den nächsten Hafen. Unterwegs kann es wieder verloren gehen. Die Ladung gehört dir, das Schiff liegt schwer beschädigt in der Werft. Herrichten kostet etwa 60 % von Material und Lohn eines Neubaus, danach gehört es zu deiner Flotte. Zerlegen bringt ein paar Bauteile. Höchstens drei Prisen dürfen liegen, weitere werden gleich zerlegt. Für versicherte Schiffe anderer Spieler gibt es nur Bergelohn.
   - **Piratennester:** Vier Nester in drei Größen liegen auf den kleinen Inseln, auf der Seekarte mit schwarzer Flagge. Halte im roten Ring an und setz deine Leute an Land. Der Kampf dauert 10 bis 45 Minuten. Bleibt eins deiner Schiffe in der Nähe, geht es doppelt so schnell und es fallen weniger. Danach warten sie mit der Beute am Strand, bis du sie abholst.
   - Alle Zahlen stehen in `src/config/truppen.js`.
+- **Wer ist wer auf See:** Unter jedem Schiffsnamen steht, was es ist. Hellblau bist du mit deinen Leuten, grün ist das Reich mit Händlern und Kriegsschiffen (weiße Flagge mit rotem Kreuz, Kriegsschiffe sind auf den Karten größere Punkte), gelb freie Kapitäne und Händler anderer Spieler, violett andere Spieler, rot die Piraten. Die Seekarte nutzt dieselben Farben, sie stehen in `src/client/parties.js`.
 - **NPCs:** 18 Händler fahren Waren, Kugeln und Proviant zwischen den Inseln, fliehen vor Gefahr und streichen notfalls die Flagge. Auf Spieler schießen sie erst, wenn sie selbst getroffen wurden. Besiegte Schiffe hinterlassen Kisten mit Beute.
 - **Piraten in vier Stufen:** Schaluppe (I, 110 Gold Kopfgeld), Brigg (II, 200), Fregatte (III, 380) und schwere Fregatte (IV, 820). Höhere Stufen haben mehr Kanonen, Mannschaft und Beute. Stufe und Kopfgeld stehen in der Schiffskarte, auf der Minikarte ist der Punkt größer. In der Kartenmitte kreuzen nur Stufe I und II. Stufe III und IV lauern am Kartenrand hinter den Inseln (auf der Minikarte rot) und verfolgen niemanden nach innen. Stufe III und IV kämpfen wie erfahrene Kapitäne: Sie zielen sauber, zeigen dir weder Bug noch Heck, nutzen Doppelladung, Hartruder und Vollzeug und setzen sich einmal je Gefecht zum Flicken ab. Mit dem Startschiff ist die schwere Fregatte nur mit viel Können zu schlagen (am besten von achtern). Streicht ein Pirat die Flagge (Kartätschen auf die Mannschaft), bleibt mehr Beute übrig als beim Versenken.
 - **Treibgut:** Nach einem Sieg über einen Piraten treiben zwei Kisten im Wasser, vier Minuten lang: eine mit geraubter Ware (Rum, Zigarren, Tuch, Kleidung, Werkzeug), eine mit Planken, Segeltuch und Kugeln. Segle darüber, das Wertvollste kommt zuerst in den Laderaum. Kugeln ersetzen nur, was du seit dem Auslaufen verschossen hast. Die Beute ist mehr wert als das Kopfgeld, geht aber verloren, wenn du auf dem Heimweg sinkst.
@@ -203,7 +204,7 @@ Spielstile: `haendler` (zwei Handelskapitäne), `geleit` (Händler mit zwei Krie
 Um zu prüfen, ob die Wirtschaft funktioniert, gibt es eine Admin-Ansicht der ganzen Welt. Bei laufendem Server **http://localhost:8080/beobachter.html** öffnen. Du hast dort kein Schiff, bist für alle unsichtbar und siehst:
 
 - **Die ganze Karte in 3D.** `W` `A` `S` `D` fliegen (mit `Umschalt` schneller), linke Maus ziehen schiebt die Karte, rechte Maus ziehen dreht, Mausrad zoomt bis über die ganze Welt. `K` zeigt die ganze Karte.
-- **Schiffe:** Klick auf ein Schiff (Karte oder Liste) zeigt Ladung, Zustand, Ziel und was es gerade tut (z. B. „flieht vor Pirat ...“), die Kamera folgt ihm. `Esc` beendet das Folgen. Farben: Spieler blau, Bots lila, Händler gold, Piraten schwarz mit rotem Namen.
+- **Schiffe:** Klick auf ein Schiff (Karte oder Liste) zeigt Ladung, Zustand, Ziel und was es gerade tut (z. B. „flieht vor Pirat ...“), die Kamera folgt ihm. `Esc` beendet das Folgen. Farben: Spieler blau, Bots lila, Reich grün, andere Händler gold, Piraten rot.
 - **Städte:** Lager, Kauf- und Verkaufspreis jeder Ware, Änderung der letzten 10 Minuten und eine Verlaufskurve. Klick auf eine Ware zeigt Lager und Preis als Diagramm und den Vergleich mit allen anderen Häfen.
 - **Werkstätten:** In der Ansicht *Städte* steht je Hafen, wer dort welche Werkstatt führt, was sie herstellt und warum sie vielleicht steht.
 - **Ereignisse:** wer wo was kauft und verkauft, wer ausläuft und einläuft, Kämpfe und Beute. Klick auf einen Eintrag fliegt die Kamera dorthin.
@@ -335,6 +336,7 @@ src/
     kasernenart.js      Bilder der Kaserne: Hof und Soldaten
     troopbar.js         Leiste auf See: Entern, Landen, Abholen
     kaserne.css         Aussehen der Kaserne und der Leiste
+    parties.js          Wem gehört ein Schiff: Farbe und Bezeichnung für Namen, Karten und Beobachter
     minimap.js          Minikarte mit Inseln, Schiffen, Schutzzonen und Postziel
     chart.js            Große Seekarte: Kurs für den Autopiloten, Leiste mit Alarm
     autopilot.css       Aussehen der Seekarte und der Leiste

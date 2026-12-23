@@ -143,7 +143,7 @@ export function createCaptains(ctx, { pool = R.pool, onArrive = () => {}, onLost
   function launch(c, to, cargo = {}, job = null) {
     const sp = pick(islandById(c.port).spawns), s = skillShare(c.sail), t = SHIP_TYPES[c.hull];
     const ship = ctx.spawnShip({
-      id: `f${++serial}-${c.id}`, team: 'haendler', kind: 'trader', name: `${t.name} ${c.shipName} (${c.name})`,
+      id: `f${++serial}-${c.id}`, team: 'haendler', kind: 'trader', role: 'frei', name: `${t.name} ${c.shipName} (${c.name})`,
       x: sp.x, y: sp.y, heading: sp.heading, hull: c.hull, guns: c.guns, cap: c.cap, speedMul: t.speed * sailTrim(s),
       loadout: { ...c.cond, ammo: { round: c.ammo.rundkugel, chain: c.ammo.kettenkugel, grape: 0 } },
     });

@@ -12,6 +12,7 @@ import { islandById, isletById } from '../world/map.js';
 import { NESTS } from '../config/truppen.js';
 import { COURSE_RULES, checkCourse, planRoute, courseSeconds } from '../world/course.js';
 import { sailTrim } from '../world/nav.js';
+import { PARTIES } from './parties.js';
 import { drawSea, drawWeather, drawSites, drawNests, drawShips, drawRoute, drawTarget } from './minimap.js';
 
 const PICK = 24;                        // so nah (in Pixeln) muss man einen Hafen oder Punkt treffen
@@ -37,7 +38,12 @@ export function createChart(stage, map, { onCourse, onStop, onAlarm }) {
   const canvas = el('canvas');
   canvas.setAttribute('aria-label', 'Seekarte: Hafen oder Punkt auf dem Meer antippen');
   const ports = el('div', 'chart-ports'), info = el('p', 'chart-info'), acts = el('div', 'chart-acts'), legend = el('div', 'chart-legend');
-  for (const [cls, text] of [['haendler', 'Händler'], ['reich', 'Kriegsschiffe des Reichs'], ['piraten', 'Piraten'], ['enemy', 'Spieler'], ['mine', 'Deine Leute'], ['kiste', 'Treibgut'], ['wrack', 'Wrack'], ['schatz', 'Dein Schatz'], ['nest', 'Piratennest'], ['riff', 'Riff'], ['zone', 'Schutzzone'], ['rand', 'Dahinter: starke Piraten']]) {
+  for (const p of Object.values(PARTIES)) if (p.map) {
+    const item = el('span', '', p.map), dot = el('i');
+    dot.style.background = p.color;
+    item.prepend(dot); legend.append(item);
+  }
+  for (const [cls, text] of [['kiste', 'Treibgut'], ['wrack', 'Wrack'], ['schatz', 'Dein Schatz'], ['nest', 'Piratennest'], ['riff', 'Riff'], ['zone', 'Schutzzone'], ['rand', 'Dahinter: starke Piraten']]) {
     const item = el('span', '', text);
     item.prepend(el('i', cls)); legend.append(item);
   }

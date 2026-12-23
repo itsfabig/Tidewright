@@ -172,7 +172,7 @@ test('Kriegsschiff: jagt Piraten, lässt Spieler in Ruhe und schießt nur zurüc
 });
 
 test('Im Browser hat das Reich eine eigene Farbe und ist kein Gegner', () => {
-  const ships = [{ id: 'a', kind: 'player', team: 'p1', x: 0, y: 0, alive: true }, { id: 'r1', kind: 'navy', team: 'haendler', x: 50, y: 0, alive: true }];
+  const ships = [{ id: 'a', kind: 'player', team: 'p1', x: 0, y: 0, alive: true }, { id: 'r1', kind: 'navy', team: 'haendler', realm: 'reich', x: 50, y: 0, alive: true }];
   const msg = { you: 'a', focus: { x: 0, y: 0 }, state: { ships, balls: [] } };
   toWorldView(msg, new Map(), Sim.createShip);
   assert.equal(msg.state.ships[1].team, 'reich');

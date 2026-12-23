@@ -149,7 +149,7 @@ export function createBoarding(ctx, { nests, crewOf, voyageOf, isFriend = () => 
     const p = o.prize ?? {}, type = p.type ?? o.hull, t = SHIP_TYPES[type], cond = Sim.shipCondition(o);
     const name = (p.name ?? o.name).replace(/ \(.*\)$/, '');
     const s = ctx.spawnShip({
-      id: `b${++serial}`, team: by.team, kind: 'trader', name: `${name} (Prise)`, x: o.x, y: o.y, heading: o.heading, hull: type,
+      id: `b${++serial}`, team: by.team, kind: 'trader', role: 'prise', name: `${name} (Prise)`, x: o.x, y: o.y, heading: o.heading, hull: type,
       cap: Math.max(total(cargo), t.cargoCapacity), speedMul: t.speed * PRIZE.speed,
       // Notdürftig geflickt, damit sie es in den Hafen schafft
       loadout: { hull: Math.max(30, cond.hull), rig: Math.max(40, cond.rig), crew: t.crewMax * PRIZE.crew },

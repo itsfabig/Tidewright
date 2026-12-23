@@ -55,7 +55,7 @@ export function createFleet(ctx, { presence = () => null, shipOf = () => null, o
     const skill = war ? Math.min(1, R.skill + (b.skill ?? 0)) : Math.min(1, 0.3 + (b.seamanship ?? 0));
     const sp = isl.spawns[(serial + 1) % isl.spawns.length], speed = t.speed * (1 + (b.speed ?? 0)) * sailTrim(skill);
     const s = ctx.spawnShip({
-      id: `e${++serial}-${o.id}`, team: leader ? `p${leader.playerId}` : war ? `f${o.owner}` : 'haendler', kind: war ? 'player' : 'trader',
+      id: `e${++serial}-${o.id}`, team: leader ? `p${leader.playerId}` : war ? `f${o.owner}` : 'haendler', kind: war ? 'player' : 'trader', role: war ? 'kriegskapitaen' : 'handelskapitaen',
       name: `${o.ship.name} (${o.name})`, x: sp.x, y: sp.y, heading: sp.heading, hull: o.ship.type, cap: o.cap, speedMul: speed,
       loadout: { ...o.ship.cond, ammo: { round: o.ship.ammo.rundkugel, chain: o.ship.ammo.kettenkugel, grape: o.ship.ammo.kartaetsche } },
     });

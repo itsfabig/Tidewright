@@ -194,7 +194,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
     const isl = islandById(npc.port), t = TRADER_TYPES[npc.type];
     const route = planRoute(npc, npc.port);
     const sp = pick(isl.spawns);
-    const s = ctx.spawnShip({ id: `h${++serial}`, team: 'haendler', kind: 'trader', name: npc.name,
+    const s = ctx.spawnShip({ id: `h${++serial}`, team: 'haendler', kind: 'trader', realm: 'reich', name: npc.name,
       x: sp.x, y: sp.y, heading: sp.heading, crew: t.crew, guns: t.guns, cap: t.cap, speedMul: t.speed });
     npc.shipId = s.id;
     s.prize = { type: t.prize };
