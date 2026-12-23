@@ -6,7 +6,8 @@
 //    dort fehlt, bringen Händler, oder Spieler liefern es direkt an die
 //    Baustelle und bekommen dafür mehr als am Markt.
 //  * Kriegsschiffe fahren zwischen den Häfen und jagen Piraten. Auf Spieler
-//    schießen sie nur zurück. Beschädigt laufen sie ein und werden mit
+//    schießen sie nur zurück. Den Kartenrand mit den starken Piraten meiden
+//    sie. Beschädigt laufen sie ein und werden mit
 //    Planken und Segeltuch vom Markt geflickt.
 //
 // Der Stand (Baustellen, Warteliste, vorhandene Kriegsschiffe) liegt in
@@ -209,12 +210,16 @@ export function createEmpire(ctx, { onEvent = () => {}, onBuilt = () => {}, trad
     return map.center;
   }
 
+  /** Am Kartenrand kreuzen die starken Piraten, dorthin folgt kein Kriegsschiff */
+  const atEdge = o => dist(o, map.outerWaters) > map.outerWaters.r;
+
   /** Piraten in Sicht und jeder, der gerade auf dieses Schiff geschossen hat */
   function findTarget(u, s) {
     let best = null, bs = Infinity;
     for (const o of state.ships) {
       if (!o.alive || o.team === s.team || o.protected) continue;
       const shooter = s.lastHitBy === o.id && state.time - s.lastHitAt < 60;
+      if (o.kind === 'pirate' && atEdge(o)) continue;
       const d = dist(o, s);
       if (!shooter && (o.kind !== 'pirate' || d > R.sight)) continue;
       if (d > R.giveUp) continue;
@@ -256,7 +261,10 @@ export function createEmpire(ctx, { onEvent = () => {}, onBuilt = () => {}, trad
           station(u, island.id, { hull, rig, crew });
           continue;
         }
-        commands[s.id] = { ...sailTo(map, s, island.port, state.wind, u.mem), sailSet: 1, repair: 'hull' };
+        const cmd = commands[s.id] = { ...sailTo(map, s, island.port, state.wind, u.mem), sailSet: 1, repair: 'hull' };
+        // Auf dem Rückzug nur noch feuern, wenn ein Gegner gerade querab liegt
+        const foe = findTarget(u, s), shot = foe && dist(foe, s) < 380 && Sim.think(state, s.id, foe.id, dt, { skill: EMPIRE_SHIPS[u.type].skill });
+        if (shot?.fire) { cmd.fire = shot.fire; cmd.aimRange = shot.aimRange; }
         continue;
       }
       if ((u.scanT -= dt) <= 0) {

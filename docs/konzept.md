@@ -201,7 +201,7 @@ flowchart TB
 
 **Stand Schiffbau:** Neubauten und Reparaturen verbrauchen echtes Material aus dem Bestand des Spielers oder dem Lager der Insel. Schiffbauwaren verschwinden nur noch, wenn wirklich jemand baut, flickt oder etwas daraus herstellt. Einen festen Verbrauch durch die Inseln gibt es dafür nicht mehr.
 
-**Stand Reich:** Dem Reich gehören die NPC-Handelsschiffe und drei Kriegsschiffe. Jeder Verlust wird aus echtem Material neu gebaut (`server/empire.mjs`, Zahlen in `src/config/reich.js`). Die Baustellen stehen im Hafen unter *Aufträge*, Lieferungen bringen 20 % mehr als der Markt. Weil der alte Inselverbrauch wegfällt, stellen Eichenholm, Eisenfels und Fischerhuk weniger Schiffbauware her. In der Simulation (drei Läufe, 24 Stunden, 20 KI-Spieler) baut das Reich 103 bis 138 Schiffe am Tag, die mittlere Bauzeit beträgt 27 bis 28 Minuten.
+**Stand Reich:** Dem Reich gehören die NPC-Handelsschiffe und drei Kriegsschiffe. Jeder Verlust wird aus echtem Material neu gebaut (`server/empire.mjs`, Zahlen in `src/config/reich.js`). Die Baustellen stehen im Hafen unter *Aufträge*, Lieferungen bringen 20 % mehr als der Markt. Weil der alte Inselverbrauch wegfällt, stellen Eichenholm, Eisenfels und Fischerhuk weniger Schiffbauware her. In der Simulation (drei Läufe, 24 Stunden, 20 KI-Spieler) baut das Reich 63 bis 78 Schiffe am Tag, die mittlere Bauzeit beträgt 23 Minuten. Handelsschiffe schießen auf Spieler erst nach einem Treffer, und Kriegsschiffe meiden den Kartenrand. Vorher verlor das Reich 101 bis 136 Schiffe am Tag, viele davon an friedliche Spieler, die sich nur gewehrt haben.
 
 | Preis in % des Grundpreises | mit festem Verbrauch (ein Lauf) | mit Reich (Mittel, Spanne) |
 | --- | --- | --- |

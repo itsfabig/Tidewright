@@ -42,6 +42,6 @@ export const EMPIRE = {
   minTraders: 10,          // sind weniger Händler unterwegs, springt sofort einer aus Übersee ein: Ohne Händler kommt auch kein Baumaterial an
   // Kriegsschiffe auf See
   sight: 1400, giveUp: 2000,
-  retreat: 0.45,           // unter diesem Anteil am Rumpf geht es in den nächsten Hafen
+  retreat: 0.6,            // unter diesem Anteil an Rumpf oder Segeln geht es in den nächsten Hafen
   dockMinutes: 2,          // so lange liegt ein Kriegsschiff mindestens zur Reparatur
 };
