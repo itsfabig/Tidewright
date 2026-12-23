@@ -5,16 +5,20 @@
 // Mannschaft (server/workshops.mjs):
 //   { home, level, build: { to, start, until } | null, closedUntil,
 //     recruits: { n, at }, queue: { tier, qty, done, start, each } | null,
-//     camp: { 1: n, 2: n, 3: n }, aboard: { [Schiff]: { 1: n, ... } }, raid, news }
+//     camp: { 1: n, 2: n, 3: n }, aboard: { [Schiff]: { 1: n, ... } }, raid, news,
+//     wrecks: [{ id, type, name, port, paid }] }
 //   home    Heimathafen oder null, level 0 = noch keine Kaserne
 //   queue   laufende Ausbildung: alle `each` ms wird einer fertig
 //   raid    Landung auf einer kleinen Insel:
 //           { islet, level, men, total, left, guarded, at, state, goods, gold, fell }
 //           state 'kampf', danach warten 'sieg' oder 'niederlage' am Strand
+//   wrecks  geenterte Schiffe im Hafen, noch nicht seetüchtig. paid: Das Herrichten ist bezahlt,
+//           der Server macht gleich ein Schiff der Flotte daraus (server/troops.mjs)
 // Zeiten sind Zeitpunkte in ms, deshalb läuft alles auch ohne den Spieler weiter.
 // =====================================================================
 
-import { TROOPS, BARRACKS, ARMY_RULES as R, MELEE, NESTS, BOARDING } from '../config/truppen.js';
+import { TROOPS, BARRACKS, ARMY_RULES as R, MELEE, NESTS, BOARDING, PRIZE } from '../config/truppen.js';
+import { SHIP_TYPES, SHIP_RULES } from '../config/schiffe.js';
 import { GOODS } from '../config/wirtschaft.js';
 import { islandById, isletById } from '../world/map.js';
 import { materialQuote } from '../port/shipyard.js';
@@ -29,7 +33,7 @@ export const menText = men => TIERS.filter(t => men?.[t]).map(t => `${men[t]} ${
 const clean = men => Object.fromEntries(TIERS.filter(t => men[t] > 0).map(t => [t, men[t]]));
 export const addMen = (a, b) => clean(Object.fromEntries(TIERS.map(t => [t, (a?.[t] ?? 0) + (b?.[t] ?? 0)])));
 
-export const emptyTroops = () => ({ home: null, level: 0, build: null, closedUntil: 0, recruits: { n: 0, at: 0 }, queue: null, camp: {}, aboard: {}, raid: null, news: [] });
+export const emptyTroops = () => ({ home: null, level: 0, build: null, closedUntil: 0, recruits: { n: 0, at: 0 }, queue: null, camp: {}, aboard: {}, raid: null, news: [], wrecks: [] });
 
 /** Armee aus gespeicherten Daten, Unsinn wird verworfen */
 export function restoreTroops(d) {
@@ -51,6 +55,10 @@ export function restoreTroops(d) {
     const num = (v, or) => (Number.isFinite(v) && v >= 0 ? v : or), total = num(r.total, 0) || NESTS.levels[r.level].minutes * 60;
     t.raid = { islet: r.islet, level: r.level, men: men(r.men), total, left: Math.min(total, num(r.left, total)), guarded: num(r.guarded, 0), at: time(r.at), state: r.state,
       goods: Object.fromEntries(Object.entries(r.goods ?? {}).filter(([i, n]) => Object.hasOwn(GOODS, i) && int(n, 1, 1000))), gold: int(r.gold, 0, 100000), fell: int(r.fell, 0, 1000) };
+  }
+  if (Array.isArray(d.wrecks)) {
+    t.wrecks = d.wrecks.filter(w => w && typeof w.id === 'string' && Object.hasOwn(SHIP_TYPES, w.type ?? '') && islandById(w.port) && typeof w.name === 'string').slice(0, 20)
+      .map(w => ({ id: w.id.slice(0, 64), type: w.type, name: w.name.slice(0, 60), port: w.port, paid: w.paid === true }));
   }
   if (Array.isArray(d.news)) t.news = d.news.filter(n => typeof n?.text === 'string').slice(-R.newsMax).map(n => ({ text: n.text.slice(0, 300), bad: n.bad === true }));
   return t;
@@ -195,9 +203,26 @@ export function odds(attack, defend) {
 
 /** Kraft, mit der die Matrosen eines Schiffs sich wehren. troops: Truppen an Bord */
 export function defenceOf(s, troops = null) {
-  const k = s.kind === 'pirate' ? BOARDING.pirate[s.tier] ?? 1 : BOARDING[s.kind === 'trader' || s.kind === 'navy' ? s.kind : ''] ?? 1;
+  const k = s.kind === 'pirate' ? BOARDING.pirate[s.tier] ?? 1 : BOARDING[s.kind === 'trader' || s.kind === 'navy' ? s.kind : 'player'];
   return s.crew * BOARDING.crew * k + strengthOf(troops);
 }
+
+/** Truppenstufe, die man für dieses Schiff braucht */
+export const levelFor = s => (s.kind === 'trader' ? 1 : BOARDING.level[s.hull] ?? 1);
+/** Kraft beim Entern: Wer für dieses Schiff zu schlecht ausgebildet ist, zählt nur zum Teil */
+export const boardingStrength = (men, s) => TIERS.reduce((a, t) => a + (men?.[t] ?? 0) * TROOPS[t].strength * (t < levelFor(s) ? BOARDING.green : 1), 0);
+
+// ------------------------------------------------------------ Prisen
+
+/** Material zum Herrichten einer Prise */
+export const refitGoods = type => Object.fromEntries(Object.entries(SHIP_TYPES[type].material).map(([i, n]) => [i, Math.max(1, Math.round(n * PRIZE.refit))]));
+/** Kosten zum Herrichten. have, row wie bei buildQuote (port/shipyard.js) */
+export function refitQuote(type, have, row) {
+  const q = materialQuote(refitGoods(type), have, row, SHIP_RULES.yardMarkup), labour = Math.round(SHIP_TYPES[type].labour * PRIZE.refit);
+  return { ...q, labour, gold: labour + q.market };
+}
+/** Was das Zerlegen bringt */
+export const scrapGoods = type => Object.fromEntries(Object.entries(SHIP_TYPES[type].material).map(([i, n]) => [i, Math.floor(n * PRIZE.scrap)]).filter(([, n]) => n));
 
 // ------------------------------------------------------------ Landung
 

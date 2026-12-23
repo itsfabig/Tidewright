@@ -6,7 +6,8 @@
 //    Deck gekämpft, beide Schiffe liegen solange fest und schießen nicht.
 //  * Wer gewinnt, bekommt das Schiff samt ganzer Ladung. Eine kleine
 //    Prisenmannschaft segelt es in den nächsten Hafen, unterwegs kann es
-//    wieder verloren gehen. Erst dort gehört es dem Spieler (server/troops.mjs).
+//    wieder verloren gehen. Dort liegt es als Wrack, bis der Spieler es herrichtet
+//    oder zerlegt (server/troops.mjs).
 //  * Landen und Abholen an den Piratennestern (server/nests.mjs).
 // Was der Spieler gerade tun kann, steht als `action` in jedem Snapshot. Der
 // Browser schickt nur „los“, ob es geht, entscheidet immer der Server.
@@ -14,8 +15,8 @@
 
 import { randomUUID } from 'node:crypto';
 import * as Sim from '../src/sim/index.js';
-import { BOARDING as B, PRIZE, NESTS } from '../src/config/truppen.js';
-import { SHIP_TYPES, resaleValue } from '../src/config/schiffe.js';
+import { BOARDING as B, PRIZE, NESTS, TROOPS } from '../src/config/truppen.js';
+import { SHIP_TYPES } from '../src/config/schiffe.js';
 import * as Army from '../src/army/troops.js';
 import { isletById, nearestPort, safeZoneAt, DOCK_RADIUS } from '../src/world/map.js';
 import { createMerchantHelm } from './merchant.mjs';
@@ -43,14 +44,14 @@ export function createBoarding(ctx, { nests, crewOf, voyageOf, isFriend = () => 
   const menOf = v => v?.troops ?? {};
   const defence = s => Army.defenceOf(s, menOf(voyageOf(s.id)));
   const reach = (a, b) => (Sim.formOf(a).length + Sim.formOf(b).length) / 2 + B.gap;
-  const weak = s => s.structure < s.structureMax * B.weak.hull || s.crew < s.crewMax * B.weak.crew || s.sails < s.sailsMax * B.weak.sails;
+  const weak = s => { const w = s.kind === 'trader' ? B.weakTrader : B.weak; return s.structure < s.structureMax * w.hull || s.crew < s.crewMax * w.crew; };
   const safe = s => s.protected || !!safeZoneAt(map, s.x, s.y);
   const held = id => fights.has(id) || [...fights.values()].some(f => f.target === id);
 
   /** Was fehlt noch zum Entern? Text oder null, wenn es losgehen kann */
   function whyNot(s, o) {
     if ((paused.get(s.id) ?? 0) > state.time) return 'Deine Leute sammeln sich noch.';
-    if (!weak(o)) return 'Noch zu stark. Zerschieß zuerst Segel, Rumpf oder Mannschaft.';
+    if (!weak(o)) return `Noch zu stark. Rumpf oder Mannschaft muss unter ${Math.round((o.kind === 'trader' ? B.weakTrader : B.weak).crew * 100)} %.`;
     if (dist(s, o) > reach(s, o)) return 'Näher heran, längsseits gehen.';
     const vx = Math.sin(s.heading) * s.speed - Math.sin(o.heading) * o.speed, vy = Math.cos(s.heading) * s.speed - Math.cos(o.heading) * o.speed;
     if (Math.hypot(vx, vy) > B.speed) return 'Zu schnell. Pass deine Fahrt an.';
@@ -85,8 +86,9 @@ export function createBoarding(ctx, { nests, crewOf, voyageOf, isFriend = () => 
       if (d < bd && o.alive && o.team !== s.team && !safe(o) && !isFriend(o.id, playerId)) { bd = d; best = o; }
     }
     if (!best || safe(s)) return null;
-    const enemy = defence(best), why = whyNot(s, best);
-    return { kind: 'entern', target: best.id, name: best.name, own, enemy: Math.round(enemy), odds: Army.odds(own, enemy), ready: !why, why };
+    const enemy = defence(best), why = whyNot(s, best), force = Army.boardingStrength(men, best), level = Army.levelFor(best);
+    const need = Army.TIERS.some(t => t < level && men[t]) ? TROOPS[level].name : null;        // zu schlecht ausgebildet für dieses Schiff
+    return { kind: 'entern', target: best.id, name: best.name, own: Math.round(force), enemy: Math.round(enemy), odds: Army.odds(force, enemy), need, ready: !why, why };
   }
 
   /** Der Spieler gibt den Befehl. Neue Ereignisse landen in `events`. */
@@ -123,7 +125,7 @@ export function createBoarding(ctx, { nests, crewOf, voyageOf, isFriend = () => 
 
   /** Kampf an Deck entschieden */
   function decide(f, s, o, v, events) {
-    const men = menOf(v), theirs = voyageOf(o.id), result = Army.fight(Army.strengthOf(men), defence(o), random);
+    const men = menOf(v), theirs = voyageOf(o.id), result = Army.fight(Army.boardingStrength(men, o), defence(o), random);
     const left = Army.thin(men, result.left);
     setMen(v, left);
     const fell = Army.sizeOf(men) - Army.sizeOf(left);
@@ -169,9 +171,7 @@ export function createBoarding(ctx, { nests, crewOf, voyageOf, isFriend = () => 
       const port = nearestPort(map, s.x, s.y);
       if (port.dist < DOCK_RADIUS) {
         prizes.delete(id);
-        const c = Sim.shipCondition(s), cond = { hull: c.hull, rig: c.rig, crew: c.crew };
-        army.prize(u.captain, u.store, { key: randomUUID(), type: u.keep ? u.type : null, name: u.name, port: port.island.id, cond, goods: { ...ctx.hold(id).items },
-          gold: u.keep ? resaleValue({ type: u.type, ...cond }) : u.ransom });
+        army.prize(u.captain, u.store, { key: randomUUID(), type: u.keep ? u.type : null, name: u.name, port: port.island.id, goods: { ...ctx.hold(id).items }, gold: u.ransom });
         events.push({ type: 'prizeDocked', ship: id, port: port.island.id, x: s.x, y: s.y, name: u.name });
         ctx.removeShip(id);
         continue;

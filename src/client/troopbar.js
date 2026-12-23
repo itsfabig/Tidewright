@@ -20,7 +20,7 @@ export function troopHint(t, { enemyId = null, auto = false } = {}) {
   if (a.kind === 'landen') return { title: a.name, text: a.why ?? `${force}, dauert ${a.minutes} min`, odds: a.odds, em, button: 'Landen', ready: a.ready };
   // Vorbeifahrende Händler sind keine Einladung: erst der Gegner oder ein reifes Ziel
   if (!a.ready && a.target !== enemyId) return null;
-  return { title: `${a.name} entern`, text: a.why ?? force, odds: a.odds, em, button: 'Entern', ready: a.ready };
+  return { title: `${a.name} entern`, text: a.why ?? `${force}${a.need ? `. Hier brauchst du ${a.need}` : ''}`, odds: a.odds, em, button: 'Entern', ready: a.ready };
 }
 
 /** onOrder(): Befehl an den Server */
