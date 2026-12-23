@@ -396,17 +396,18 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       }));
   }
 
+  const partName = (item, n) => (item === 'kanone' && n > 1 ? 'Kanonen' : goodName(item));
   /** Baumaterial eines Schiffs: was da ist, was die Werft kauft und was fehlt */
   function materialView(t, q, here) {
     const chips = el('ul', { className: 'yard-mat', ariaLabel: 'Baumaterial' }, Object.entries(t.material).map(([item, n]) => {
       const own = q.own[item] ?? 0, gone = here ? q.missing[item] ?? 0 : 0;
-      return el('li', { className: gone ? 'gone' : own >= n ? 'own' : '' }, `${fmt(n)} ${item === 'kanone' && n > 1 ? 'Kanonen' : goodName(item)}`,
-        gone ? ` · ${fmt(gone)} fehlt` : own ? ` · ${own >= n ? 'hast du' : `${fmt(own)} von dir`}` : '');
+      return el('li', { className: gone ? 'gone' : own >= n ? 'own' : '' }, `${fmt(n)} ${partName(item, n)}`,
+        gone ? ` · ${fmt(gone)} ${gone > 1 ? 'fehlen' : 'fehlt'}` : own ? ` · ${own >= n ? 'hast du' : `${fmt(own)} von dir`}` : '');
     }));
     if (!here) return chips;
     const src = Object.keys(q.missing).map(item => [item, cheapestSource(item, data.port?.id)]);
     return [chips, src.length
-      ? el('small', { className: 'yard-miss' }, src.map(([item, s]) => (s ? `${goodName(item)} gibt es in ${portName(s.id)} für ${fmt(Math.round(s.buy))} G.` : `${goodName(item)} gibt es gerade nirgends zu kaufen.`)).join(' '))
+      ? el('small', { className: 'yard-miss' }, src.map(([item, s]) => (s ? `${partName(item, 2)} gibt es in ${portName(s.id)} für ${fmt(Math.round(s.buy))} G.` : `${partName(item, 2)} gibt es gerade nirgends zu kaufen.`)).join(' '))
       : el('small', {}, `Lohn ${fmt(q.labour)} G${q.market ? ` + Material über die Werft ${fmt(q.market)} G` : ', Material komplett von dir'}`)];
   }
 
