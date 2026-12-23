@@ -42,7 +42,8 @@ export const TRADER_TYPES = {
 
 /**
  * Piratenstufen. hull: Rumpf aus CONFIG.hulls. speed: Tempo gegenüber der Fregatte.
- * skill: Geschick im Gefecht (0..1, siehe sim/ai.js). bounty: Kopfgeld. loot: Warenwert
+ * skill: Geschick im Gefecht (0..1), cunning: kämpft wie ein erfahrener Kapitän (beides siehe sim/ai.js).
+ * reload: Ladetempo, unter 1 langsamer. Damit lässt sich die Stärke fein einstellen. bounty: Kopfgeld. loot: Warenwert
  * an Bord zum Grundpreis. gear: Planken, Segeltuch und Kugeln, die nach einem Sieg dazu treiben.
  * Von loot und gear schwimmt nur ein Teil (SALVAGE in src/config/pve.js). Kopfgeld und Treibgut
  * zusammen sollen Reparatur, Munition und Mannschaft nach dem Gefecht gut decken.
@@ -51,15 +52,17 @@ export const TRADER_TYPES = {
 export const PIRATE_TYPES = {
   schaluppe: { tier: 1, label: 'Piratenschaluppe', hull: 'schaluppe', cap: 60, speed: 1.25, skill: 0.35, bounty: 110, loot: 350, gear: { planken: 8, segeltuch: 4, rundkugel: 60, kettenkugel: 10 }, rand: false, sight: 1500, respawn: 90 },
   brigg: { tier: 2, label: 'Piratenbrigg', hull: 'brigg', cap: 90, speed: 1.25, skill: 0.45, bounty: 200, loot: 650, gear: { planken: 12, segeltuch: 6, rundkugel: 90, kettenkugel: 15 }, rand: false, sight: 1500, respawn: 120 },
-  fregatte: { tier: 3, label: 'Piratenfregatte', hull: 'fregatte', cap: 120, speed: 1.2, skill: 0.55, bounty: 380, loot: 1200, gear: { planken: 16, segeltuch: 8, rundkugel: 120, kettenkugel: 20 }, rand: true, sight: 1500, respawn: 180 },
-  schwer: { tier: 4, label: 'Schwere Piratenfregatte', hull: 'schwer', cap: 160, speed: 1, skill: 0.7, bounty: 820, loot: 2450, gear: { planken: 24, segeltuch: 12, rundkugel: 170, kettenkugel: 30 }, rand: true, sight: 1000, respawn: 300 },
+  fregatte: { tier: 3, label: 'Piratenfregatte', hull: 'fregatte', cap: 120, speed: 1.2, skill: 0.55, cunning: true, reload: 0.7, bounty: 380, loot: 1200, gear: { planken: 16, segeltuch: 8, rundkugel: 120, kettenkugel: 20 }, rand: true, sight: 1500, respawn: 180 },
+  schwer: { tier: 4, label: 'Schwere Piratenfregatte', hull: 'schwer', cap: 160, speed: 1, skill: 0.7, cunning: true, reload: 0.85, bounty: 820, loot: 2450, gear: { planken: 24, segeltuch: 12, rundkugel: 170, kettenkugel: 30 }, rand: true, sight: 1000, respawn: 300 },
 };
 /** Geraubte Ware, von der jeder Pirat zwei Sorten an Bord hat. Nur Wertvolles, damit es in den Laderaum passt */
 const PIRATE_GOODS = ['rum', 'zigarren', 'tuch', 'kleidung', 'werkzeug'];
 
 export const NPC_RULES = {
-  traders: ['klein', 'klein', 'klein', 'klein', 'klein', 'gross', 'gross', 'gross', 'klein', 'klein', 'gross', 'gross'],
+  traders: ['klein', 'klein', 'klein', 'klein', 'klein', 'gross', 'gross', 'gross', 'klein', 'klein', 'gross', 'gross',
+    'klein', 'klein', 'gross', 'klein', 'klein', 'gross'],
   pirates: ['schaluppe', 'brigg', 'schaluppe', 'fregatte', 'schwer'],
+  slots: { munition: 0.05, proviant: 0.25 },   // Plätze je Stück im Laderaum der Händler, alles andere braucht einen ganzen
   dockTime: [20, 40],          // Sekunden im Hafen zwischen zwei Fahrten
   threatRange: 700,            // so weit sehen Händler Piraten
   playerThreat: 450,           // Spieler gelten erst nah und auf Kollisionskurs als Gefahr
@@ -69,6 +72,7 @@ export const NPC_RULES = {
   jettisonEvery: 25, jettisonShare: 0.3,
   pirateGiveUp: 2200,
   chaseTime: 180,              // Sekunden: so lange jagt ein Pirat, ohne auf 450 heranzukommen
+  patchRange: 200,             // näher am Gegner setzt sich kein starker Pirat zum Flicken ab, er böte nur sein Heck
   traderRespawn: 90,
   stormWait: 20,               // Sekunden, nach denen ein Händler im Hafen wieder nach dem Sturm schaut
   avgSpeed: 9,                 // grobe Reisegeschwindigkeit für die Routenplanung
@@ -76,7 +80,8 @@ export const NPC_RULES = {
 };
 const R = NPC_RULES;
 
-const TRADER_NAMES = ['Gute Hoffnung', 'Maria Elena', 'Seestern', 'Fortuna', 'Kaufmann von Lübeck', 'Goldene Gans', 'Santa Clara', 'Nordlicht', 'Wohlstand', 'Delfin', 'Albatros', 'Abendstern'];
+const TRADER_NAMES = ['Gute Hoffnung', 'Maria Elena', 'Seestern', 'Fortuna', 'Kaufmann von Lübeck', 'Goldene Gans', 'Santa Clara', 'Nordlicht', 'Wohlstand', 'Delfin', 'Albatros', 'Abendstern',
+  'Morgenröte', 'Hansestern', 'Silberlachs', 'Treue Seele', 'Windrose', 'Salzperle'];
 const PIRATE_NAMES = ['Schwarze Witwe', 'Blutiger Hai', 'Rache der Anne', 'Totenkopf', 'Seeteufel', 'Kraken'];
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -130,6 +135,9 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
     return n;
   }
 
+  /** Platz im Laderaum: Kugeln und Proviant kommen in Kisten und Fässer, viele passen auf einen Platz */
+  const slot = item => R.slots[Eco.GOODS[item].category] ?? 1;
+
   /** Anteile der größtmöglichen Menge, die planRoute durchprobiert */
   const QTY_STEPS = [0.1, 0.2, 0.35, 0.5, 0.75, 1];
 
@@ -152,25 +160,26 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
         if (spare < 5) continue;
         const there = Eco.marketRow(eco, isl.id, item);
         there.stock += incoming(isl.id, item);
-        const most = Math.min(spare, cap);
+        const most = Math.min(spare, Math.floor(cap / slot(item)));
         let bestOffer = null;
         for (const f of QTY_STEPS) {
           const qty = Math.max(5, Math.round(most * f));
           if (qty > most) continue;
           const buy = Eco.quoteBuy(eco, portId, item, qty), sell = sellTotal(there, qty);
-          if (buy == null || sell - buy <= qty * 0.5) continue;
+          if (buy == null || sell - buy <= qty * slot(item) * 0.5) continue;
           if (!bestOffer || sell - buy > bestOffer.profit) bestOffer = { item, qty, profit: sell - buy, per: (sell - buy) / qty };
         }
         if (bestOffer) offers.push(bestOffer);
       }
-      offers.sort((a, b) => b.profit - a.profit);
+      offers.sort((a, b) => b.profit / b.qty / slot(b.item) - a.profit / a.qty / slot(a.item));
       let room = cap, profit = 0;
       const cargo = [];
       for (const o of offers) {
         if (room <= 0) break;
-        const qty = Math.min(o.qty, room);
+        const qty = Math.min(o.qty, Math.floor(room / slot(o.item)));
+        if (qty < 1) continue;
         cargo.push({ item: o.item, qty });
-        profit += o.per * qty; room -= qty;
+        profit += o.per * qty; room -= qty * slot(o.item);
       }
       const score = profit / travel * (danger ? 0.35 : 1) * (0.8 + 0.4 * random());
       if (!best || score > best.score) best = { dest: isl.id, cargo, score };
@@ -226,10 +235,11 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
     }
     const s = ctx.spawnShip({ id: `k${++serial}`, team: 'piraten', kind: 'pirate', name: npc.name,
       x, y, heading: random() * Math.PI * 2, hull: t.hull, cap: t.cap, speedMul: t.speed });
+    s.reloadMul = t.reload ?? 1;
     s.tier = t.tier; s.bounty = t.bounty; s.gear = t.gear;
     const first = pick(PIRATE_GOODS), second = pick(PIRATE_GOODS.filter(i => i !== first));
     ctx.hold(s.id).items = Object.fromEntries([first, second].map(i => [i, Math.round(t.loot / 2 / Eco.GOODS[i].base)]));
-    npc.shipId = s.id; npc.state = 'patrol'; npc.target = null; npc.mem = {}; npc.idle = 0;
+    npc.shipId = s.id; npc.state = 'patrol'; npc.target = null; npc.patched = null; npc.mem = {}; npc.idle = 0;
   }
 
   /** Ein Ziel ist jagbar, wenn es lebt und außerhalb jeder Schutzzone segelt */
@@ -268,7 +278,12 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
           npc.crate = crate?.id ?? null;
         }
       }
-      if (npc.state === 'hunt' && s.structure < s.structureMax * 0.3) { npc.state = 'retreat'; npc.until = now + 40; }
+      if (npc.state === 'hunt' && !type.cunning && s.structure < s.structureMax * 0.3) { npc.state = 'retreat'; npc.until = now + 40; }
+      // Die starken setzen sich nur zum Flicken ab, einmal je Gefecht und nur mit Abstand. Danach kämpfen sie bis zum Ende
+      if (npc.state === 'hunt' && type.cunning && npc.patched !== npc.target && s.structure < s.structureMax * 0.5
+        && s.repair.hull.charges > 0 && s.repair.hull.cd === 0 && cur && dist(cur, s) > R.patchRange) {
+        npc.state = 'retreat'; npc.until = now + Sim.CONFIG.ship.repair.hull.time + 3; npc.patched = npc.target;
+      }
     }
 
     // Das Ziel kann zwischen zwei Umschauen verschwinden (eingelaufen, Verbindung getrennt)
@@ -287,10 +302,10 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
         const aim = { x: target.x + Math.sin(target.heading) * target.speed * lead, y: target.y - Math.cos(target.heading) * target.speed * lead };
         cmd = sailTo(map, s, aim, ctx.state.wind, npc.mem);
       } else {
-        cmd = Sim.think(ctx.state, s.id, target.id, dt, { skill: type.skill }) || { rudder: 0 };
+        cmd = Sim.think(ctx.state, s.id, target.id, dt, { skill: type.skill, cunning: type.cunning }) || { rudder: 0 };
         // Liegt das Ziel gerade querab, sofort die Breitseite (Piraten zögern nicht)
         const rel = Sim.wrap(bearingTo(s, target) - s.heading);
-        for (const side of ['port', 'starboard']) {
+        if (!type.cunning) for (const side of ['port', 'starboard']) {
           const sg = side === 'starboard' ? 1 : -1;
           const reach = Sim.CONFIG.ship.maxRange * Sim.CONFIG.ammo[s.loaded[side]].range * 0.9;
           if (!cmd.fire && s.reload[side] === 0 && d < reach && Math.abs(Sim.wrap(rel - sg * Math.PI / 2)) < 0.22) {
@@ -310,7 +325,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates } = {
     if (npc.idle > 30 && now - s.lastHitAt > 60) heal(s, dt);
     if (npc.state === 'retreat') {
       const t = Sim.getShip(ctx.state, npc.target);
-      return { rudder: helm(s, t ? fleeCourse(map, s, t, ctx.state.wind) : s.heading), sailSet: 1, repair: 'hull' };
+      return { rudder: helm(s, t ? fleeCourse(map, s, t, ctx.state.wind) : s.heading), sailSet: 1, repair: 'hull', ability: type.cunning ? 'sprint' : null };
     }
     if (npc.state === 'loot') {
       const c = ctx.state.crates.find(x => x.id === npc.crate);
