@@ -164,7 +164,7 @@ export const DEMAND = {
 export const ISLANDS = {
   port_royal: {
     pop: 3000, popMin: 1200, popMax: 6000, luxury: 1.5,
-    produce: { rum: 1.7, proviant: 4, zigarren: 1.15, kleidung: 1, zucker: 2, fisch: 4 },
+    produce: { rum: 1.7, proviant: 4, zigarren: 1.3, kleidung: 1, zucker: 2, fisch: 4 },
     start: {
       fisch: 1.3, getreide: 0.5, holz: 0.7, eisenerz: 1.5, hanf: 0.6, baumwolle: 1.3, zucker: 1.2, tabak: 0.6, holzkohle: 0.8, eisen: 0.4,
       planken: 0.8, tauwerk: 0.8, segeltuch: 1.3, tuch: 0.3, rumpfteile: 0.8, kanone: 0.7, werkzeug: 0.6, kleidung: 1.3, rum: 2.5, zigarren: 1.7,
