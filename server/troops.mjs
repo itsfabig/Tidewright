@@ -24,7 +24,7 @@ import { TROOPS, ARMY_RULES, NESTS, PRIZE } from '../src/config/truppen.js';
 import { PIRATE_TYPES, TRADER_TYPES } from './npc.mjs';
 import { SHIP_TYPES, SHIP_RULES } from '../src/config/schiffe.js';
 import * as Eco from '../src/world/economy.js';
-import { islandById, coveById } from '../src/world/map.js';
+import { MAP, islandById, coveById } from '../src/world/map.js';
 import { playerError } from './accounts.mjs';
 
 const RETRY = 30000;             // ms bis zum nächsten Versuch, eine Prise zu buchen
@@ -131,9 +131,10 @@ function planWreck(t, action, { id, max }, { profile, port, eco, remote }) {
 /**
  * Armee aller Spieler auf See und an Land.
  * workshops: createWorkshops. guarded(captain, punkt): Sichert ein Schiff des Spielers diese Stelle?
+ * onRaid(insel, gewonnen): Landung entschieden.
  * tell(captain, { text, bad, title?, profile? }): Nachricht an den Browser
  */
-export function createTroops({ workshops, guarded = () => false, tell = () => {}, note = () => {}, log = () => {}, now = Date.now, timeScale = 1, random = Math.random }) {
+export function createTroops({ workshops, guarded = () => false, onRaid = () => {}, tell = () => {}, note = () => {}, log = () => {}, now = Date.now, timeScale = 1, random = Math.random }) {
   const queue = new Map();         // Kapitän -> Änderungen, die warten, solange die Datenbank schreibt
   const fitting = new Map();       // bezahltes Wrack -> Zeit, ab der es neu versucht werden darf
   const prizes = [];               // angekommene Prisen, bis sie gebucht sind
@@ -248,10 +249,11 @@ export function createTroops({ workshops, guarded = () => false, tell = () => {}
         const isl = coveById(r.islet), over = Army.advanceRaid(e.all.troops, now(), guarded(captain, isl.landing), random);
         if (!over) continue;
         e.dirty = true;
+        onRaid(r.islet, r.state === 'sieg');
         const left = Army.menText(r.men) || 'Niemand', fell = r.fell ? ` ${r.fell} ${r.fell === 1 ? 'ist' : 'sind'} gefallen.` : ' Niemand ist gefallen.';
         if (r.state === 'niederlage' && !Army.sizeOf(r.men)) e.all.troops.raid = null;
         news(captain, r.state === 'sieg' ? `${NESTS.levels[r.level].name} auf ${isl.name} erobert!${fell} ${left} warten mit der Beute am Strand. Hol sie ab.`
-          : `Der Angriff auf ${isl.name} ist gescheitert.${fell}${e.all.troops.raid ? ` ${left} warten am Strand auf dich.` : ''}`, { bad: r.state !== 'sieg', title: r.state === 'sieg' ? 'Nest erobert!' : 'Landung gescheitert' });
+          : `Der Angriff auf ${isl.name} ist gescheitert.${fell}${e.all.troops.raid ? ` ${left} warten am Strand auf dich.` : ''}`, { bad: r.state !== 'sieg', title: r.state === 'sieg' ? r.islet === MAP.fort.id ? 'Festung erobert!' : 'Nest erobert!' : 'Landung gescheitert' });
         note(`Landung von ${e.name ?? 'Gast'} auf ${isl.name}: ${r.state}`);
       }
       for (const [captain, e] of workshops.entries) {

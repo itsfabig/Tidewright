@@ -150,7 +150,10 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
   }
   const world = createWorld({
     economy: saved, onVoyageEnd, onEvents: list => { observer.worldEvents(list); daily.worldEvents(list); }, onConvoy: e => daily.convoyEnd(e), army: armyLink(),
-    empire: worldOpts.npcs === undefined, onEmpire: (text, port) => observer.note('reich', text, { port }), ...worldOpts,
+    empire: worldOpts.npcs === undefined, onEmpire: (text, port) => observer.note('reich', text, { port }),
+    clock: manual ? undefined : Date.now, onPlace: (captain, id, rec) => workshops.placeFound(captain, id, rec),
+    onFort: held => observer.note('kampf', held ? 'Die Piraten haben ihre Festung auf dem Galgenberg wieder besetzt' : 'Die Piratenfestung auf dem Galgenberg ist gefallen, das Nadelöhr ist vorerst ruhig', {}),
+    ...worldOpts,
     captains: worldOpts.captains === false ? { pool: [] } : { ...worldOpts.captains, onArrive: e => charters.arrived(e), onLost: e => charters.lost(e), onShelter: e => charters.shelter(e) },
     fleet: { presence, onDock: (u, r) => crew.onDock(u, r), onLost: u => crew.onLost(u), onWin: (u, w) => crew.onWin(u, w) },
   });
@@ -196,6 +199,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
     workshops, log, timeScale: worldOpts.economySpeed ?? 1, random: worldOpts.random,
     ...(manual ? { now: () => Math.round(world.state.time * 1000) } : {}),
     guarded: (captain, p) => world.guarding(captain, p),
+    onRaid: (islet, won) => world.nests?.raidOver(islet, won),
     tell: (captain, msg) => tell(captain, { type: 'troops', ...msg, profile: msg.profile ?? undefined }),
     note: (text, port) => observer.note('kampf', text, { port }),
   });
@@ -727,6 +731,7 @@ export async function startServer({ port = 8080, host = '127.0.0.1', log = conso
         hull: Object.hasOwn(SHIP_TYPES, ship?.type) ? ship.type : 'fregatte', speed: SHIP_TYPES[ship?.type]?.speed ?? 1,
         freeCover: !!ship && !ship.insured && freeCover(ship),
         troops: troops.aboard(captain, lo.ship),
+        places: workshops.placesOf(captain),
         prize: { ransom: !!ship?.insured, gift: !!ship?.starter },       // was ein Gegner nach dem Entern davon hat (boarding.mjs)
       };
       // Inzwischen getrennt oder Konto gewechselt: Fahrt sofort ohne Folgen beenden

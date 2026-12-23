@@ -24,6 +24,7 @@
 // src/config/wirtschaft.js.
 // =====================================================================
 
+import { FORT } from '../config/truppen.js';
 import { unitPrice, buyTotal, sellTotal } from '../port/rules.js';
 import { MAP } from './map.js';
 
@@ -127,6 +128,7 @@ export function restoreEconomy(saved, map = MAP) {
   eco.time = Number(saved.time) || 0;
   if (saved.empire) eco.empire = saved.empire;             // Baustellen des Reichs, geprüft in server/empire.mjs
   if (saved.notice) eco.notice = saved.notice;             // Aushang in Windrose, geprüft in server/tradebook.mjs
+  if (Number.isFinite(saved.fort?.calmUntil)) eco.fort = { calmUntil: Math.min(saved.fort.calmUntil, eco.time + FORT.calmMinutes) };      // eroberte Piratenfestung (server/nests.mjs)
   for (const id in eco.ports) {
     const s = saved.ports[id];
     if (!s) continue;

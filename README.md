@@ -117,6 +117,11 @@ So spielt es sich:
 - **Wracks bergen:** Auf See liegen bis zu sechs Wracks, gern an Riffen und kleinen Inseln. Der Ausguck meldet sie ab 2.200 m, dann stehen sie auf der Seekarte. Segle in den gelben Ring und streich die Segel, nach 20 Sekunden ist die Ladung geborgen. Unter Beschuss ruht die Arbeit. Zwei davon liegen in den rot umrandeten Gewässern. Sie bringen doppelt so viel, dort kreuzen aber die starken Piraten.
 - **Schatzkarten:** In etwa jedem fünften Wrack liegt eine Karte. Das rote Kreuz auf der Seekarte siehst nur du. Lege vor dem Strand an (Segel streichen, 25 Sekunden graben) und nimm wertvolle Ware mit. Sinkt dein Schiff, ist auch die Karte weg. Sie liegt im Speicher des Servers und ist nach einem Neustart weg.
   - Wracks und Schätze bringen nur Ware, kein Gold. Als Umweg auf einer Handelsfahrt lohnt sich das, wer nur Wracks sucht, verdient weniger als ein Händler. Zahlen stehen in `src/config/entdeckungen.js`, Inseln und Riffe in `src/world/map.js`.
+- **Verborgene Orte:** Drei Orte zeigt die Seekarte erst, wenn du selbst dort warst. Segle nah genug heran, dann sind sie entdeckt. Gearbeitet wird wie am Wrack: in den gelben Ring segeln und die Segel streichen.
+  - **Geheime Bucht** am Drachenrücken: Schmuggelware, beim ersten Mal mehr, danach alle zwölf Stunden etwas Neues.
+  - **Alter Leuchtturm** auf der Alten Warte: Zünde das Feuer an, dann zeigt die Seekarte 20 Minuten lang jedes Wrack. Beim ersten Mal liegt oben eine Schatzkarte.
+  - **Geisterschiff** am Nebelkap: Es taucht nur manchmal auf, für 10 bis 15 Minuten. Wer es zuerst ausräumt, bekommt die Ladung, dann ist es weg.
+  - Was du entdeckt hast, wird mit deinen Werkstätten gespeichert, eine Migration ist nicht nötig. Zahlen stehen unter `PLACES` in `src/config/entdeckungen.js`.
 - **Autopilot:** Auf See öffnet `N` (oder ein Tipp auf die Minikarte) die große Seekarte. Tippe auf einen Hafen oder auf Punkte im Meer und drück *Kurs setzen*, dann segelt dein Steuermann dorthin und umfährt Inseln.
   - Er braucht etwa 15 bis 20 % länger als ein guter Spieler. Selbst segeln lohnt sich also weiter.
   - Er weicht Feinden nicht aus (das kann nur ein angestellter Steuermann mit dem Perk *Ausweicher*) und schießt nicht. Kommt ein Pirat oder ein fremder Spieler in Sicht, läutet die Glocke. Lenken, Segel setzen oder Feuern übernimmt sofort.
@@ -136,6 +141,9 @@ So spielt es sich:
   - **Entern:** Schieß Rumpf oder Mannschaft eines Gegners auf unter die Hälfte (Händler: unter 65 %), geh längsseits und gleich seine Fahrt an. Dann erscheint ein Knopf (Taste `T`) mit der Aussicht auf Erfolg. Nach 12 Sekunden Kampf ist entschieden, wer gewinnt. Landratten reichen für Schaluppen und Händler, für Briggs brauchst du Musketiere, für Fregatten Seesoldaten. Schlechter ausgebildete Leute zählen dort nur mit 40 % ihrer Kraft.
   - **Prisen:** Siegst du, segelt das Schiff mit der ganzen Ladung in den nächsten Hafen. Unterwegs kann es wieder verloren gehen. Die Ladung gehört dir, das Schiff liegt schwer beschädigt in der Werft. Herrichten kostet etwa 60 % von Material und Lohn eines Neubaus, danach gehört es zu deiner Flotte. Zerlegen bringt ein paar Bauteile. Höchstens drei Prisen dürfen liegen, weitere werden gleich zerlegt. Für versicherte Schiffe anderer Spieler gibt es nur Bergelohn.
   - **Piratennester:** Acht Nester in drei Größen liegen auf den kleinen Inseln und an abgelegenen Kaps der großen, die stärksten in den rot umrandeten Gewässern, auf der Seekarte mit schwarzer Flagge. Halte im roten Ring an und setz deine Leute an Land. Der Kampf dauert 10 bis 45 Minuten. Bleibt eins deiner Schiffe in der Nähe, geht es doppelt so schnell und es fallen weniger. Danach warten sie mit der Beute am Strand, bis du sie abholst.
+  - **Piratenfestung:** Auf dem Galgenberg steht immer eine Festung (Kraft 100). Ihre Schaluppe und ihre Brigg lauern im Nadelöhr, der Durchfahrt zum Drachenrücken. Du brauchst etwa eine schwere Fregatte voller Seesoldaten, der Kampf dauert 60 Minuten, mit Schiff davor 30.
+    - **Erobert:** Drei Stunden lang laufen von dort keine Piraten aus, und auch die starken meiden die Galgensee. Die Seekarte zeigt das Gewässer so lange grün. Das gilt für alle Spieler. Danach ist die Festung wieder besetzt.
+    - Der Zustand wird mit der Wirtschaft gespeichert, eine Migration ist nicht nötig.
   - Alle Zahlen stehen in `src/config/truppen.js`.
 - **Wer ist wer auf See:** Unter jedem Schiffsnamen steht, was es ist. Hellblau bist du mit deinen Leuten, grün ist die Krone, weiß sind die Freien Häfen, jeweils mit Händlern und Kriegsschiffen (Kriegsschiffe sind auf den Karten größere Punkte), gelb freie Kapitäne und Händler anderer Spieler, violett andere Spieler, rot die Piraten. Die Seekarte nutzt dieselben Farben, sie stehen in `src/client/parties.js`.
 - **NPCs:** 30 Händler, 15 je Reich, fahren Waren, Kugeln und Proviant zwischen den Inseln, fliehen vor Gefahr und streichen notfalls die Flagge. Auf Spieler schießen sie erst, wenn sie selbst getroffen wurden. Besiegte Schiffe hinterlassen Kisten mit Beute.
@@ -394,7 +402,7 @@ server/
   crew.mjs              Mannschaft: Aktionen der Spieler, Geschäft der Kapitäne im Hafen
   troops.mjs            Armee: Aktionen in der Kaserne, Verluste, Landungen, Prisen buchen
   boarding.mjs          Truppen auf See: Entern, Landen, Abholen, Fahrt der Prisen
-  nests.mjs             Piratennester auf kleinen Inseln und Kaps
+  nests.mjs             Piratennester auf kleinen Inseln und Kaps, Piratenfestung
   fleet.mjs             Schiffe der angestellten Kapitäne auf See: Handelsfahrt, Geleit, Kampf
   orders.mjs            Stadtaufträge mit Bonus und Postfahrten
   tradebook.mjs         Handelsbuch: Gerüchte kaufen, Aushang in Windrose
@@ -422,7 +430,7 @@ test/handelsbuch.test.js Tests für Handelsbuch, Gerüchte und Aushang
 test/orders.test.js     Tests für Stadtaufträge, Postfahrten und Einführung
 test/workshop.test.js   Tests für Warenliste, Rezepte, Werkstatt (Regeln, Speicher-Konto, Server) und Händlerrouten
 test/crew.test.js       Tests für Mannschaft, Handelskapitäne, Geleit und Umstieg
-test/troops.test.js     Tests für Kaserne, Truppen, Entern, Prisen und Piratennester
+test/troops.test.js     Tests für Kaserne, Truppen, Entern, Prisen, Piratennester und Piratenfestung
 test/spieler-sim.test.js Tests der Spieler-Simulation und des Servers ohne eigene Uhr
 scripts/serve.mjs       Mini-Webserver für npm start (auch vom Server genutzt)
 scripts/bots.mjs        KI-Kapitäne, die sich wie Spieler verbinden (npm run bots)

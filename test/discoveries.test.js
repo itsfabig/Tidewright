@@ -10,9 +10,11 @@ import { MAP, SAFE_RADIUS, isLand, isBlocked, reefAt, dangerAt, islandById, cove
 import { sailTo, seaRoute } from '../src/world/nav.js';
 import { checkCourse } from '../src/world/course.js';
 import { GOODS, isCargo } from '../src/world/economy.js';
-import { REEF, SALVAGE_WORK as WORK, WRECK, TREASURE } from '../src/config/entdeckungen.js';
+import { restoreWorkshops } from '../src/craft/workshop.js';
+import { startServer } from '../server/index.mjs';
+import { REEF, SALVAGE_WORK as WORK, WRECK, TREASURE, PLACES } from '../src/config/entdeckungen.js';
 import { createIslandShape } from '../src/client/gfx/coast.js';
-import { siteHint, reefAhead } from '../src/client/discovery.js';
+import { siteHint, siteName, waitText, reefAhead } from '../src/client/discovery.js';
 
 const seeded = (seed = 5) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 const REEF0 = MAP.reefs[0];
@@ -113,7 +115,7 @@ test('Wracks: liegen frei im Wasser, die wertvollen bei den starken Piraten', ()
   for (const seed of [2, 9, 40]) {
     const { w } = sea({ seed });
     seconds(w, 65);
-    const list = w.discoveries.all();
+    const list = w.discoveries.all().filter(o => o.kind === 'wrack');
     assert.equal(list.length, WRECK.slots.length);
     for (const o of list) assert.ok(!isBlocked(MAP, o.x, o.y, 75));
     assert.equal(list.filter(o => dangerAt(MAP, o)).length, WRECK.slots.filter(Boolean).length);
@@ -189,4 +191,104 @@ test('Hinweise: Die Leiste sagt, was fehlt, und vor Riffen wird nur gewarnt, wem
   assert.equal(reefAhead(MAP, ship), REEF0);
   assert.equal(reefAhead(MAP, { ...ship, hull: 'schaluppe' }), null);
   assert.equal(reefAhead(MAP, { ...ship, heading: Math.PI }), null);
+});
+
+// ------------------------------------------------------------ Verborgene Orte
+
+const hidden = id => MAP.hidden.find(h => h.id === id).landing;
+const site = (w, kind, id = 1) => w.snapshotFor(id).state.sites.find(o => o.kind === kind);
+const sum = items => Object.values(items).reduce((a, n) => a + n, 0);
+
+test('Verborgene Orte: liegen frei vor der Küste, weit weg von Häfen und Piratennestern', () => {
+  for (const h of MAP.hidden) {
+    assert.ok(!isBlocked(MAP, h.landing.x, h.landing.y, 60), h.name);
+    assert.equal(checkCourse(MAP, [h.landing]).error, undefined, `${h.name}: erreichbar`);
+    for (const isl of MAP.islands) assert.ok(Math.hypot(isl.port.x - h.landing.x, isl.port.y - h.landing.y) > SAFE_RADIUS + WORK.radius, `${h.name} und ${isl.name}`);
+    for (const c of [...MAP.coves, MAP.fort]) if (h.id !== 'geist') assert.ok(Math.hypot(c.landing.x - h.landing.x, c.landing.y - h.landing.y) > 340, `${h.name} und ${c.name}`);
+  }
+});
+
+test('Geheime Bucht: erst nach dem Entdecken auf der Karte, nur für den Entdecker, mit Pause zwischen zwei Besuchen', () => {
+  const places = {}, { w, s } = sea({ captain: 'anna', places });
+  w.join(2); w.launch(2, 'fischerhuk', { captain: 'bert' });
+  seconds(w, 1);
+  assert.equal(site(w, 'bucht'), undefined, 'vorher verrät der Server nichts');
+  const at = hidden('bucht');
+  park(s, { x: at.x + PLACES.bucht.find - 20, y: at.y });
+  assert.deepEqual(seconds(w, 1).filter(e => e.type === 'found').map(e => e.place), ['bucht']);
+  assert.ok(site(w, 'bucht') && !site(w, 'bucht', 2));
+  assert.equal(seconds(w, 3).filter(e => e.type === 'found').length, 0, 'nur einmal');
+  park(s, at);
+  assert.ok(seconds(w, PLACES.bucht.seconds + 2).some(e => e.type === 'salvaged' && e.kind === 'bucht'));
+  assert.ok(sum(w.holdOf(1).items) > 3);
+  assert.ok(site(w, 'bucht').wait > PLACES.bucht.again * 60 - 5);
+  assert.equal(seconds(w, PLACES.bucht.seconds + 5).filter(e => e.type === 'salvaged').length, 0, 'gerade gibt es nichts');
+  assert.ok(places.bucht.next > 0, 'steht im Stand des Kapitäns');
+  places.bucht.next = 1;
+  assert.ok(seconds(w, PLACES.bucht.seconds + 2).some(e => e.type === 'salvaged'), 'nach der Pause wieder');
+});
+
+test('Leuchtturm: das Feuer zeigt eine Zeit lang alle Wracks, beim ersten Mal liegt eine Schatzkarte oben', () => {
+  const { w, s } = sea({ captain: 'anna' }), wrecks = () => w.snapshotFor(1).state.sites.filter(o => o.kind === 'wrack').length;
+  park(s, hidden('leuchtturm'));
+  const lamp = seconds(w, PLACES.leuchtturm.seconds + 2).find(e => e.type === 'lamp');
+  assert.ok(coveById(lamp.islet) && w.discoveries.treasures.has('anna'));
+  park(s, { x: MAP.pirateWaters[0].x, y: MAP.pirateWaters[0].y });
+  seconds(w, 60);
+  assert.equal(wrecks(), w.discoveries.slots.filter(o => o.wreck).length);
+  w.state.time += PLACES.leuchtturm.lampMinutes * 60;
+  assert.ok(wrecks() < WRECK.slots.length, 'danach nur noch, was in Sicht ist');
+});
+
+test('Geisterschiff: taucht manchmal am Nebelkap auf, wer es ausräumt, bekommt die Ladung, dann ist es weg', () => {
+  const { w, s } = sea({ captain: 'anna' }), g = w.discoveries.ghost, cape = hidden('geist');
+  assert.equal(g.ship, null);
+  for (let i = 0; !g.ship && i < 60; i++) { g.at = 0; seconds(w, 1); }
+  assert.ok(Math.hypot(g.ship.x - cape.x, g.ship.y - cape.y) < 1200 && !isBlocked(MAP, g.ship.x, g.ship.y, 90));
+  assert.equal(site(w, 'geist'), undefined);
+  park(s, { x: g.ship.x + 60, y: g.ship.y });
+  const events = seconds(w, PLACES.geist.seconds + 2);
+  assert.ok(events.some(e => e.type === 'found' && e.place === 'geist') && events.some(e => e.type === 'salvaged' && e.kind === 'geist'));
+  assert.equal(g.ship, null);
+  assert.ok(g.at > w.state.time + PLACES.geist.away[0] - 10);
+  assert.equal(site(w, 'geist').away, true, 'die Karte merkt sich, wo es umgeht');
+  // Unberührt verschwindet es von selbst, aber nicht vor den Augen eines Spielers
+  park(s, { x: MAP.pirateWaters[0].x, y: MAP.pirateWaters[0].y });
+  for (let i = 0; !g.ship && i < 60; i++) { g.at = 0; seconds(w, 1); }
+  const at = { ...g.ship };
+  park(s, { x: at.x + 500, y: at.y }); g.at = 0; seconds(w, 1);
+  assert.equal(g.ship?.id, at.id);
+  park(s, { x: MAP.pirateWaters[0].x, y: MAP.pirateWaters[0].y }); g.at = 0; seconds(w, 1);
+  assert.equal(g.ship, null);
+});
+
+test('Entdeckte Orte: bleiben über Fahrten und Neustarts, Unsinn wird verworfen', async () => {
+  const settled = async () => { for (let i = 0; i < 4; i++) await new Promise(ok => setImmediate(ok)); };
+  const server = await startServer({ manual: true, log: () => {}, world: { npcs: false, captains: false, weather: false, random: seeded() } });
+  const on = {}, ws = { OPEN: 1, readyState: 1, bufferedAmount: 0, on: (type, fn) => { on[type] = fn; }, send() {}, close() {} }, id = server.connect(ws);
+  const say = async msg => { on.message(JSON.stringify(msg)); await settled(); };
+  const ship = () => Sim.getShip(server.world.state, server.world.shipOf(id));
+  await say({ type: 'port', action: 'view' });
+  await say({ type: 'sail', ration: true });
+  park(ship(), hidden('bucht')); server.advance(2);
+  park(ship(), islandById('windrose').port); server.advance(2); await settled();
+  assert.equal(server.world.atSea(id), false);
+  const all = server.workshops.entries.get(`gast-${id}`).all;
+  assert.ok(all.places.bucht.at > 0);
+  await say({ type: 'sail', ration: true });
+  assert.ok(server.world.snapshotFor(id).state.sites.some(o => o.kind === 'bucht'), 'auch auf der nächsten Fahrt');
+  assert.deepEqual(restoreWorkshops(JSON.parse(JSON.stringify(all))).places, all.places);
+  assert.deepEqual(restoreWorkshops({ v: 4, shops: [], places: { atlantis: { at: 5 }, bucht: { at: 'x' }, geist: { at: 7, next: -2 } } }).places, { geist: { at: 7, next: 0 } });
+  assert.deepEqual(restoreWorkshops({ v: 4, shops: [] }).places, {});
+});
+
+test('Hinweise an verborgenen Orten: Name, Wartezeit und kein Hinweis, wenn das Geisterschiff nicht da ist', () => {
+  const me = { x: 50, y: 0, speed: 0, sailTarget: 0, lastHitAt: -1e9 }, hint = s => siteHint({ time: 100, sites: [{ x: 0, y: 0, p: 0, ...s }] }, me);
+  assert.match(hint({ kind: 'bucht', wait: 0 }).text, /Schmuggelware/);
+  assert.match(hint({ kind: 'bucht', wait: 300 }).text, /In 5 Stunden/);
+  assert.match(hint({ kind: 'leuchtturm', wait: 59 }).text, /brennt/);
+  assert.match(hint({ kind: 'leuchtturm', wait: 20 }).text, /In 20 Minuten/);
+  assert.equal(hint({ kind: 'geist', away: true }), null);
+  assert.deepEqual([siteName({ kind: 'wrack' }), siteName({ kind: 'schatz' }), siteName({ kind: 'geist' })], ['Wrack', 'Schatz', 'Geisterschiff']);
+  assert.deepEqual([waitText(1), waitText(60), waitText(180)], ['1 Minute', '1 Stunde', '3 Stunden']);
 });

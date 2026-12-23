@@ -44,6 +44,7 @@ import { SUN } from './gfx/common.js';
 import { MOODS, setComic, dress } from './gfx/comic.js';
 import { createIslandShape } from './gfx/coast.js';
 import { reefShape } from './gfx/sights.js';
+import { siteName } from './discovery.js';
 import { NESTS } from '../config/truppen.js';
 import { colorOf } from './parties.js';
 import { createWater, coastTexture, createSky, createReflection, skyEnvironment, SKY_COLORS } from './gfx/water.js';
@@ -736,10 +737,11 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
     ctx.font = '700 12px Cinzel, Georgia, serif';
     if (!observer || cam.dist < 6000) for (const o of [...map.land.filter(l => !l.ports.length), ...map.reefs]) label(o.x, o.patches ? 14 : 75, o.y, o.name, '#d9ece6', o.reach > 400 ? 2200 : 1300);
     ctx.font = '700 13px Barlow, sans-serif';
-    for (const s of state.sites ?? []) label(s.x, 40, s.y, s.kind === 'schatz' ? 'Schatz' : 'Wrack', '#ffd873', 2200);
+    for (const s of state.sites ?? []) label(s.x, 40, s.y, siteName(s), s.kind === 'schatz' || s.kind === 'wrack' ? '#ffd873' : '#e6d8ff', s.away ? 0 : 2200);
+    if (state.fort) label(map.fort.landing.x, 82, map.fort.landing.y, state.fort.calm ? 'Piratenfestung (erobert)' : 'Piratenfestung (umkämpft)', '#9ff0bd', 2200);
     for (const n of state.nests ?? []) {
       const own = n.kind === 'lager', left = n.state === 'kampf' ? `noch ${n.left < 60 ? '< 1' : Math.ceil(n.left / 60)} min` : 'abholen';
-      label(n.land.x, 58, n.land.y, own ? `Deine Truppen (${left})` : NESTS.levels[n.level].name, own ? '#9ff0bd' : '#ff9f88', 2200);
+      label(n.land.x, n.islet === map.fort.id ? 82 : 58, n.land.y, own ? `Deine Truppen (${left})` : NESTS.levels[n.level].name, own ? '#9ff0bd' : '#ff9f88', 2200);
     }
   }
 

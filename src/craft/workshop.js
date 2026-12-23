@@ -48,6 +48,7 @@ import { moodSpeed } from '../world/economy.js';
 import { restoreDaily } from '../pve/daily.js';
 import { emptyTroops, restoreTroops } from '../army/troops.js';
 import { emptyBook, restoreBook } from '../trade/book.js';
+import { restorePlaces } from '../pve/places.js';
 
 export { RECIPES, WORKSHOP, WORKSHOP_TYPES };
 export const LINES = WORKSHOP.lines;
@@ -79,7 +80,7 @@ const pull = (obj, item, n) => { obj[item] -= n; if (obj[item] <= 0) delete obj[
 // ------------------------------------------------------------ Anlegen und Laden
 
 export const newReport = now => ({ since: now, made: {}, bought: {}, sold: {}, wages: 0, masters: { n: 0, gold: 0 } });
-export const emptyWorkshops = () => ({ v: 4, nextId: 1, shops: [], crew: emptyCrew(), daily: null, troops: emptyTroops(), book: emptyBook() });
+export const emptyWorkshops = () => ({ v: 4, nextId: 1, shops: [], crew: emptyCrew(), daily: null, troops: emptyTroops(), book: emptyBook(), places: {} });
 
 export function createShop(id, port, type, now = 0) {
   return {
@@ -198,6 +199,7 @@ export function restoreWorkshops(data, now = 0) {
   all.daily = restoreDaily(data.daily);
   all.troops = restoreTroops(data.troops);
   all.book = restoreBook(data.book);
+  all.places = restorePlaces(data.places);
   all.nextId = Math.max(1, Number(data.nextId) | 0, ...all.shops.map(s => s.id + 1));
   // Vor Version 4 lief jede Werkstatt von allein
   all.crew = data.crew ? restoreCrew(data.crew, all.shops, item => ['nahrung', 'rohstoff', 'bauteil', 'handelsware'].includes(GOODS[item].category))

@@ -86,6 +86,18 @@ export const NESTS = {
   levels: {
     1: { name: 'Schmugglerlager', strength: 12, minutes: 10, value: 250, gold: 60 },
     2: { name: 'Piratennest', strength: 28, minutes: 25, value: 600, gold: 150 },
-    3: { name: 'Piratenfestung', strength: 60, minutes: 45, value: 1300, gold: 350 },
+    3: { name: 'Großes Piratennest', strength: 60, minutes: 45, value: 1300, gold: 350 },
+    4: { name: 'Piratenfestung', strength: 100, minutes: 60, value: 2600, gold: 800 },       // nur auf dem Galgenberg, siehe FORT
   },
+};
+
+/**
+ * Piratenfestung auf dem Galgenberg (MAP.fort). Ihre Piraten lauern im Nadelöhr. Wird sie erobert, laufen
+ * so lange keine mehr aus, und auch die starken Piraten meiden die Galgensee. Danach ist sie wieder besetzt.
+ * Die Kraft ist auf eine schwere Fregatte voller Seesoldaten ausgelegt.
+ */
+export const FORT = {
+  level: 4,
+  raiders: ['schaluppe', 'brigg'],         // Schiffe der Festung, Typen aus PIRATE_TYPES (server/npc.mjs)
+  calmMinutes: 180,                        // Minuten der Inselwirtschaft (ZEITRAFFER gilt auch hier)
 };
