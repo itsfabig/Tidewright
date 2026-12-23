@@ -222,13 +222,13 @@ Ohne sie läuft das Spiel weiter. Die Stadt lässt sich dann ansehen, beim Hande
 
 ### So spielt sich die offene Welt
 
-- **Fünf Inseln** mit eigenem Charakter: Port Royal (Hauptstadt: Rum, Zigarren, Kleidung, Proviant), Eichenholm (Holz, Planken, Hanf, Rumpfteile), Eisenfels (Erz, Eisen, Kanonen, Werkzeug, Kugeln), Zuckerbucht (Zucker, Tabak, Baumwolle, Getreide) und Fischerhuk (Fisch, Getreide, Segeltuch, Tuch). Von Rand zu Rand segelt man etwa 5 bis 10 Minuten.
-- **Echte Lager:** Jede Insel hat Bestände, die sie selbst herstellt und verbraucht. Der Preis ergibt sich aus dem Bestand. Waren kommen nur an, wenn Schiffe sie hinbringen. Werden Händler auf einer Route abgefangen, steigt am Ziel der Preis.
+- **Fünf Inseln** mit eigenem Charakter: Port Royal (Hauptstadt: Rum, Zigarren, Kleidung, Proviant), Eichenholm (Holz, Planken, Hanf, Holzkohle, Rumpfteile), Eisenfels (Erz, Eisen, Kanonen, Werkzeug, Kugeln), Zuckerbucht (Zucker, Tabak, Baumwolle, Getreide, Tuch) und Fischerhuk (Fisch, Getreide, Segeltuch, Tuch, Proviant). Von Rand zu Rand segelt man etwa 5 bis 10 Minuten.
+- **Echte Lager:** Jede Insel hat Bestände, die sie selbst herstellt und verbraucht. Der Preis ergibt sich aus dem Bestand. Waren kommen nur an, wenn Schiffe sie hinbringen. Werden Händler auf einer Route abgefangen, steigt am Ziel der Preis. Nur Kugeln und Proviant füllt der Hafen bei vielen Spielern selbst nach, höchstens bis zum halben Normalbestand.
 - **Bevölkerung:** Fisch und Getreide sind Grundbedarf, Zucker, Rum und Tabak Luxus. Satte Inseln wachsen, hungernde schrumpfen (mit Ober- und Untergrenze). Den Zustand zeigt das Hafenfenster.
 - **Anlegen und Ablegen** passiert in der Welt: Segle in die Hafeneinfahrt (der kleine innere Ring), dann öffnet sich das Hafenfenster. **Auslaufen** setzt dich vor den Hafen.
 - **Schutzzone:** Der große Ring um jeden Hafen. Dort kann niemand schießen und es gibt keine Zusammenstöße. Wer draußen geschossen hat, ist erst nach 20 Sekunden wieder geschützt.
 - **Markt:** Handelswaren (Nahrung, Rohstoffe, Bauteile, Luxus) kommen in den **Laderaum** (100 Stück bei der Fregatte). Munition und Proviant kommen ins Hafenlager und von dort mit **Ausrüstung** an Bord. Die **Preistafel** zeigt die Preise aller Häfen.
-- **NPC-Händler** fahren Waren nach Gewinn, fliehen vor Gefahr in die Schutzzonen, werfen notfalls Ladung über Bord und streichen die Flagge. Kleine **Piraten** kreuzen in der Kartenmitte, starke am Kartenrand.
+- **NPC-Händler** fahren Waren nach Gewinn, auch Kugeln und Proviant, fliehen vor Gefahr in die Schutzzonen, werfen notfalls Ladung über Bord und streichen die Flagge. Kleine **Piraten** kreuzen in der Kartenmitte, starke am Kartenrand.
 - **Beute:** Ein besiegtes Schiff hinterlässt Kisten mit einem Teil seiner Ladung (gestrichene Flagge mehr, versenkt weniger). Segle darüber, um sie einzusammeln. Für Piraten gibt es je nach Stufe 110 bis 820 Gold Kopfgeld.
 - **Werft und Ausrüstung** gibt es in jedem Hafen. Fehlendes Material wird zum Preis der Insel gekauft.
 - **Niederlage:** Dein Schiff ist verloren, mit allem an Bord. War es versichert, bekommst du 60 % des Kaufpreises. Ohne weiteres Schiff wartet in Port Royal kostenlos eine Schaluppe. Wer mitten im Gefecht das Spiel verlässt, lässt sein Schiff noch 30 Sekunden in der Welt.
