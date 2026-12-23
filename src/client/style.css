@@ -229,8 +229,6 @@ body.touch #touchUI{display:block;position:absolute;inset:0;pointer-events:none;
 /* ---------------------------------------------------------------------
    Offene Welt: Seekarte, Händler/Piraten im HUD, Preistafel, Hafenmodus
    --------------------------------------------------------------------- */
-.ship.trader b{color:#f0c75e}
-.ship.pirate b{color:#ff8a7a}
 .ship[hidden]{display:none}
 .port-name em.made{color:var(--sky);font-weight:600;font-size:13px}
 .port-board{overflow-x:auto;-webkit-overflow-scrolling:touch}

@@ -55,7 +55,7 @@ body>main>#controls{display:none}
 .bar.water:has(i[style*="width: 0%"]){display:none}            /* kein Wasser im Schiff: Balken weg */
 
 /* ---- Schiffszustand: eigenes Schiff unten links, das nächste Schiff oben rechts ---- */
-.ship b,.ship.enemy b,.ship.trader b,.ship.pirate b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ship b,.ship.enemy b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ship .row{grid-template-columns:32px minmax(0,1fr);align-items:center}
 .diag{width:32px;height:70px;filter:saturate(.62) brightness(.96)}
 .diag .hullBg{fill:#20120a;stroke:var(--brass)}

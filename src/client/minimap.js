@@ -5,9 +5,8 @@
 // =====================================================================
 
 import { SAFE_RADIUS } from '../world/map.js';
+import { colorOf } from './parties.js';
 import { cellPos, cellPower, STORM_RINGS, WEATHER_TYPES } from '../world/weather.js';
-
-const COLORS = { haendler: '#f0c75e', reich: '#e8edf2', piraten: '#ff5a4e', enemy: '#ff9a8f', player: '#8fd3ff' };
 
 /** Stürme (dunkle Ringe, innen am stärksten) und Flauten (hell) mit Zugrichtung. Gestrichelt: erst angekündigt */
 export function drawWeather(ctx, k, state) {
@@ -144,13 +143,13 @@ export function drawShips(ctx, k, state, scale = 1, hired = null) {
     if (s.ghost || (!s.alive && !s.struck)) continue;
     if (s.id === 'player') continue;
     const mine = s.mine || (s.captain && hired?.has(s.captain));
-    ctx.fillStyle = s.struck ? '#ddd' : mine ? '#7ce0a3' : COLORS[s.team] ?? '#fff';
+    ctx.fillStyle = s.struck ? '#ddd' : colorOf(mine ? 'player' : s.team);
     ctx.beginPath(); ctx.arc(s.x * k, s.y * k, scale * (mine ? 3.2 : s.tier ? 1.5 + s.tier * 0.6 : 2.2), 0, Math.PI * 2); ctx.fill();
   }
   const me = state.ships.find(s => s.id === 'player');
   if (me && !me.ghost) {
     ctx.save(); ctx.translate(me.x * k, me.y * k); ctx.rotate(me.heading); ctx.scale(scale, scale);
-    ctx.fillStyle = COLORS.player; ctx.strokeStyle = '#062a33'; ctx.lineWidth = 1;
+    ctx.fillStyle = colorOf('player'); ctx.strokeStyle = '#062a33'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(4, 5); ctx.lineTo(-4, 5); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.restore();
   }

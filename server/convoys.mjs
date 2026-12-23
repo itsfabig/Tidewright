@@ -37,7 +37,7 @@ export function createConvoys(ctx, { shipOf, joined, onEnd = () => {} }) {
     // Die nächste Ausfahrt, in der nicht der Spieler selbst liegt
     const sp = isl.spawns.filter(p => dist(p, lead) > 120).sort((a, b) => dist(a, lead) - dist(b, lead))[0];
     const s = ctx.spawnShip({
-      id: `g${++serial}`, team: lead.team, kind: 'trader', name: `Schoner ${NAMES[serial % NAMES.length]} (Geleit)`,
+      id: `g${++serial}`, team: lead.team, kind: 'trader', role: 'geleit', name: `Schoner ${NAMES[serial % NAMES.length]} (Geleit)`,
       x: sp.x, y: sp.y, heading: sp.heading, hull: C.hull, crew: C.crew, guns: C.guns, cap: 80, speedMul: C.speed,
     });
     const u = { playerId, job, dest: to, shipId: s.id, traits: C.traits, seconds: 0, near: 0 };

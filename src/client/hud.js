@@ -4,6 +4,7 @@
 // =====================================================================
 
 import * as Sim from '../sim/index.js';
+import { colorOf, isPeaceful } from './parties.js';
 import { MAPS } from '../world/map.js';
 import { weatherAt, isRowing, STORM_LEVELS, CALM_RULES } from '../world/weather.js';
 
@@ -26,7 +27,7 @@ export function fightDisplay(value) {
 export function inDanger(p, e) {
   if (p.reload.port > 0 || p.reload.starboard > 0 || p.abilities.double.t > 0) return true;      // er schießt gerade
   if (!e || !e.alive || e.struck || e.mine || p.protected) return false;
-  return Math.hypot(e.x - p.x, e.y - p.y) < (e.team === 'haendler' || e.team === 'reich' ? 500 : 1300);
+  return Math.hypot(e.x - p.x, e.y - p.y) < (isPeaceful(e.team) ? 500 : 1300);
 }
 
 export function createHUD() {
@@ -147,6 +148,7 @@ export function createHUD() {
     bar(prefix + 'Crew', s.crew, s.crewMax, 'Mannschaft', Math.ceil(s.crew));
     bar(prefix + 'Wat', s.water, C.ship.waterMax, 'Wasser', `${Math.round(s.water)} %`);
     const st = [];
+    if (s.what && prefix === 'e') st.push(s.what);
     if (s.tier) st.push(`Stufe ${TIER[s.tier]}, ${s.bounty} Gold Kopfgeld`);
     if (!s.alive) st.push(`<b>${s.cause}</b>`);
     if (s.strain > 0) st.push('<b>Mast reißt!</b>');
@@ -231,7 +233,8 @@ export function createHUD() {
     if (e) {
       shipPanel('e', e);
       set($('eName'), 'textContent', state.openWorld ? e.name : 'Feindliche Fregatte');
-      $('ePanel').className = 'ship ' + (e.team === 'haendler' || e.team === 'reich' ? 'trader' : e.team === 'piraten' ? 'enemy pirate' : 'enemy');
+      const panel = $('ePanel');
+      if (panel.dataset.team !== e.team) { panel.dataset.team = e.team; $('eName').style.color = colorOf(e.team); }
     }
   }
   return { update };

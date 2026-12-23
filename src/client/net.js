@@ -9,6 +9,7 @@
 // =====================================================================
 
 import { createDecoder } from '../net/snapshot.js';
+import { partyOf, describeShip } from './parties.js';
 
 const SILENCE = 8000;                // ms: Der Server meldet sich mehrmals pro Sekunde. So lange nichts heißt: Leitung tot
 
@@ -138,9 +139,9 @@ export function toView(state, myId) {
  *  * Ferne Schiffe kommen nur als Position (far: true). Sie werden zu
  *    vollständigen Schiffen ergänzt (aus dem letzten Stand oder frisch),
  *    damit Renderer und Vorhersage überall dieselben Felder finden.
- *  * Das eigene Schiff heißt 'player', sein Team 'player'. Andere Spieler
- *    bekommen das Team 'enemy', Händler und Piraten behalten ihres, Kriegsschiffe des Reichs bekommen 'reich'. Schiffe der
- *    eigenen Kapitäne (mine) gehören zum Team 'player' und sind nie der Gegner.
+ *  * Das eigene Schiff heißt 'player'. team wird zur Partei für Farbe und
+ *    Flagge (parties.js), what sagt in Worten, was es für ein Schiff ist.
+ *    Schiffe der eigenen Kapitäne (mine) sind Partei 'player' und nie der Gegner.
  *  * Liegt man im Hafen, steht ein unsichtbares Kamera-Schiff (ghost) vor
  *    der Einfahrt, damit Renderer und HUD weiter ein 'player' finden.
  *  * state.enemyId: das nächste andere Schiff (für HUD und Zielpfeil).
@@ -163,9 +164,8 @@ export function toWorldView(msg, cache, createShip) {
   cache.clear();
   for (const [k, v] of next) cache.set(k, v);
 
-  const teamOf = s => (s.id === myId || s.mine ? 'player' : s.kind === 'navy' ? 'reich' : s.kind === 'trader' || s.kind === 'pirate' ? s.team : 'enemy');
   const ids = { [myId]: 'player' };
-  for (const s of state.ships) { s.team = teamOf(s); if (s.id === myId) s.id = 'player'; }
+  for (const s of state.ships) { s.team = partyOf(s, myId); s.what = describeShip(s); if (s.id === myId) s.id = 'player'; }
   if (!myId) {
     const ghost = createShip('player', 'player', '', msg.focus.x, msg.focus.y, 0);
     ghost.ghost = true; ghost.sail = ghost.sailTarget = 0;

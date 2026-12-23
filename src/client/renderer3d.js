@@ -45,6 +45,7 @@ import { MOODS, setComic, dress } from './gfx/comic.js';
 import { createIslandShape } from './gfx/coast.js';
 import { reefShape } from './gfx/sights.js';
 import { NESTS } from '../config/truppen.js';
+import { colorOf } from './parties.js';
 import { createWater, coastTexture, createSky, createReflection, skyEnvironment, SKY_COLORS } from './gfx/water.js';
 import { swellAt } from './gfx/sea.js';
 import { CHASE, VIEWS, savedView, saveView, glanceFor, chasePose } from './view.js';
@@ -67,7 +68,7 @@ const CAM_GAME = {
 // Beobachter: von ganz nah am Schiff bis die ganze Karte (8,2 km) ins Bild passt
 const CAM_OBSERVER = { ...CAM_GAME, dist: 2600, minDist: 90, maxDist: 14000 };
 
-/** Flaggen-Texturen: Spieler, Gegner, Händler, Reich, Piraten, gestrichen (weiß) */
+/** Flaggen-Texturen: eigene, Gegner, andere Spieler, Händler, Reich, Piraten, gestrichen (weiß) */
 function flagTex(kind) {
   const c = document.createElement('canvas'); c.width = 64; c.height = 40;
   const g = c.getContext('2d');
@@ -81,6 +82,10 @@ function flagTex(kind) {
   if (kind === 'reich') {                       // Weiß mit rotem Kreuz und blauem Eck
     g.fillStyle = '#b3262d'; g.fillRect(0, 15, 64, 10); g.fillRect(27, 0, 10, 40);
     g.fillStyle = '#22406b'; g.fillRect(0, 0, 25, 13);
+  }
+  if (kind === 'spieler') {                     // Violett mit weißer Raute
+    g.fillStyle = '#7a4bb0'; g.fillRect(0, 0, 64, 40);
+    g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(32, 6); g.lineTo(50, 20); g.lineTo(32, 34); g.lineTo(14, 20); g.fill();
   }
   if (kind === 'bot') { g.fillStyle = '#8a63c9'; g.fillRect(0, 0, 64, 20); }
   if (kind === 'piraten') {
@@ -174,7 +179,8 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
   }
 
   // ---- Schiffe ----------------------------------------------------------
-  const flagTextures = Object.fromEntries(['player', 'enemy', 'haendler', 'reich', 'piraten', 'bot', 'struck'].map(k => [k, flagTex(k)]));
+  const flagTextures = Object.fromEntries(['player', 'enemy', 'spieler', 'haendler', 'reich', 'piraten', 'bot', 'struck'].map(k => [k, flagTex(k)]));
+  flagTextures.reichshandel = flagTextures.reich;      // Handels- und Kriegsschiffe des Reichs führen dieselbe Flagge
   const flagOf = team => flagTextures[team] || flagTextures.enemy;
   const yard = createShipyard(flagOf);
   const shadowMat = new THREE.MeshBasicMaterial({ color: '#00141c', transparent: true, opacity: 0.34, depthWrite: false });
@@ -630,7 +636,6 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
   }
 
   // ---- 2D-Overlay: Schadenszahlen und Gegner-Pfeil ----------------------
-  const TEAM_COLOR = { haendler: '#f0c75e', reich: '#e8edf2', piraten: '#ff8a7a', enemy: '#ff5a4e', player: '#8fd3ff', bot: '#c9a7ff' };
   function drawOverlay(player, enemy, state) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
@@ -660,7 +665,12 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
         if (observer) drawMarker(s, p);
         const label = (s.struck ? `${s.name} · ergeben` : s.name) + (blend > 0.5 && s === enemy && s.alive ? ` · ${Math.round(far)} m` : '');
         ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(6,42,51,.85)'; ctx.strokeText(label, p.x, p.y);
-        ctx.fillStyle = TEAM_COLOR[s.team] ?? '#fff'; ctx.fillText(label, p.x, p.y);
+        ctx.fillStyle = colorOf(s.team); ctx.fillText(label, p.x, p.y);
+        if (s.what && (observer ? cam.dist < 3000 : blend <= 0.5 || far < 900)) {      // darunter klein, was es für ein Schiff ist
+          ctx.font = '600 11px Barlow, sans-serif';
+          ctx.strokeText(s.what, p.x, p.y + 13); ctx.fillText(s.what, p.x, p.y + 13);
+          ctx.font = '600 12px Barlow, sans-serif';
+        }
       }
     }
     // Flacher Blick: Der Zielkreis auf dem Wasser ist kaum zu sehen, darum steht die Schussweite darüber
@@ -693,9 +703,9 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
     const t = Math.min((W / 2 - m) / Math.abs(Math.cos(ang) || 1e-6), (H / 2 - m) / Math.abs(Math.sin(ang) || 1e-6));
     const px = W / 2 + Math.cos(ang) * t, py = H / 2 + Math.sin(ang) * t;
     ctx.save(); ctx.translate(px, py); ctx.rotate(ang);
-    ctx.fillStyle = '#ff5a4e'; ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-6, -9); ctx.lineTo(-6, 9); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = colorOf(enemy.team); ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-6, -9); ctx.lineTo(-6, 9); ctx.closePath(); ctx.fill();
     ctx.restore();
-    ctx.fillStyle = '#ff5a4e'; ctx.font = '700 13px Barlow, sans-serif';
+    ctx.fillStyle = colorOf(enemy.team); ctx.font = '700 13px Barlow, sans-serif';
     ctx.fillText(Math.round(Math.hypot(enemy.x - player.x, enemy.y - player.y)) + ' m', px - Math.cos(ang) * 26, py - Math.sin(ang) * 26 + 4);
   }
 
@@ -722,7 +732,7 @@ export function createRenderer3D(canvas, { banner, vignette, observer = false })
 
   /** Beobachter: Punkt über jedem Schiff (aus der Ferne sonst kaum zu sehen), Rahmen um das gewählte */
   function drawMarker(s, p) {
-    const col = TEAM_COLOR[s.team] ?? '#fff';
+    const col = colorOf(s.team);
     const g = toScreen(s.x, 0, s.y);
     if (cam.dist > 1200) {
       ctx.beginPath(); ctx.arc(g.x, g.y, 5, 0, Math.PI * 2);
