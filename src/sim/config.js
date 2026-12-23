@@ -9,7 +9,14 @@ import { DEG } from './util.js';
 
 export const CONFIG = {
   world: { w: 4000, h: 4000, margin: 80 },
-  wind: { base: 45 * DEG, maxShift: 35 * DEG, shiftRate: 1.2 * DEG },
+  // Der Wind pendelt um `base`, höchstens `maxShift` nach jeder Seite. every: Sekunden von einer Drehung
+  // zur nächsten, shiftRate: Drehung je Sekunde. Im Duell wechselt er oft, auf der großen Karte dauert
+  // eine Fahrt viele Minuten, dort hält er länger und dreht sanfter.
+  wind: {
+    base: 45 * DEG, maxShift: 35 * DEG,
+    duel: { every: [25, 50], shiftRate: 1.2 * DEG },
+    openWorld: { every: [180, 360], shiftRate: 0.5 * DEG },
+  },
   knots: 0.8,                // Umrechnung Spiel-Einheiten/s -> Knoten (Anzeige)
   gravity: 16,               // Schwerkraft für Kugeln (Einheiten/s²)
   ship: {

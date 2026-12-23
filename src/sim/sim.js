@@ -87,14 +87,14 @@ export function step(state, commands, dt) {
 
 /** Wind dreht langsam um die Grundrichtung und schwankt leicht in der Stärke */
 function updateWind(state, dt) {
-  const w = state.wind, cw = CONFIG.wind;
+  const w = state.wind, cw = CONFIG.wind, { every: [min, max], shiftRate } = state.openWorld ? cw.openWorld : cw.duel;
   w.nextShift -= dt;
   if (w.nextShift <= 0) {
     w.target = wrapPos(cw.base + jitter(state) * cw.maxShift);
-    w.nextShift = 25 + rand(state) * 25;
+    w.nextShift = min + rand(state) * (max - min);
   }
   const d = wrap(w.target - w.from);
-  w.from = wrapPos(w.from + clamp(d, -cw.shiftRate * dt, cw.shiftRate * dt));
+  w.from = wrapPos(w.from + clamp(d, -shiftRate * dt, shiftRate * dt));
   w.strength = 0.93 + 0.07 * Math.sin(state.time * 0.17);
 }
 

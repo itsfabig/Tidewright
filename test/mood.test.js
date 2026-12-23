@@ -93,7 +93,9 @@ test('Rum an Bord: Mannschaft trinkt laufend und segelt schneller, ohne Rum norm
   const world = createWorld({ npcs: false, weather: false, discoveries: false, random: () => 0.5, onVoyageEnd: e => ends.push(e) });
   world.join(1);
   world.launch(1, 'port_royal', { hull: 'brigg', speed: 0.9, cargo: { rum: 2, holz: 5 } });
-  const ship = () => world.state.ships[0], wait = s => { for (let i = 0; i < s * 60; i++) world.tick(); };
+  const ship = () => world.state.ships[0], { x, y } = ship();
+  // Niemand steuert: auf der Stelle halten, sonst treibt es je nach Wind zurück in den Hafen
+  const wait = s => { for (let i = 0; i < s * 60; i++) { world.tick(); Object.assign(ship(), { x, y }); } };
   wait(2);
   assert.equal(world.holdOf(1).items.rum, 1);
   assert.ok(Math.abs(ship().speedMul - 0.9 * (1 + SHIP_RUM.speed)) < 1e-9);
