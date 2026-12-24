@@ -193,7 +193,7 @@ function duels(type, hull, n) {
 }
 
 test('Piraten: Die schwere Fregatte ist mit einer Fregatte gefährlich, kleine bleiben machbar, auch mit der Schaluppe vom Start', () => {
-  const heavy = duels('schwer', 'fregatte', 16), small = duels('schaluppe', 'fregatte', 8);
+  const heavy = duels('schwer', 'fregatte', 16), small = duels('schaluppe', 'fregatte', 24);        // bei wenigen Duellen entscheidet der Zufall
   assert.ok(heavy.wins <= 0.4, `gegen die schwere Fregatte ${heavy.wins}`);
   assert.ok(small.wins >= 0.7, `gegen die Schaluppe ${small.wins}`);
   const first = duels('schaluppe', 'schaluppe', 12);          // gleich stark: dauert oft lange, geht aber selten verloren
