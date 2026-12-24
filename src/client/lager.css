@@ -1,0 +1,59 @@
+/* =====================================================================
+   LAGER (depot.js): Ware als Kacheln, im Hafenfenster und in der Werkstatt.
+   ===================================================================== */
+.gd-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 26px;margin-bottom:18px}
+.gd-cols.one{grid-template-columns:minmax(0,1fr)}
+.gd-box+.gd-box{margin-top:18px}
+.gd-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 12px}
+.gd-head h3,.gd-buy h3{margin:0;font:700 16px Cinzel,Georgia,serif;color:#7a3b1a}
+.gd-head span{font-weight:700;font-size:15px}
+.gd-head .over,.gd-over{color:var(--red)}
+.gd-over{margin:0 0 10px;font-size:14px}
+.gd-fill{height:10px;margin:5px 0 8px;border-radius:5px;background:rgba(90,58,24,.28);box-shadow:inset 0 1px 2px rgba(50,25,5,.5);overflow:hidden}
+.gd-fill i{display:block;height:100%;border-radius:5px;background:linear-gradient(#86b065,#547f3c)}
+.gd-fill.tight i{background:linear-gradient(#e0ac4c,#b27a22)}
+.gd-fill.over i{background:linear-gradient(#d2603f,#9c2c17)}
+.gd-acts{display:flex;flex-wrap:wrap;gap:6px}
+.gd-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:38px;margin-bottom:8px}
+.gd-tools .port-help{flex:1 1 40px}
+.gd-tools .port-help[open]{flex-basis:100%}
+.gd-empty{margin:0;padding:18px 14px;border:2px dashed rgba(139,106,60,.5);border-radius:6px;font-size:14px;line-height:1.4;color:var(--muted);text-align:center}
+.gd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));grid-auto-flow:row dense;gap:7px}
+.gd-box button{min-height:38px;padding:0 12px;font-size:14px}
+.gd-box button.plain,.gd-gear button.plain{background:linear-gradient(#e7d6ae,#cdb684);border:1px solid #8b6a3c;color:#3a2410}
+.gd-box button.buy,.gd-buy button.buy{background:linear-gradient(#f0d592,#c99a48 60%,#a97a30)}
+.gd-box button.gd-tile{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;height:auto;min-height:88px;padding:7px 3px 6px;color:#33200f;text-shadow:none;
+  background:rgba(255,248,226,.6);border:1px solid #b2905c;border-radius:7px;box-shadow:inset 0 -3px 0 rgba(139,106,60,.25);opacity:1}
+.gd-tile:hover:not(:disabled){background:#fff3cf}
+.gd-art{display:block;width:42px;height:42px}
+.gd-art svg{display:block;width:100%;height:100%}
+.gd-tile b{font-size:17px;line-height:1.1}
+.gd-tile small{max-width:100%;font-size:12.5px;font-weight:600;line-height:1.15;color:#5d4327;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gd-box button.gd-tile.dim{background:rgba(222,203,162,.5)}
+.gd-tile.dim .gd-art{opacity:.55}
+.gd-box button.gd-tile.on{background:#fff3cf;border-color:#7a3b1a;box-shadow:0 0 0 2px #c08a3e}
+.gd-move{grid-column:1/-1;padding:9px 12px 11px;border:1px solid #c08a3e;border-radius:7px;background:#fff3cf}
+.gd-move>b{display:block;margin-bottom:2px;font-size:15px}
+.gd-amount{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px}
+.gd-amount input[type=range]{flex:1 1 90px;min-width:0;height:38px;margin:0;accent-color:#b07a2c;touch-action:pan-y}
+.gd-amount input[type=number]{width:74px;min-height:38px;padding:0 8px;font:600 16px Barlow,sans-serif;color:#2f1c0b;background:#fbf0d2;border:1px solid #8b6a3c;border-radius:5px}
+.gd-move .gd-why{margin:8px 0 0;font-size:13.5px;line-height:1.35;color:var(--muted)}
+/* Lagerraum kaufen */
+.gd-buy{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;margin-top:12px;padding:10px 12px;border:1px solid #a5834f;border-radius:6px;background:rgba(192,138,62,.2)}
+.gd-buy>div{flex:1 1 180px;min-width:0}
+.gd-buy h3{display:inline-block;margin-right:10px}
+.gd-buy p{margin:3px 0 0;font-size:14px;line-height:1.35}
+.gd-buy button{min-height:42px;padding:0 16px;font-size:15px}
+.gd-steps{display:inline-flex;gap:4px}
+.gd-steps i{width:12px;height:12px;border:2px solid #8b6a3c;border-radius:3px;background:rgba(255,248,226,.6)}
+.gd-steps i.done{background:#7a3b1a;border-color:#4a2210}
+/* Ausrüstung und andere Häfen */
+.gd-chips{display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:5px}
+.gd-chips>span{display:inline-flex;align-items:center;gap:4px;padding:1px 9px 1px 4px;border-radius:12px;background:rgba(90,55,20,.12);font-size:13px;font-weight:600}
+.gd-chips .gd-art{width:22px;height:22px}
+.gd-gear{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.gd-gear .gd-chips{margin:0}
+.gd-gear button{min-height:38px;padding:0 12px;font-size:14px}
+.gd-ports .port-name{flex:1 1 200px}
+@media(max-width:760px){.gd-cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){.gd-grid{grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:6px}.gd-amount input[type=number]{width:62px}.gd-box .gd-amount button{padding:0 9px}}
