@@ -186,7 +186,7 @@ test('Kriegskapitän: läuft mit aus, bleibt neben dem Spieler und folgt ihm in 
   const fleet = g.server.world.fleet, u = [...fleet.units.values()][0];
   assert.ok(u, 'er ist mit ausgelaufen');
   g.server.world.autopilot(g.id, [{ port: 'eisenfels' }]);
-  await g.wait(150);
+  await g.wait(90);                                         // noch unterwegs: Bei gutem Wind dauert die Fahrt nur gut zwei Minuten
   const mate = Sim.getShip(g.server.world.state, u.shipId), me = g.shipNow();
   assert.ok(Math.hypot(mate.x - me.x, mate.y - me.y) < 500, `Abstand ${Math.round(Math.hypot(mate.x - me.x, mate.y - me.y))}`);
   assert.equal(mate.team, me.team);
@@ -194,7 +194,7 @@ test('Kriegskapitän: läuft mit aus, bleibt neben dem Spieler und folgt ihm in 
   await g.wait(900);
   assert.equal(g.server.world.atSea(g.id), false);
   assert.deepEqual([cap.get().ship.at, cap.get().ship.port], ['port', 'eisenfels']);
-  assert.ok(cap.get().xp.krieger > 1000);
+  assert.ok(cap.get().xp.krieger > 600, 'Erfahrung zählt für die Zeit auf See, bei gutem Wind gut zwei Minuten');
 });
 
 test('Kriegskapitän: hilft gegen Angreifer, schießt nicht zuerst auf Spieler, Siege zählen für den Spieler', async () => {

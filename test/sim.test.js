@@ -175,3 +175,24 @@ test('Rückmeldung zur Breitseite: Treffer, Fehlschuss zu kurz und zu weit', asy
   assert.match(salvoText({ ...base, dist: 600, reach: 430 }).sub, /Außer Reichweite/);
   assert.equal(salvoText(base).sub, '');
 });
+
+test('Wind in der offenen Welt: hält mehrere Minuten, dreht sanft und bleibt in seinem Bereich', () => {
+  /** Reiner Wind ohne Schiffe. Rückgabe: Drehungen je Stunde, Anteil der Zeit, in der er dreht, größter Ausschlag */
+  const blow = openWorld => {
+    const state = Object.assign(Sim.createState(9), { ships: [], openWorld }), hours = 20, { wind } = state;
+    let turns = 0, turning = 0, off = 0;
+    for (let i = 0; i < hours * 3600 * 4; i++) {
+      const { from, target } = wind;
+      Sim.step(state, {}, 1 / 4);
+      if (wind.target !== target) turns++;
+      if (wind.from !== from) turning++;
+      off = Math.max(off, Math.abs(Sim.wrap(wind.from - Sim.CONFIG.wind.base)));
+    }
+    return { turns: turns / hours, turning: turning / (hours * 3600 * 4), off };
+  };
+  const sea = blow(true), duel = blow(false);
+  assert.ok(sea.turns > 10 && sea.turns < 20, `${sea.turns} Drehungen je Stunde`);
+  assert.ok(sea.turning < 0.25, `dreht ${Math.round(sea.turning * 100)} % der Zeit`);
+  assert.ok(sea.off > 30 * Sim.DEG && sea.off <= Sim.CONFIG.wind.maxShift + 1e-9);
+  assert.ok(duel.turns > 80, 'im Duell wechselt er weiter oft');
+});
