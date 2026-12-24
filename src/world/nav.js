@@ -9,7 +9,7 @@
 
 import { CONFIG } from '../sim/config.js';
 import { polar } from '../sim/ship.js';
-import { isLand, isBlocked, coastGap, reefAt, reefGap } from './map.js';
+import { isLand, isBlocked, coastGap, reefAt, reefGap, nearestPort, SAFE_RADIUS } from './map.js';
 
 const DEG = Math.PI / 180;
 const wrap = a => { a = (a + Math.PI) % (2 * Math.PI); if (a < 0) a += 2 * Math.PI; return a - Math.PI; };
@@ -18,6 +18,8 @@ export const bearingTo = (from, to) => Math.atan2(to.x - from.x, -(to.y - from.y
 
 /** Kürzester Winkel zum Wind, unter dem ein Rahsegler noch Fahrt macht */
 export const MIN_OFF_WIND = 52 * DEG;
+/** So kreuzt man am schnellsten: höher am Wind verliert das Schiff zu viel Fahrt */
+export const BEST_OFF_WIND = 60 * DEG;
 /** Beim Kreuzen reicht ein kurzer Blick voraus: Wer weit schaut, traut sich in keine Passage hinein */
 const TACK_LOOK = 340;
 
@@ -43,7 +45,7 @@ export function rayClear(map, x, y, heading, dist, pad = 55) {
  * Land aus. mem: Objekt für das Gedächtnis (Kreuzschlag), z. B. ship.ai.
  * offWind: so hoch am Wind wird gekreuzt. Rückgabe: Kurs in Radiant.
  */
-export function courseTo(map, ship, target, wind, mem = {}, { offWind = MIN_OFF_WIND } = {}) {
+export function courseTo(map, ship, target, wind, mem = {}, { offWind = BEST_OFF_WIND } = {}) {
   const dist = Math.hypot(target.x - ship.x, target.y - ship.y);
   const brg = bearingTo(ship, target);
   // Nicht über das Ziel hinaus nach Land suchen (Häfen liegen dicht an der Küste)
@@ -57,7 +59,7 @@ export function courseTo(map, ship, target, wind, mem = {}, { offWind = MIN_OFF_
     const h = s => wind.from + s * offWind;
     const score = s => Math.cos(h(s) - brg) + (rayClear(map, ship.x, ship.y, h(s), look) ? 0 : -2);
     let tack = mem.tack || (off >= 0 ? 1 : -1);
-    if (score(-tack) > score(tack) + 0.25) tack = -tack;
+    if (score(-tack) > score(tack) + 0.35) tack = -tack;
     mem.tack = tack;
     want = h(tack);
   } else mem.tack = 0;
@@ -319,6 +321,35 @@ export function wayTo(map, ship, target, mem = {}, hazards = null) {
 export function helm(ship, desired) {
   const err = wrap(desired - ship.heading);
   return clamp(err * 2.2 - ship.angVel * 4, -1, 1);
+}
+
+const ROOM = { look: 260, hold: 3, zone: SAFE_RADIUS + 60 };
+
+/**
+ * Im Gefecht Platz halten: Liegt Land voraus oder eine Schutzzone, dreht das Schiff auf den freien Kurs, der
+ * dem Wunsch `want` am nächsten kommt, und bleibt ein paar Sekunden dabei. Ohne das Festhalten zögen Gefecht
+ * und Ausweichen abwechselnd am Ruder, und das Schiff bliebe mit dem Bug im Wind liegen.
+ * mem: Gedächtnis, dt: Zeit seit dem letzten Aufruf. Rückgabe: Ruder oder null, wenn voraus alles frei ist
+ */
+export function seaRoom(map, ship, want, wind, mem, dt) {
+  const free = h => rayClear(map, ship.x, ship.y, h, ROOM.look) && !zoneAhead(map, ship, h);
+  if ((mem.roomT = (mem.roomT ?? 0) - dt) <= 0) {
+    if (free(ship.heading)) return null;
+    mem.roomT = ROOM.hold;
+    mem.room = wind.from + Math.PI;
+    for (let a = 0, found = false; a <= 180 && !found; a += 20) for (const side of [1, -1]) {
+      const h = want + side * a * DEG;
+      if (Math.abs(wrap(h - wind.from)) < MIN_OFF_WIND || !free(h)) continue;
+      mem.room = h; found = true;
+      break;
+    }
+  }
+  return helm(ship, mem.room);
+}
+/** Führt dieser Kurs in eine Schutzzone hinein? Wer schon drin ist, darf hinaus */
+function zoneAhead(map, ship, h) {
+  const x = ship.x + Math.sin(h) * 250, y = ship.y - Math.cos(h) * 250, { island, dist } = nearestPort(map, x, y);
+  return dist < ROOM.zone && dist < Math.hypot(ship.x - island.port.x, ship.y - island.port.y);
 }
 
 /**

@@ -17,9 +17,9 @@
 // =====================================================================
 
 import * as Sim from '../src/sim/index.js';
-import { islandById, isBlocked, nearestPort, dangerAt, REALMS, DOCK_RADIUS, SAFE_RADIUS } from '../src/world/map.js';
+import { islandById, isBlocked, dangerAt, REALMS, DOCK_RADIUS } from '../src/world/map.js';
 import * as Eco from '../src/world/economy.js';
-import { courseTo, helm, rayClear, sailTo, nearestHaven } from '../src/world/nav.js';
+import { sailTo, seaRoom, nearestHaven } from '../src/world/nav.js';
 import { repairMaterial, yardBonus } from '../src/port/rules.js';
 import { SHIP_TYPES } from '../src/config/schiffe.js';
 import { EMPIRE as R, EMPIRE_SHIPS } from '../src/config/reich.js';
@@ -238,8 +238,7 @@ export function createEmpire(ctx, { onEvent = () => {}, onBuilt = () => {}, trad
       return sailTo(map, s, { x: target.x + Math.sin(target.heading) * target.speed * lead, y: target.y - Math.cos(target.heading) * target.speed * lead }, state.wind, u.mem, { dt });
     }
     const cmd = Sim.think(state, s.id, target.id, dt, { skill: t.skill, cunning: t.cunning }) || { rudder: 0 };
-    const ahead = { x: s.x + Math.sin(s.heading) * 250, y: s.y - Math.cos(s.heading) * 250 };
-    if (!rayClear(map, s.x, s.y, s.heading, 260) || nearestPort(map, ahead.x, ahead.y).dist < SAFE_RADIUS + 60) cmd.rudder = helm(s, courseTo(map, s, target, state.wind, u.mem));
+    cmd.rudder = seaRoom(map, s, cmd.course ?? s.heading, state.wind, u.mem, dt) ?? cmd.rudder;
     return cmd;
   }
 

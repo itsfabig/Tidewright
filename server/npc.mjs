@@ -30,10 +30,10 @@
 // =====================================================================
 
 import * as Sim from '../src/sim/index.js';
-import { islandById, isBlocked, safeZoneAt, nearestPort, DOCK_RADIUS, SAFE_RADIUS, REALMS, dangerAt } from '../src/world/map.js';
+import { islandById, isBlocked, safeZoneAt, nearestPort, DOCK_RADIUS, REALMS, dangerAt } from '../src/world/map.js';
 import * as Eco from '../src/world/economy.js';
 import { sellTotal } from '../src/port/rules.js';
-import { sailTo, courseTo, helm, fleeCourse, rayClear, bearingTo, portRoute } from '../src/world/nav.js';
+import { sailTo, helm, fleeCourse, seaRoom, bearingTo, portRoute } from '../src/world/nav.js';
 import { weatherAt } from '../src/world/weather.js';
 import { createMerchantHelm, pathDist } from './merchant.mjs';
 import { calmLeft } from './nests.mjs';
@@ -351,10 +351,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates, raid
         }
       }
       // Nicht auf Inseln auflaufen und nicht in Schutzzonen hineinjagen
-      const ahead = { x: s.x + Math.sin(s.heading) * 250, y: s.y - Math.cos(s.heading) * 250 };
-      if (!rayClear(map, s.x, s.y, s.heading, 260) || nearestPort(map, ahead.x, ahead.y).dist < SAFE_RADIUS + 60) {
-        cmd.rudder = helm(s, courseTo(map, s, npc.waters, ctx.state.wind, npc.mem));
-      }
+      cmd.rudder = seaRoom(map, s, cmd.course ?? bearingTo(s, target), ctx.state.wind, npc.mem, dt) ?? cmd.rudder;
       return cmd;
     }
     npc.idle += dt;
