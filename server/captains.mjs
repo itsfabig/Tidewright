@@ -28,10 +28,10 @@ import { NPC_RULES } from './npc.mjs';
 const R = CAPTAIN_RULES;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-/** Fahrtzeit in Sekunden zwischen zwei Häfen um alle Inseln herum, geschätzt für ein volles Schiff. skill: Segelkunst 0..1, speed: Tempo des Schiffs */
-export function travelSeconds(wind, from, to, skill, speed) {
+/** Fahrtzeit in Sekunden zwischen zwei Häfen um alle Inseln herum, geschätzt für ein volles Schiff. skill: Segelkunst 0..1, speed: Tempo des Schiffs, hull: sein Rumpf */
+export function travelSeconds(wind, from, to, skill, speed, hull) {
   const { path, length } = portRoute(MAP, from, to);
-  return Math.max(60, courseSeconds(islandById(from).port, path, wind, speed, 1, skill) * (1 - 400 / length) + 15);
+  return Math.max(60, courseSeconds(islandById(from).port, path, wind, speed, 1, skill, hull) * (1 - 400 / length) + 15);
 }
 
 /** Proviant und Kugeln vom Markt: { items, gold, missing } (missing: Ware, ohne die ein Kapitän nicht ausläuft) */
@@ -113,7 +113,7 @@ export function createCaptains(ctx, { pool = R.pool, onArrive = () => {}, onLost
     return near.length;
   };
 
-  const travelTime = (c, from, to) => travelSeconds(ctx.state.wind, from, to, skillShare(c.sail), SHIP_TYPES[c.hull].speed);
+  const travelTime = (c, from, to) => travelSeconds(ctx.state.wind, from, to, skillShare(c.sail), SHIP_TYPES[c.hull].speed, c.hull);
 
   /** Einkaufsliste vor der Fahrt. legs: Fahrtzeit je Strecke, der Proviant wird für alle zusammen gekauft */
   const outfit = (c, ...legs) => shoppingList(eco, c.port, {

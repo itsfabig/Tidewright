@@ -275,6 +275,18 @@ Die alten Spielstände passen nicht mehr zur neuen Karte: Werkstätten, Schiffe 
 
 Überspringst du Teil 2, läuft das Spiel trotzdem: Alte Häfen behalten ihre Lager, neue starten frisch, und eure Schiffe liegen in denselben Häfen wie vorher, nur an anderer Stelle der Karte.
 
+## Migration 15 einspielen: Schoner, Fleute und Korvette
+
+Damit angemeldete Spieler die drei neuen Schiffe bauen oder als Prise behalten können, muss die Datenbank sie kennen. Alle Daten bleiben erhalten.
+
+1. Neueste Dateien holen (**Fetch origin** bzw. **Pull origin**).
+2. Inhalt von `supabase/migrations/20270102000000_schiffstypen.sql` komplett kopieren.
+3. Im Supabase-Dashboard **SQL Editor** → **New query**, einfügen, **Run**.
+4. Unten sollte **Success. No rows returned** stehen. Die Tabelle `ship_types` hat danach sieben Zeilen.
+5. Den Spielserver neu starten.
+
+Ohne diese Migration läuft alles weiter, auch das neue Fahrverhalten. Nur der Bau der drei neuen Schiffe wird dann mit „Diesen Schiffstyp gibt es nicht“ abgelehnt, ohne dass Gold oder Material verloren geht. Gäste haben alles sofort.
+
 ### So spielt sich die offene Welt
 
 - **Zwei Reiche mit je fünf Häfen:** Die *Krone* im Nordwesten mit Port Royal (Hauptstadt: Kleidung, Waffen, Werkzeug), Kornfelde (Getreide, Tuch, Proviant), Eichenholm (Holz, Planken, Hanf, Rumpfteile), Eisenfels (Erz, Eisen, Kanonen) und Ankerwacht (Munition, Tauwerk, Segeltuch). Die *Freien Häfen* im Südosten mit Rabennest (Hauptstadt: Rum, Zigarren, Kleidung), Zuckerbucht (Zucker, Baumwolle, Getreide), Goldblatt (Tabak, Zigarren), Schmugglerbucht (Holz, Hanf, Rum, Zucker) und Fischerhuk (Fisch, Segeltuch, Tuch, etwas Eisen). Dazwischen liegt der neutrale Freihafen Windrose. Zwischen den Häfen eines Reichs segelt man im Mittel 6 Minuten, zum anderen Reich etwa 9.

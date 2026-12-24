@@ -59,7 +59,10 @@ export const STORM_RULES = {
 export const CALM_RULES = {
   wind: 0.08,                 // so viel Wind bleibt mitten in der Flaute
   row: 3.6,                   // Tempo beim Rudern (Fregatte), kleine Schiffe sind schneller
-  rowFrom: 0.5,               // ab dieser Stärke der Flaute wird bei gestrichenen Segeln gerudert
+  rowFrom: 0.5,               // ab dieser Stärke der Flaute wird bei gestrichenen Segeln von allein gerudert
+  // Sonst rudert die Mannschaft nur auf Befehl. Der Wind drückt dabei auf Rumpf und Masten, mit dem Quadrat seiner
+  // Stärke: So viel Tempo kostet er genau von vorn und genau von der Seite. Von hinten bremst er nicht.
+  headwind: 0.5, crosswind: 0.2,
 };
 
 /** Notmast: auf See mit Planken aus dem Laderaum (Takelage reparieren), trägt nur halb so viel Segel */

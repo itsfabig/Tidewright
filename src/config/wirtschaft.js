@@ -389,7 +389,7 @@ export const MOOD = {
  * und segelt dafür etwas schneller. Ohne Rum gibt es keinen Nachteil.
  */
 export const SHIP_RUM = {
-  minutes: { schaluppe: 6, brigg: 4, fregatte: 3, schwer: 2 },   // so lange reicht 1 Rum
+  minutes: { schaluppe: 6, schoner: 6, brigg: 4, fleute: 6, korvette: 4, fregatte: 3, schwer: 2 },   // so lange reicht 1 Rum
   speed: 0.05,
 };
 

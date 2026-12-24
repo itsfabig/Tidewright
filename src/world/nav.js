@@ -8,7 +8,7 @@
 // =====================================================================
 
 import { CONFIG } from '../sim/config.js';
-import { polar } from '../sim/ship.js';
+import { polar, handlingOf } from '../sim/ship.js';
 import { isLand, isBlocked, reefAt, reefGap } from './map.js';
 
 const DEG = Math.PI / 180;
@@ -18,8 +18,16 @@ export const bearingTo = (from, to) => Math.atan2(to.x - from.x, -(to.y - from.y
 
 /** Kürzester Winkel zum Wind, unter dem ein Rahsegler noch Fahrt macht */
 export const MIN_OFF_WIND = 52 * DEG;
+/** Bester Winkel zum Wind beim Kreuzen je Rumpf: Dort kommt er am schnellsten nach Luv. Schoner fahren höher als Rahsegler */
+const BEST_TACK = Object.fromEntries(Object.keys(CONFIG.hulls).map(hull => {
+  let best = MIN_OFF_WIND;
+  for (let a = 52; a <= 66; a++) if (polar(a * DEG, hull) * Math.cos(a * DEG) > polar(best, hull) * Math.cos(best)) best = a * DEG;
+  return [hull, best];
+}));
 /** Beim Kreuzen reicht ein kurzer Blick voraus: Wer weit schaut, traut sich in keine Passage hinein */
 const TACK_LOOK = 340;
+/** Enge Durchfahrt: So weit und mit so viel Abstand muss es voraus mindestens frei sein, damit ein Schiff weiterfährt statt umzukehren */
+const TIGHT_LOOK = 120, TIGHT_PAD = 32;
 
 /** Ist der Weg in Richtung `heading` auf `dist` Einheiten frei von Land und Riffen? */
 export function rayClear(map, x, y, heading, dist, pad = 55) {
@@ -40,9 +48,9 @@ export function rayClear(map, x, y, heading, dist, pad = 55) {
 /**
  * Wunschkurs Richtung `target` ({x, y}): kreuzt gegen den Wind und weicht
  * Land aus. mem: Objekt für das Gedächtnis (Kreuzschlag), z. B. ship.ai.
- * offWind: so hoch am Wind wird gekreuzt. Rückgabe: Kurs in Radiant.
+ * offWind: so hoch am Wind wird gekreuzt, ohne Angabe im besten Winkel des Rumpfs. Rückgabe: Kurs in Radiant.
  */
-export function courseTo(map, ship, target, wind, mem = {}, { offWind = MIN_OFF_WIND } = {}) {
+export function courseTo(map, ship, target, wind, mem = {}, { offWind = BEST_TACK[ship.hull] ?? MIN_OFF_WIND } = {}) {
   const dist = Math.hypot(target.x - ship.x, target.y - ship.y);
   const brg = bearingTo(ship, target);
   // Nicht über das Ziel hinaus nach Land suchen (Häfen liegen dicht an der Küste)
@@ -64,13 +72,19 @@ export function courseTo(map, ship, target, wind, mem = {}, { offWind = MIN_OFF_
   // 2) Land voraus? Nächsten freien Kurs suchen, abwechselnd links und rechts
   if (rayClear(map, ship.x, ship.y, want, look)) return want;
   const side = mem.avoid || 1;
-  for (let a = 15; a <= 165; a += 15) {
-    for (const s of [side, -side]) {
-      const h = want + s * a * DEG;
-      if (Math.abs(wrap(h - wind.from)) < MIN_OFF_WIND - 4 * DEG) continue;
-      if (rayClear(map, ship.x, ship.y, h, look)) { mem.avoid = s; return h; }
+  const search = (from, to, dist, pad) => {
+    for (let a = from; a <= to; a += 15) {
+      for (const s of a ? [side, -side] : [side]) {
+        const h = want + s * a * DEG;
+        if (Math.abs(wrap(h - wind.from)) < MIN_OFF_WIND - 4 * DEG) continue;
+        if (rayClear(map, ship.x, ship.y, h, dist, pad)) { mem.avoid = s; return h; }
+      }
     }
-  }
+    return null;
+  };
+  // Erst wenn es auch auf kurze Sicht nicht weitergeht, dreht das Schiff ganz ab
+  const course = search(15, 75, look) ?? (look > TIGHT_LOOK ? search(0, 60, TIGHT_LOOK, TIGHT_PAD) : null) ?? search(90, 165, look);
+  if (course != null) return course;
   return want + Math.PI / 2;
 }
 
@@ -89,7 +103,8 @@ export function sailorCourse(map, ship, target, wind, skill, time, mem = {}) {
   if (dist < 450) return courseTo(map, ship, target, wind, mem);     // Hafen ansteuern kann jeder
   let brg = bearingTo(ship, target);
   const off = wrap(brg - wind.from);
-  if (skill >= 0.7 && Math.abs(off) > 160 * DEG) {
+  // Halsen statt platt vor dem Wind, wenn der Umweg sich für diesen Rumpf lohnt
+  if (skill >= 0.7 && Math.abs(off) > 160 * DEG && polar(152 * DEG, ship.hull) * Math.cos(Math.abs(off) - 152 * DEG) > polar(off, ship.hull)) {
     mem.gybe ||= off >= 0 ? 1 : -1;
     brg = wind.from + mem.gybe * 152 * DEG;
   } else mem.gybe = 0;
@@ -104,18 +119,18 @@ export function sailorCourse(map, ship, target, wind, skill, time, mem = {}) {
  * Gegen den Wind zählt der Zickzackkurs. Der Wind dreht unterwegs, darum das
  * Mittel mehrerer Richtungen.
  */
-export function headway(bearing, wind, skill) {
+export function headway(bearing, wind, skill, hull = 'fregatte') {
   const { base, maxShift } = CONFIG.wind, tack = tackAngle(skill);
   const winds = [wind.from, base - maxShift, base - maxShift / 2, base, base + maxShift / 2, base + maxShift];
   return winds.reduce((sum, from) => {
     const off = Math.abs(wrap(bearing - from));
-    return sum + (off < tack ? polar(tack) * Math.cos(tack) / Math.cos(off) : polar(off));
+    return sum + (off < tack ? polar(tack, hull) * Math.cos(tack) / Math.cos(off) : polar(off, hull));
   }, 0) / winds.length;
 }
 
-/** Fahrt über Grund (Einheiten/s) in Richtung `bearing`, geschätzt für ein volles Schiff */
-export const cruiseSpeed = (bearing, wind, skill, speedMul = 1) =>
-  CONFIG.ship.maxSpeed * 0.93 * speedMul * 0.85 * headway(bearing, wind, skill) * (0.9 + 0.1 * skill);
+/** Fahrt über Grund (Einheiten/s) in Richtung `bearing`, geschätzt. hull: Rumpf, load: wie voll der Laderaum ist (0..1) */
+export const cruiseSpeed = (bearing, wind, skill, speedMul = 1, hull = 'fregatte', load = 1) =>
+  CONFIG.ship.maxSpeed * 0.93 * speedMul * (1 - handlingOf(hull).cargo * load) * headway(bearing, wind, skill, hull) * (0.9 + 0.1 * skill);
 
 // ---------------------------------------------------------------------
 // SEEWEG: courseTo weicht nur dem Land aus, das es vor sich sieht. Liegt eine

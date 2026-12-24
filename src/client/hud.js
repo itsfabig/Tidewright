@@ -184,10 +184,11 @@ export function createHUD() {
     set(el.speed, 'textContent', `${fmt(kn)} kn${kn < -0.05 ? ' achteraus' : ''}`);
     const pos = Sim.pointOfSail(p, w);
     const full = Sim.sailsFull(p, w);
+    const row = isRowing(weatherAt(state, p.x, p.y, MAPS[state.map]), p);
     set(el.pos, 'textContent', pos.label);
     el.pos.classList.toggle('good', full);
-    el.pos.classList.toggle('warn', pos.key === 'irons');
-    set(el.sailTxt, 'textContent', full ? 'Segel voll' : 'Segel');
+    el.pos.classList.toggle('warn', pos.key === 'irons' && !row);
+    set(el.sailTxt, 'textContent', row ? 'Ihr rudert' : full ? 'Segel voll' : 'Segel');
     el.pips[0].classList.toggle('on', p.sail > 0.25);
     el.pips[1].classList.toggle('on', p.sail > 0.75);
     el.rudder.style.left = (50 + p.rudder * 50) + '%';

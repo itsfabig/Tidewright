@@ -68,9 +68,14 @@ export function weatherAt(state, x, y, map = null) {
   };
 }
 
-/** Wird an Bord gerudert? In der Flaute, sobald die Segel gestrichen sind */
-export const isRowing = (wx, ship) => wx.calm > CALM_RULES.rowFrom && ship.sail < 0.05 && ship.sailTarget === 0;
+/** Wird an Bord gerudert? Nur mit gestrichenen Segeln: auf Befehl, in der Flaute von allein */
+export const isRowing = (wx, ship) => (ship.rowing || wx.calm > CALM_RULES.rowFrom) && ship.sail < 0.05 && ship.sailTarget === 0;
 export const rowSpeed = ship => CALM_RULES.row / ship.size;
+/** Was der Wind beim Rudern übrig lässt (0..1). off: Winkel zwischen Kurs und Wind */
+export function rowWind(wx, off) {
+  const head = Math.cos(off), { headwind: h, crosswind: c } = CALM_RULES;
+  return clamp(1 - wx.wind ** 2 * (head > 0 ? c + (h - c) * head : c * (1 + head)), 0, 1);
+}
 
 // ------------------------------------------------------------ Entstehen und Vergehen (Server)
 

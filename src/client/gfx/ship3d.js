@@ -329,17 +329,22 @@ function classYard(d, flagTexture) {
     return b.build();
   });
   const sailGeo = rigDefs.map(defs => sailSheet(defs));
-  // Schratsegel in Schiffskoordinaten: Klüver am vordersten Mast, Gaffelsegel am letzten
-  const m0 = mastX[0], mz = mastX[mastX.length - 1], G = mz.gaff, sp = y => TOP + 1.7 + y * d.sprit / 6.2, tip = [0, sp(5.6), z(0) - 15.4];
+  // Schratsegel in Schiffskoordinaten: Klüver am vordersten Mast, Gaffelsegel am letzten (beim Schoner an beiden)
+  const m0 = mastX[0], mz = mastX[mastX.length - 1], sp = y => TOP + 1.7 + y * d.sprit / 6.2, tip = [0, sp(5.6), z(0) - 15.4];
   const jibs = [
     { tri: [[0, sp(5.5), tip[2] + 1], [0, sp(2.9), m0.z - 5.5], [0, TOP + m0.H * 0.72, m0.z - 1.4]], bag: 1.5 },
     { tri: [[0, sp(3.3), tip[2] + 7.5], [0, sp(1.9), m0.z - 1.8], [0, TOP + m0.H * 0.46, m0.z - 0.9]], bag: 1.2 },
   ];
-  const gaff = [0, TOP + mz.H * G.top, mz.z + G.peak], boom = [0, TOP + mz.H * G.foot, mz.z + G.boom];
-  const spanker = { tri: [[0, boom[1], mz.z + 0.8], boom, gaff, [0, TOP + mz.H * G.throat, mz.z + 0.8]], bag: G.boom / 9 };
+  const gaffs = mastX.map(m => {
+    const G = m.gaff;
+    if (!G) return null;
+    const gaff = [0, TOP + m.H * G.top, m.z + G.peak], boom = [0, TOP + m.H * G.foot, m.z + G.boom], throat = TOP + m.H * G.throat;
+    return { gaff, boom, throat, sail: { tri: [[0, boom[1], m.z + 0.8], boom, gaff, [0, throat, m.z + 0.8]], bag: G.boom / 9 } };
+  });
+  const { gaff } = gaffs[gaffs.length - 1];                   // dort weht die Flagge
   // Je Mast eine Fläche. Steht nur einer, trägt er beides
-  const looseGeo = mastX.map(m => { const l = [...(m === m0 ? jibs : []), ...(m === mz ? [spanker] : [])]; return l.length ? sailSheet(l) : null; });
-  const sparGeo = (() => { const b = new Builder(CELL); b.tube([0, boom[1] - 0.2, mz.z], [0, boom[1] - 0.2, boom[2] + 0.8], 0.28, 0.2, 6, 'plain', W, true); b.tube([0, TOP + mz.H * G.throat, mz.z], [0, gaff[1] + 0.3, gaff[2] + 0.6], 0.24, 0.16, 6, 'plain', W, true); return b.build(); })();
+  const looseGeo = mastX.map((m, i) => { const l = [...(m === m0 ? jibs : []), ...(gaffs[i] ? [gaffs[i].sail] : [])]; return l.length ? sailSheet(l) : null; });
+  const sparGeo = gaffs.map((g, i) => { if (!g) return null; const b = new Builder(CELL), { boom, gaff, throat } = g, at = mastX[i].z; b.tube([0, boom[1] - 0.2, at], [0, boom[1] - 0.2, boom[2] + 0.8], 0.28, 0.2, 6, 'plain', W, true); b.tube([0, throat, at], [0, gaff[1] + 0.3, gaff[2] + 0.6], 0.24, 0.16, 6, 'plain', W, true); return b.build(); });
   // Stage und Schoten als Linien, je Mast für sich: Fällt er, sind sie weg
   const lines = mastX.map((m, i) => {
     const p = [], ln = (a, b) => p.push(...a, ...b);
@@ -378,7 +383,7 @@ function classYard(d, flagTexture) {
       const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
       const add = (g, m, to = body, shadow = true) => { const o = new THREE.Mesh(g, m); o.castShadow = shadow; o.receiveShadow = true; to.add(o); return o; };
       const cloth = (g, to) => { const o = add(g, mat.sail, to); o.customDepthMaterial = depth; return o; };
-      add(hullGeo, mat.hull); add(fit, mat.fit); const spars = add(sparGeo, mat.fit);
+      add(hullGeo, mat.hull); add(fit, mat.fit);
       const masts = mastX.map((m, i) => {
         const group = new THREE.Group(); group.position.set(0, TOP, m.z); body.add(group);
         add(mastGeo[i], mat.fit, group);
@@ -386,7 +391,7 @@ function classYard(d, flagTexture) {
         add(yardGeo[i], mat.fit, rig); const sails = cloth(sailGeo[i], rig);
         const extra = looseGeo[i] ? cloth(looseGeo[i], body) : null;
         const fallen = add(fallenGeo[i], mat.fit); fallen.visible = false;
-        return { group, rig, sails, extra, fallen, spars: m === mz ? spars : null };
+        return { group, rig, sails, extra, fallen, spars: sparGeo[i] ? add(sparGeo[i], mat.fit) : null, flag: m === mz };
       });
       const detail = new THREE.Group(); body.add(detail);
       for (const g of lines) detail.add(new THREE.LineSegments(g, lineMat));

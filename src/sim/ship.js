@@ -23,6 +23,11 @@ const FORMS = Object.fromEntries(Object.keys(CONFIG.hulls).map(hull => {
 /** Tatsächliche Maße eines Schiffs in Metern, samt seiner Masten */
 export const formOf = s => FORMS[s.hull] ?? FORMS.fregatte;
 
+const HANDLING = { accel: 1, coast: 1, swing: 1, sails: 1, row: 1, cargo: 0.15 };
+const HANDLINGS = Object.fromEntries(Object.entries(CONFIG.hulls).map(([hull, H]) => [hull, { ...HANDLING, ...H.handling }]));
+/** Fahrverhalten eines Rumpfs, siehe hulls in config.js */
+export const handlingOf = hull => HANDLINGS[hull] ?? HANDLING;
+
 /** hull: Rumpf aus CONFIG.hulls */
 export function createShip(id, team, name, x, y, heading, hull = 'fregatte') {
   const c = CONFIG.ship, H = CONFIG.hulls[hull];
@@ -35,6 +40,7 @@ export function createShip(id, team, name, x, y, heading, hull = 'fregatte') {
     speed: 0, angVel: 0, heel: 0,
     rudder: 0, rudderInput: 0,
     sail: 0.5, sailTarget: 0.5,
+    rowing: false,                               // Befehl zum Rudern, wirkt nur bei gestrichenen Segeln
     structure, structureMax: structure,
     armor,
     masts: formOf({ hull }).masts.map(m => ({ hp: part(m.hp), max: part(m.hp), sail: part(m.sail), sailMax: part(m.sail), up: true })),
@@ -131,18 +137,19 @@ export const crewFactor = s => clamp(0.3 + 0.7 * s.crew / s.crewMax, 0.3, 1);
 /** Anhebung einer Bordwand durch Krängung (positiv = Seite liegt höher) */
 export const sideRaise = (s, side) => Math.sin(s.heel) * formOf(s).beam / 2 * sideSign(side);
 
-/** Anteil der Maximalgeschwindigkeit für einen Winkel zum Wind (lineare Interpolation im Polardiagramm) */
-export function polar(offWind) {
+/** Anteil der Maximalgeschwindigkeit für einen Winkel zum Wind (lineare Interpolation im Polardiagramm des Rumpfs) */
+export function polar(offWind, hull = 'fregatte') {
+  const curve = CONFIG.hulls[hull]?.polar ?? POLAR;
   const d = Math.abs(wrap(offWind)) / DEG;
-  for (let i = 1; i < POLAR.length; i++) {
-    const [a0, v0] = POLAR[i - 1], [a1, v1] = POLAR[i];
+  for (let i = 1; i < curve.length; i++) {
+    const [a0, v0] = curve[i - 1], [a1, v1] = curve[i];
     if (d <= a1) return v0 + (v1 - v0) * (d - a0) / (a1 - a0);
   }
-  return POLAR[POLAR.length - 1][1];
+  return curve[curve.length - 1][1];
 }
 
 /** Stehen die Segel voll? Alles Tuch oben und ein Kurs, der (fast) die Höchstfahrt bringt */
-export const sailsFull = (ship, wind) => ship.sail > 0.95 && polar(ship.heading - wind.from) >= 0.95;
+export const sailsFull = (ship, wind) => ship.sail > 0.95 && polar(ship.heading - wind.from, ship.hull) >= 0.95;
 
 /** Kurs zum Wind als Schlüssel und deutscher Bezeichnung */
 export function pointOfSail(ship, wind) {
