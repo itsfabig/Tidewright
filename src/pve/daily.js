@@ -17,7 +17,8 @@ import { MAP, islandById } from '../world/map.js';
 import { seaMiles } from '../world/nav.js';
 
 const HOUR = 3600000, DAY = 24 * HOUR;
-const HULLS = ['schaluppe', 'brigg', 'fregatte', 'schwer'];
+/** Kampfkraft je Schiff: Stelle in den Listen von DAILY */
+const POWER = { schaluppe: 0, schoner: 0, fleute: 0, brigg: 1, korvette: 1, fregatte: 2, schwer: 3 };
 const TYPES = ['jagd', 'geleit', 'bergung', 'stark'];
 const TIER = ['', 'I', 'II', 'III', 'IV'];
 const portName = id => islandById(id)?.name ?? id;
@@ -30,7 +31,7 @@ export const nextReset = ms => (dayOf(ms) + 1) * DAY + DAILY.resetHour * HOUR;
 
 /** Drei neue Aufträge. port: Hafen, in dem der Spieler liegt, hull: sein Schiff */
 function draw(d, port, hull, random) {
-  const power = Math.max(0, HULLS.indexOf(hull)), pick = a => a[Math.floor(random() * a.length)];
+  const power = POWER[hull] ?? 0, pick = a => a[Math.floor(random() * a.length)];
   const used = new Set();
   const add = (type, gold, goods, more) => {
     const item = pick(DAILY.rewards.filter(i => !used.has(i)));

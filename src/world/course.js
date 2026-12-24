@@ -67,13 +67,13 @@ export function planRoute(map, from, points) {
 /**
  * Geschätzte Sekunden mit Autopilot. speedMul: Tempo des Schiffs, wenn du selbst
  * steuerst, load: wie voll der Laderaum ist (0..1, siehe updateShip in sim.js),
- * skill: Segelkunst dessen, der steuert (Steuermann oder einfacher Autopilot)
+ * skill: Segelkunst dessen, der steuert (Steuermann oder einfacher Autopilot), hull: Rumpf des Schiffs
  */
-export function courseSeconds(from, path, wind, speedMul = 1, load = 1, skill = R.skill) {
-  const pace = speedMul * sailTrim(skill) * (1 - 0.15 * load) / 0.85;       // cruiseSpeed rechnet mit vollem Schiff
+export function courseSeconds(from, path, wind, speedMul = 1, load = 1, skill = R.skill, hull = 'fregatte') {
+  const pace = speedMul * sailTrim(skill);
   let at = from, t = 0;
   for (const p of path) {
-    t += Math.hypot(p.x - at.x, p.y - at.y) / cruiseSpeed(bearingTo(at, p), wind, skill, pace);
+    t += Math.hypot(p.x - at.x, p.y - at.y) / cruiseSpeed(bearingTo(at, p), wind, skill, pace, hull, load);
     at = p;
   }
   return t;

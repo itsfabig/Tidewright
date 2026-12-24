@@ -40,7 +40,7 @@ export const ARMY_RULES = {
   // wenn die Insel satt ist. Eine hungernde Insel schickt nur den Anteil hungry davon.
   recruits: { perHead: 50, perHour: 12, hungry: 0.3 },
   move: { gold: 1500, hours: 8 },          // Umzug: so lange ist die Kaserne zu
-  aboard: { schaluppe: 10, brigg: 20, fregatte: 30, schwer: 50 },    // Platz für Truppen je Schiff
+  aboard: { schaluppe: 10, schoner: 10, brigg: 20, fleute: 15, korvette: 25, fregatte: 30, schwer: 50 },    // Platz für Truppen je Schiff
   newsMax: 8,
 };
 
@@ -61,7 +61,7 @@ export const BOARDING = {
   pirate: { 1: 1.15, 2: 2.4, 3: 3.3, 4: 4 }, navy: 3.3, trader: 1, player: 1.5,     // ... mal diesem Faktor
   // Jede Truppenstufe hat ihr Ziel: So gut müssen die Leute für diesen Rumpf ausgebildet sein. Handelsschiffe: 1.
   // Wer darunter liegt, zählt nur mit dem Anteil `green` seiner Kraft.
-  level: { schaluppe: 1, brigg: 2, fregatte: 3, schwer: 3 }, green: 0.4,
+  level: { schaluppe: 1, schoner: 1, brigg: 2, fleute: 1, korvette: 2, fregatte: 3, schwer: 3 }, green: 0.4,
 };
 
 /** Prise: das erbeutete Schiff segelt von allein in den nächsten Hafen und liegt dort als Wrack */

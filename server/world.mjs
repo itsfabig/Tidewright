@@ -77,6 +77,7 @@ export function sanitizeCommand(raw) {
   const { w, h } = MAP;
   const cmd = { rudder: num(raw.rudder, -1, 1) ?? 0 };
   if (SAIL.has(raw.sailSet)) cmd.sailSet = raw.sailSet;
+  if (raw.row === true && cmd.sailSet === 0) cmd.row = true;
   if (FIRE.has(raw.fire)) cmd.fire = raw.fire;
   if (REPAIR.has(raw.repair)) cmd.repair = raw.repair;
   if (ABILITY.has(raw.ability)) cmd.ability = raw.ability;
@@ -106,7 +107,7 @@ export function conditionForDb(ship) {
   return { hull: c.hull, rig: c.rig, crew: c.crew, ammo };
 }
 
-const emptyInput = () => ({ rudder: 0, aim: null, sailSet: null, fire: null, ammo: null, repair: null, ability: null });
+const emptyInput = () => ({ rudder: 0, aim: null, sailSet: null, row: false, fire: null, ammo: null, repair: null, ability: null });
 
 /**
  * Optionen:
@@ -293,6 +294,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     inp.rudder = cmd.rudder;
     if (cmd.aim) inp.aim = cmd.aim;
     for (const k of ['sailSet', 'fire', 'ammo', 'repair', 'ability']) if (cmd[k] != null) inp[k] = cmd[k];
+    if (cmd.sailSet != null) inp.row = !!cmd.row;
   }
 
   /**

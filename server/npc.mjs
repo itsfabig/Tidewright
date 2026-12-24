@@ -38,9 +38,9 @@ import { createMerchantHelm, pathDist } from './merchant.mjs';
 import { calmLeft } from './nests.mjs';
 import { FORT } from '../src/config/truppen.js';
 
-/** Händlertypen: Mannschaft, Kanonen je Seite, Laderaum, wann die Flagge gestrichen wird. prize: Schiffstyp, den ein Spieler nach dem Entern bekommt */
+/** Händlertypen: hull = Rumpf (ohne Angabe Fregatte), Mannschaft, Kanonen je Seite, Laderaum, wann die Flagge gestrichen wird. prize: Schiffstyp, den ein Spieler nach dem Entern bekommt */
 export const TRADER_TYPES = {
-  klein: { label: 'Schoner', crew: 90, guns: 3, cap: 80, speed: 0.95, strikeHull: 0.5, strikeCrew: 0.5, fights: false, prize: 'schaluppe' },
+  klein: { label: 'Schoner', hull: 'schoner', crew: 75, guns: 3, cap: 80, speed: 0.95, strikeHull: 0.5, strikeCrew: 0.5, fights: false, prize: 'schoner' },
   gross: { label: 'Ostindienfahrer', crew: 180, guns: 8, cap: 140, speed: 0.88, strikeHull: 0.25, strikeCrew: 0.3, fights: true, prize: 'brigg' },
 };
 
@@ -217,7 +217,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates, raid
     const route = planRoute(npc, npc.port);
     const sp = pick(isl.spawns);
     const s = ctx.spawnShip({ id: `h${++serial}`, team: 'haendler', kind: 'trader', realm: npc.realm, name: npc.name,
-      x: sp.x, y: sp.y, heading: sp.heading, crew: t.crew, guns: t.guns, cap: t.cap, speedMul: t.speed });
+      x: sp.x, y: sp.y, heading: sp.heading, hull: t.hull, crew: t.crew, guns: t.guns, cap: t.cap, speedMul: t.speed });
     npc.shipId = s.id;
     s.prize = { type: t.prize };
     const h = ctx.hold(s.id);

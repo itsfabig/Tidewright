@@ -13,18 +13,18 @@
 
 import { CONFIG } from './config.js';
 import { DEG, clamp, wrap, wrapPos, rand, jitter } from './util.js';
-import { createShip, formOf, updateAggregates, rigFactor, crewFactor, polar, checkDefeat } from './ship.js';
+import { createShip, formOf, handlingOf, updateAggregates, rigFactor, crewFactor, polar, checkDefeat } from './ship.js';
 import { elevationFor, ammoSpeed } from './ballistics.js';
 import { switchAmmo, tryFire, updateSalvo, updateBalls } from './combat.js';
 import { MAPS, reefAt } from '../world/map.js';
 import { REEF } from '../config/entdeckungen.js';
-import { weatherAt, isRowing, rowSpeed, JURY_RIG } from '../world/weather.js';
+import { weatherAt, isRowing, rowSpeed, rowWind, CALM_RULES, JURY_RIG } from '../world/weather.js';
 
 /** Karte der offenen Welt (state.map) oder null im Gefecht */
 const mapOf = state => (state.map ? MAPS[state.map] ?? null : null);
 
 /** Version des State-Formats; erhöhen, wenn sich die Struktur ändert */
-export const STATE_VERSION = 9;
+export const STATE_VERSION = 10;
 
 /** Standardbesetzung im Einzelspieler: Spielerfregatte gegen eine KI-Fregatte */
 const DEFAULT_CREWS = [
@@ -59,9 +59,10 @@ export function createState(seed = 12345, options = {}) {
 
 /**
  * Rückt die Welt um dt Sekunden vor (verändert `state` direkt).
- * commands: { [shipId]: { rudder, sailSet, fire, aim:{x,y}, aimRange, ammo, repair, ability } }
+ * commands: { [shipId]: { rudder, sailSet, row, fire, aim:{x,y}, aimRange, ammo, repair, ability } }
  *   rudder   -1..1 (Backbord..Steuerbord)
  *   sailSet  0 | 0.5 | 1 (gewünschte Segelfläche)
+ *   row      true zusammen mit sailSet 0: rudern statt liegen bleiben
  *   fire     'port' | 'starboard' | 'auto' | null
  *   aim      Weltpunkt, dessen Abstand die Schussweite bestimmt
  *   aimRange alternativ direkt die Schussweite in Metern
@@ -101,7 +102,10 @@ function updateWind(state, dt) {
 function applyCommand(state, s, cmd, events) {
   if (!cmd) { s.rudderInput = 0; return; }
   s.rudderInput = clamp(cmd.rudder || 0, -1, 1);
-  if (cmd.sailSet != null) s.sailTarget = clamp(Math.round(cmd.sailSet * 2) / 2, 0, 1);
+  if (cmd.sailSet != null) {
+    s.sailTarget = clamp(Math.round(cmd.sailSet * 2) / 2, 0, 1);
+    s.rowing = !!cmd.row && s.sailTarget === 0;
+  }
   if (cmd.aimRange) s.aimRange = clamp(cmd.aimRange, 20, 900);
   else if (cmd.aim) s.aimRange = clamp(Math.hypot(cmd.aim.x - s.x, cmd.aim.y - s.y), 20, 900);
   if (cmd.ammo && CONFIG.ammo[cmd.ammo] && cmd.ammo !== s.ammo) switchAmmo(s, cmd.ammo, events);
@@ -116,7 +120,7 @@ function startAbility(s, kind, events) {
   if (!a || a.t > 0 || a.cd > 0) return;
   if (kind === 'sprint') {
     if (!s.masts.some(m => m.up)) return;                 // ohne Mast kein Tuch
-    s.sailTarget = 1;
+    s.sailTarget = 1; s.rowing = false;
   }
   a.t = CONFIG.abilities[kind].time;
   events.push({ type: 'ability', ship: s.id, kind, x: s.x, y: s.y });
@@ -163,26 +167,28 @@ function finishRepair(s, kind, events) {
 }
 
 function updateShip(state, s, dt, events) {
-  const c = CONFIG.ship, w = state.wind, cf = crewFactor(s), map = mapOf(state);
+  const c = CONFIG.ship, w = state.wind, cf = crewFactor(s), map = mapOf(state), hd = handlingOf(s.hull);
   const wx = weatherAt(state, s.x, s.y, map);
   const busy = s.repair.hull.t > 0 || s.repair.rig.t > 0;   // Mannschaft repariert
 
   // Ruder und Segel (Segelmanöver brauchen Mannschaft)
   s.rudder += clamp(s.rudderInput - s.rudder, -c.rudderRate * dt, c.rudderRate * dt);
-  const sr = c.sailRate * cf * dt;
+  const sr = c.sailRate * hd.sails * cf * dt;
   s.sail += clamp(s.sailTarget - s.sail, -sr, sr);
 
   // Zielgeschwindigkeit: Wind x Kurs x Segelfläche x Takelage x Wasser im Rumpf
   const waterDrag = 1 - 0.4 * s.water / c.waterMax;
-  const cargoDrag = 1 - 0.15 * (s.cargoLoad || 0);        // voller Laderaum macht träge
+  const cargoDrag = 1 - hd.cargo * (s.cargoLoad || 0);    // voller Laderaum bremst, schlanke Rümpfe mehr als bauchige
   const maxV = c.maxSpeed * (s.speedMul || 1) * w.strength * wx.wind * rigFactor(s) * waterDrag * cargoDrag;
   const A = CONFIG.abilities, sprint = s.abilities.sprint.t > 0, hard = s.abilities.turn.t > 0;
-  let target = maxV * polar(s.heading - w.from) * s.sail * (sprint ? A.sprint.speed : 1);
-  if (isRowing(wx, s)) target = rowSpeed(s) * cf;          // Flaute: Rudern geht in jede Richtung
+  let target = maxV * polar(s.heading - w.from, s.hull) * s.sail * (sprint ? A.sprint.speed : 1);
+  const bare = !s.masts.some(m => m.up);
+  // Rudern geht in jede Richtung, gegen den Wind aber nur mühsam
+  if (isRowing(wx, s)) target = rowSpeed(s) * hd.row * cf * rowWind(wx, s.heading - w.from) * (bare && wx.calm <= CALM_RULES.rowFrom ? c.bareRow : 1);
   // Kein Mast steht mehr: Die Mannschaft rudert, solange Fahrt befohlen ist, und kommt kaum voran
-  else if (s.sailTarget > 0 && !s.masts.some(m => m.up)) target = rowSpeed(s) * cf * c.bareRow;
+  else if (s.sailTarget > 0 && bare) target = rowSpeed(s) * hd.row * cf * c.bareRow;
   target *= 1 - (c.rudderDrag + (hard ? A.turn.drag : 0)) * Math.abs(s.rudder);
-  const rate = Math.abs(target) > Math.abs(s.speed) ? c.accel * (sprint ? A.sprint.accel : 1) : c.decel;
+  const rate = Math.abs(target) > Math.abs(s.speed) ? c.accel * hd.accel * (sprint ? A.sprint.accel : 1) : c.decel * hd.coast;
   s.speed += (target - s.speed) * Math.min(1, rate * dt);
 
   // Drehung: Jeder fehlende Mast (außer dem Großmast der Fregatten) macht das Schiff träger
@@ -190,7 +196,7 @@ function updateShip(state, s, dt, events) {
   const turnMul = s.masts.reduce((k, m, i) => (m.up ? k : k * form.masts[i].steer), s.turnMul) * (hard ? A.turn.turn : 1);
   const steer = Math.max(Math.abs(s.speed), c.minSteerSpeed);
   const targetAng = s.rudder * steer / c.minTurnRadius * turnMul;
-  s.angVel += (targetAng - s.angVel) * Math.min(1, c.turnInertia * dt);
+  s.angVel += (targetAng - s.angVel) * Math.min(1, c.turnInertia * hd.swing * dt);
   s.heading = wrapPos(s.heading + s.angVel * dt);
 
   // Krängung: Wind von Steuerbord drückt das Schiff nach Backbord (heel > 0)

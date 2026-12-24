@@ -30,7 +30,7 @@ export function siteHint(state, me, touch = false) {
   if (best.wait) return { text: `${what}: In ${waitText(best.wait)} ${best.kind === 'leuchtturm' ? 'liegt wieder genug Holz für das Feuer da' : 'gibt es hier wieder etwas zu holen'}`, progress: 0 };
   const text = bd >= WORK.radius ? `${what}: Segle in den gelben Ring`
     : state.time - me.lastHitAt < WORK.underFire ? 'Unter Beschuss ruht die Arbeit'
-      : Math.abs(me.speed) >= WORK.speed ? (me.sailTarget > 0 ? `${what}: Streich hier die Segel (${touch ? '▼' : 'S'})` : 'Das Schiff läuft aus …')
+      : Math.abs(me.speed) >= WORK.speed ? (me.sailTarget > 0 ? `${what}: Streich hier die Segel (${touch ? '▼' : 'S'})` : me.rowing ? `${what}: Hör hier auf zu rudern (${touch ? '▲' : 'W'})` : 'Das Schiff läuft aus …')
         : WORKING[best.kind] ?? 'Die Mannschaft birgt die Ladung …';
   return { text, progress: best.p };
 }

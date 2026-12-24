@@ -78,11 +78,17 @@ So spielt es sich:
 - **Erste Schritte:** Neue Kapitäne sehen im Hafen und auf See immer den nächsten Schritt und im Hafen eine Fuhre, die sich gerade lohnt. Mit *Ausblenden* im Hafen ist die Einführung weg.
 - **Notration:** Ist der Proviant im Hafen ausverkauft und hast du selbst nicht genug, kannst du trotzdem auslaufen. Die Hafenbehörde gibt dir für 12 Gold pro Stück genau das Fehlende, teurer als am Markt. Es reicht nur für diese Ausfahrt und lässt sich nicht einlagern oder verkaufen.
 - **Schiffsverlust:** Wirst du besiegt, ist dein Schiff mit allem an Bord weg. Du beginnst mit einer geschenkten Schaluppe, die nicht versichert ist. Gekaufte Schiffe versicherst du in der Werft für 15 % des Werts und bekommst beim Verlust 60 % zurück. Wer kein Schiff mehr hat, bekommt in Port Royal kostenlos eine Schaluppe mit etwas Munition und Proviant.
-- **Neue Schiffe:** Die Werft baut Schaluppe (Wert 500 Gold), Brigg (1.500, größter Laderaum), Fregatte (3.500) und schwere Fregatte (9.000). Fregatten bauen nur Port Royal und Eichenholm. Du kannst bis zu fünf Schiffe besitzen und zwischen ihnen wechseln. Zahlen stehen in `src/config/schiffe.js`.
+- **Neue Schiffe:** Die Werft baut Schaluppe (Wert 500 Gold), Schoner (1.000, schneller Händler), Brigg (1.500, Allrounder), Fleute (2.200, größter Laderaum), Korvette (2.800, schneller Jäger), Fregatte (3.500) und schwere Fregatte (9.000). Korvetten und Fregatten bauen nur Port Royal, Eichenholm, Rabennest und Schmugglerbucht. Mit Konto brauchen Schoner, Fleute und Korvette Migration 15. Du kannst bis zu fünf Schiffe besitzen und zwischen ihnen wechseln. Zahlen stehen in `src/config/schiffe.js`.
   - **Echtes Material:** Jeder Neubau braucht Rumpfteile, Segeltuch, Tauwerk und Kanonen. Was in deinem Hafenlager oder Laderaum liegt, wird zuerst verbaut. Den Rest kauft die Werft auf dem Markt der Insel, 15 % teurer, und dort fehlt es dann. Der Preis schwankt also mit den Lagern.
   - **Material fehlt:** Hat auch der Markt zu wenig, kann die Werft nicht bauen. Sie zeigt, was fehlt und wo es das gibt.
-  - **Reparaturen:** Je 10 % Schaden brauchen Schaluppen 1, Briggs und Fregatten 2 und schwere Fregatten 3 Planken (Rumpf) oder Segeltuch (Takelage). Mit Konto braucht das Migration 12.
-- **Vier Schiffsformen:** Schaluppe (ein Mast mit großem Gaffelsegel, flach), Brigg (zwei Masten, bauchig), Fregatte (drei Masten) und schwere Fregatte (drei Masten, hoher Rumpf) sind schon von Weitem zu unterscheiden, und man sieht so viele Kanonen, wie das Schiff trägt. Treffer rechnen mit der echten Form. Je weniger Masten, desto mehr hält jeder aus und desto mehr fehlt, wenn er fällt: Ohne Mast wird nur noch langsam gerudert.
+  - **Reparaturen:** Je 10 % Schaden brauchen Schaluppen und Schoner 1, Briggs, Fleuten, Korvetten und Fregatten 2 und schwere Fregatten 3 Planken (Rumpf) oder Segeltuch (Takelage). Mit Konto braucht das Migration 12.
+- **Fahrverhalten:** Jeder Schiffstyp fährt sich anders. Das Höchsttempo liegt absichtlich nah beieinander, damit niemand jeden Kampf bestimmen oder jedem davonfahren kann. Es kommt darauf an, wann ein Schiff schnell ist.
+  - **Kurs zum Wind:** Schoner und Schaluppe sind am Wind klar die Schnellsten. Vor dem Wind holen Fleute, Brigg und schwere Fregatte sie ein.
+  - **Trägheit:** Kleine Schiffe sind schnell in Fahrt, drehen eng und stehen bald. Fleute und schwere Fregatte brauchen etwa dreimal so lange, um in Fahrt zu kommen, und laufen lange nach.
+  - **Ladung:** Ein voller Laderaum kostet eine Fleute nur 5 % Tempo, eine Korvette 20 %.
+  - Die Werft zeigt das Tempo auf drei Kursen. Zahlen stehen unter `hulls` in `src/sim/config.js`.
+- **Rudern:** Sind die Segel gestrichen, rudert die Mannschaft auf Befehl (noch einmal `S` bzw. ▼) langsam in jede Richtung, kleine Schiffe besser als große. Gegen den Wind geht es nur halb so schnell, im Sturm kaum noch. Kreuzen ist auf jeder längeren Strecke schneller.
+- **Sieben Schiffsformen:** Schaluppe (ein Mast mit großem Gaffelsegel, flach), Schoner (zwei Masten mit Gaffelsegeln), Brigg (zwei Masten mit Rahsegeln, bauchig), Fleute (drei Masten, sehr bauchig), Korvette (drei Masten, flach und schlank), Fregatte (drei Masten) und schwere Fregatte (drei Masten, hoher Rumpf) sind schon von Weitem zu unterscheiden, und man sieht so viele Kanonen, wie das Schiff trägt. Treffer rechnen mit der echten Form. Je weniger Masten, desto mehr hält jeder aus und desto mehr fehlt, wenn er fällt: Ohne Mast wird nur noch langsam gerudert.
 - **Waren und Ketten:** 25 Waren in drei Produktionsketten: Schiffbau (Holz → Planken → Rumpfteile, Hanf → Tauwerk und Segeltuch), Eisen (Erz und Holzkohle → Eisen → Kanonen, Werkzeug, Waffen, Munition) und Genuss (Baumwolle → Tuch → Kleidung, Zucker → Rum, Tabak → Zigarren). Jede Insel hat Schwerpunkte, jeden Rohstoff gibt es auf mindestens zwei Inseln.
 - **Werkstätten:** *Werkstätten* in der Navigation des Hafens zeigt deine Betriebe. Es gibt fünf Handwerke: Sägewerk, Schmiede, Weberei, Brennerei und Tabakstube. Jede Werkstatt kann nur die Rezepte ihres Handwerks und darf in jedem Hafen stehen. Du kannst bis zu drei führen (250, 750 und 2.000 Gold). Ob sich ein Ort lohnt, zeigt die Anzeige „Holz hier: billig, Planken hier: gefragt“.
   - **Dauerproduktion:** Du wählst ein Rezept, und die Werkstatt stellt es in Schleife her. Sie arbeitet aber nur mit einem Verwalter oder solange du selbst in ihrem Hafen liegst, dann in einer Werkstatt gleichzeitig. Sie hält auch an, wenn Rohstoffe fehlen, das Lager voll, die Kasse leer oder dein Stopp-Ziel erreicht ist.
@@ -265,7 +271,7 @@ Kurz: Supabase-Projekt anlegen, `supabase/migrations/*.sql` der Reihe nach im SQ
 
 | Taste | Aktion |
 | --- | --- |
-| `W` / `S` | Segel setzen / reffen (0, 50, 100 %) |
+| `W` / `S` | Segel setzen / reffen (0, 50, 100 %). Bei 0 % noch einmal `S`: rudern, `W` hört damit auf |
 | `A` / `D` | Ruder nach Backbord / Steuerbord |
 | `Leertaste` | Breitseite zur Seite des Gegners |
 | Linksklick oder `Q` | Backbord feuern |
@@ -295,7 +301,7 @@ Auf Touch-Geräten blendet das Spiel eigene Bedienelemente ein und füllt den ga
 | Ruder-Feld unten links | Finger nach links oder rechts ziehen, loslassen = Ruder mittschiffs |
 | Runde Knöpfe *Backbord* / *Steuerbord* | Breitseite feuern, der Ring zeigt das Nachladen (7 s je Seite mit voller Mannschaft) |
 | *Sprint* / *Wende* / *Doppel* | Fähigkeiten: Vollzeug, Hartruder, Doppelladung |
-| ▲ / ▼ | Segel setzen / reffen |
+| ▲ / ▼ | Segel setzen / reffen, ganz unten noch einmal ▼: rudern |
 | Visier-Regler | nach oben schieben = weiter schießen |
 | Tippen aufs Meer | Abstand zum Schiff wird die Schussweite |
 | Wischen übers Meer | Kamera hinten: umsehen. Kamera oben: Schussweite einstellen |

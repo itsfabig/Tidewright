@@ -505,7 +505,7 @@ function frame(now) {
       if (cmd.fire && player.protected) safeZoneHint();
       sendInput(cmd, dt);
       if (!auto || cmd.rudder) player.rudderInput = cmd.rudder;       // sonst lenkt der Autopilot
-      if (cmd.sailSet != null) player.sailTarget = cmd.sailSet;
+      if (cmd.sailSet != null) { player.sailTarget = cmd.sailSet; player.rowing = !!cmd.row; }
     } else Input.flush();
 
     // Vorhersage bis zum nächsten Snapshot: Ruder wie zuletzt, keine Schüsse

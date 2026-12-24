@@ -21,6 +21,7 @@ import { MAP, REALMS, islandById } from '../world/map.js';
 import { buildQuote, canBuild } from '../port/shipyard.js';
 import { depotCapacity, depotRoom, depotUsed } from '../port/depot.js';
 import { GOODS, ISLANDS, MOOD, SHIP_RUM } from '../config/wirtschaft.js';
+import { CONFIG, polar } from '../sim/index.js';
 import { SHIP_TYPES, SHIP_RULES, insuranceCost, insurancePays, resaleValue, builtIn, insurable, freeCover, sellable } from '../config/schiffe.js';
 import { createWorkshopScreen, newsView } from './workshop.js';
 import { createCrewScreen, crewNews } from './mannschaft.js';
@@ -513,6 +514,13 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
       : el('small', {}, `Lohn ${fmt(q.labour)} G${q.market ? ` + Material über die Werft ${fmt(q.market)} G` : ', Material komplett von dir'}`)];
   }
 
+  /** Fahrverhalten in einer Zeile. Tempo in Prozent vom Höchsttempo der Fregatte */
+  function sailingText(type, t) {
+    const at = deg => `${Math.round(100 * t.speed * polar(deg * Math.PI / 180, type))} %`, turn = CONFIG.hulls[type].turn;
+    const agile = turn >= 1.3 ? 'sehr wendig' : turn >= 1.1 ? 'wendig' : turn >= 0.9 ? 'normal wendig' : 'träge';
+    return `Tempo am Wind ${at(60)}, halber Wind ${at(95)}, vor dem Wind ${at(180)} · ${agile}`;
+  }
+
   function shopView() {
     const full = data.profile.ships.length >= SHIP_RULES.maxShips;
     return el('section', { className: 'port-group' },
@@ -524,7 +532,8 @@ export function createPort(root, { send, onSail, onClose, tip = () => null }) {
         return el('div', { className: 'port-row' },
           el('div', { className: 'port-name' },
             el('b', {}, t.name),
-            el('small', {}, `${t.guns} Kanonen je Seite · ${t.crewMax} Mann · Laderaum ${t.cargoCapacity} · Tempo ${Math.round(t.speed * 100)} %`),
+            el('small', {}, `${t.guns} Kanonen je Seite · ${t.crewMax} Mann · Laderaum ${t.cargoCapacity}`),
+            el('small', {}, sailingText(type, t)),
             el('small', {}, here ? t.about : `Wird nur in ${t.ports.map(portName).join(', ')} gebaut.`),
             materialView(t, q, here)),
           el('div', { className: 'port-btns' }, btn(why ?? `Bauen ${fmt(q.gold)} G`, () => act({ action: 'ship_buy', shipType: type, max: Math.ceil(q.gold * 1.05) }), { disabled: !!why, cls: 'buy' })));

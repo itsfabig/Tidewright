@@ -10,7 +10,7 @@
 //
 //   Ruder-Feld (links unten)      Finger nach links/rechts ziehen, loslassen = mittschiffs
 //   Backbord / Steuerbord         große Feuerknöpfe mit Nachlade-Anzeige
-//   Segel ▲ ▼                     Segel setzen / reffen
+//   Segel ▲ ▼                     Segel setzen / reffen, ganz unten rudern
 //   Visier-Regler                 hoch = weiter schießen
 //   Tippen auf die Minikarte      Seekarte mit Kurswahl für den Autopiloten
 //   Tippen aufs Meer              Abstand zum Schiff wird die Schussweite
@@ -18,6 +18,7 @@
 // =====================================================================
 
 import * as Sim from '../sim/index.js';
+import { weatherAt, isRowing } from '../world/weather.js';
 
 const C = Sim.CONFIG;
 const fmt = (v, d = 1) => v.toFixed(d).replace('.', ',');
@@ -56,7 +57,7 @@ const HTML = `
     <div id="tSail">
       <button type="button" data-sail="1" aria-label="Segel setzen">▲</button>
       <span></span>
-      <button type="button" data-sail="-1" aria-label="Segel reffen">▼</button>
+      <button type="button" data-sail="-1" aria-label="Segel reffen, ganz unten rudern">▼</button>
     </div>
     <button type="button" class="tFire" data-fire="starboard"><b>Steuerbord</b><small></small></button>
   </div>
@@ -262,14 +263,15 @@ export function createTouch({ input, renderer, stage, canvas, canPause = false }
       b.classList.toggle('wait', a.t === 0 && a.cd > 0);
       set(b.lastElementChild, 'textContent', a.t > 0 ? `${Math.ceil(a.t)} s` : a.cd > 0 ? `${Math.ceil(a.cd)} s` : '');
     });
-    set(ui.sailTxt, 'textContent', `${Math.round(p.sailTarget * 100)} %`);
+    const row = isRowing(weatherAt(state, p.x, p.y), p);
+    set(ui.sailTxt, 'textContent', row || p.rowing ? 'Rudern' : `${Math.round(p.sailTarget * 100)} %`);
     ui.rudderShip.style.left = (50 + p.rudder * 40) + '%';
     const range = input.touch.range;
     ui.aimThumb.style.bottom = (100 * (range - RANGE_MIN) / (RANGE_MAX - RANGE_MIN)) + '%';
     set(ui.aimTxt, 'textContent', `${Math.round(range)} m`);
     const pos = Sim.pointOfSail(p, state.wind);
     set(ui.info, 'textContent', `${fmt(p.speed * C.knots)} kn · ${pos.label}`);
-    ui.info.classList.toggle('warn', pos.key === 'irons');
+    ui.info.classList.toggle('warn', pos.key === 'irons' && !row);
   }
 
   return { update, enable };

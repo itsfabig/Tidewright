@@ -71,7 +71,11 @@ export function createInput(canvas) {
     const left = held.has('KeyA') || held.has('ArrowLeft');
     const keys = (right ? 1 : 0) - (left ? 1 : 0);
     const cmd = { rudder: keys || touch.rudder || nudge, sailSet: null, fire, ammo, repair, ability, aim: null };
-    if (sailStep && ship) cmd.sailSet = Sim.clamp(ship.sailTarget + sailStep * 0.5, 0, 1);
+    // Unter „Segel gestrichen“ kommt noch eine Stufe: rudern. Von dort führt ein Schritt hinauf wieder zum Liegenbleiben
+    if (sailStep && ship) {
+      cmd.sailSet = ship.rowing && ship.sailTarget === 0 && sailStep > 0 ? 0 : Sim.clamp(ship.sailTarget + sailStep * 0.5, 0, 1);
+      cmd.row = sailStep < 0 && ship.sailTarget === 0;
+    }
     if (touch.active && ship) {
       // Angetippter Punkt auf dem Meer: sein Abstand wird die neue Schussweite
       if (touch.tap && toWorld) {
