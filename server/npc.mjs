@@ -79,6 +79,7 @@ export const NPC_RULES = {
   sprintRange: 450, repairRange: 300,      // auf der Flucht: ab hier Vollzeug, so nah wird nur noch das Nötigste geflickt
   jettisonEvery: 25, jettisonShare: 0.3,
   pirateGiveUp: 2200,
+  playerSight: 900,            // so nah muss ein Spieler einem Piraten kommen, damit der ihn jagt. Händler sieht er weiter (sight in PIRATE_TYPES)
   leaveSight: 1800,            // Festung erobert: So weit muss jeder Spieler weg sein, damit ein Pirat abzieht
   chaseTime: 180,              // Sekunden: so lange jagt ein Pirat, ohne auf 450 heranzukommen
   patchRange: 200,             // näher am Gegner setzt sich kein starker Pirat zum Flicken ab, er böte nur sein Heck
@@ -305,7 +306,7 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates, raid
         for (const o of ctx.state.ships) {
           if (!huntable(o) || !inTerritory(npc, o) || tooStrong(s, o) || (npc.ignore?.id === o.id && npc.ignore.until > now)) continue;
           const sc = dist(o, s) * (o.kind === 'trader' ? 0.7 : 1);
-          if (dist(o, s) < type.sight && sc < bs) { bs = sc; best = o; }
+          if (dist(o, s) < (o.kind === 'player' ? Math.min(R.playerSight, type.sight) : type.sight) && sc < bs) { bs = sc; best = o; }
         }
         if (best) { npc.state = 'hunt'; npc.target = best.id; npc.closeAt = now; }
         else {

@@ -167,3 +167,19 @@ test('Gefecht in einer Bucht, die zum Wind hin offen ist: Das Schiff kommt wiede
   for (let i = 0; i < 60 * 90; i++) Sim.step(st, { a: { rudder: seaRoom(MAP, s, Math.PI, st.wind, mem, 1 / 60) ?? helm(s, s.heading), sailSet: 1 } }, 1 / 60);
   assert.ok(dist(s, { x: 7404, y: 9918 }) > 250, `nach 90 s bei ${Math.round(s.x)}, ${Math.round(s.y)}`);
 });
+
+test('Piraten: Spieler jagen sie erst aus der Nähe, Händler schon von weitem', () => {
+  for (const [kind, hunted] of [['player', false], ['trader', true]]) {
+    const w = createWorld({ random: seeded(), weather: false, npcs: { traders: [], pirates: ['brigg'] } });
+    ticks(w, 120);
+    const pirate = w.state.ships.find(s => s.kind === 'pirate'), sea = MAP.pirateWaters[0];
+    Object.assign(pirate, { x: sea.x, y: sea.y });
+    const prey = Sim.createShip('beute', 'x', 'B', sea.x + NPC_RULES.playerSight + 250, sea.y, 0, 'schaluppe');
+    prey.kind = kind; w.state.ships.push(prey); w.holds.set('beute', { items: {}, cap: 80 });
+    ticks(w, 40);
+    assert.equal(pirate.hunting === 'beute', hunted, kind);
+    prey.x = pirate.x + NPC_RULES.playerSight - 200; prey.y = pirate.y;
+    ticks(w, 40);
+    assert.equal(pirate.hunting, 'beute', `${kind} in der Nähe`);
+  }
+});
