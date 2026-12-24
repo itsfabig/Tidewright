@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as Sim from '../src/sim/index.js';
 import { MAP, islandById, dangerAt } from '../src/world/map.js';
-import { seaRoute, portRoute, legRisk, legClear, courseTo, helm, giveWay, seaRoom } from '../src/world/nav.js';
+import { seaRoute, portRoute, legRisk, legClear, courseTo, sailTo, helm, giveWay, seaRoom } from '../src/world/nav.js';
 import { CAUTION } from '../src/config/kapitaene.js';
 import { NPC_RULES } from '../server/npc.mjs';
 import { createWorld } from '../server/world.mjs';
@@ -166,6 +166,18 @@ test('Gefecht in einer Bucht, die zum Wind hin offen ist: Das Schiff kommt wiede
   st.wind.nextShift = 1e9;
   for (let i = 0; i < 60 * 90; i++) Sim.step(st, { a: { rudder: seaRoom(MAP, s, Math.PI, st.wind, mem, 1 / 60) ?? helm(s, s.heading), sailSet: 1 } }, 1 / 60);
   assert.ok(dist(s, { x: 7404, y: 9918 }) > 250, `nach 90 s bei ${Math.round(s.x)}, ${Math.round(s.y)}`);
+});
+
+test('Enge Durchfahrt gegen den Wind: Das Schiff kreist nicht davor, sondern kommt hindurch oder fährt außen herum', () => {
+  const o = MAP.reefs.find(r => r.id === 'mondriff'), far = o.reach + 420;
+  for (const hull of ['brigg', 'schwer', 'fleute']) for (const wind of [20, 40, 60]) {
+    const state = Object.assign(Sim.createState(3), { ships: [], map: MAP.id, openWorld: true, crates: [] }), mem = {}, to = { x: o.x, y: o.y - far };
+    const s = Object.assign(Sim.createShip('a', 'a', '', o.x, o.y + far, 0, hull), { sail: 1, sailTarget: 1, speed: 10 });
+    state.ships.push(s);
+    Object.assign(state.wind, { from: wind * Math.PI / 180, target: wind * Math.PI / 180, nextShift: 1e9 });
+    while (dist(s, to) > 120 && state.time < 600) Sim.step(state, { a: sailTo(MAP, s, to, state.wind, mem) }, 1 / 60);
+    assert.ok(state.time < 600, `${hull} bei Wind aus ${wind} Grad kommt nicht an`);
+  }
 });
 
 test('Piraten: Spieler jagen sie erst aus der Nähe, Händler schon von weitem', () => {

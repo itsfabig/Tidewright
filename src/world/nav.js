@@ -28,6 +28,8 @@ const BEST_TACK = Object.fromEntries(Object.keys(CONFIG.hulls).map(hull => {
 const TACK_LOOK = 340;
 /** Enge Durchfahrt: So weit und mit so viel Abstand muss es voraus mindestens frei sein, damit ein Schiff weiterfährt statt umzukehren */
 const TIGHT_LOOK = 120, TIGHT_PAD = 32;
+/** So viel Fahrt braucht ein Schiff, bevor es beim Kreuzen wieder wendet. Lahme Schiffe wenden, sobald sie `TACK_LEG` Einheiten gefahren sind */
+const TACK_WAY = 9, TACK_LEG = 150;
 
 /** Ist der Weg in Richtung `heading` auf `dist` Einheiten frei von Land und Riffen? */
 export function rayClear(map, x, y, heading, dist, pad = 55) {
@@ -65,7 +67,10 @@ export function courseTo(map, ship, target, wind, mem = {}, { offWind = BEST_TAC
     const h = s => wind.from + s * offWind;
     const score = s => Math.cos(h(s) - brg) + (rayClear(map, ship.x, ship.y, h(s), look) ? 0 : -2);
     let tack = mem.tack || (off >= 0 ? 1 : -1);
-    if (score(-tack) > score(tack) + 0.35) tack = -tack;
+    // Erst auf dem neuen Bug Fahrt aufnehmen, dann wieder wenden: Sonst bleibt das Schiff vor einer Engstelle im Wind liegen
+    const slow = mem.tack && ship.speed < TACK_WAY && mem.tackAt && Math.hypot(ship.x - mem.tackAt.x, ship.y - mem.tackAt.y) < TACK_LEG
+      && rayClear(map, ship.x, ship.y, h(tack), TIGHT_LOOK, TIGHT_PAD);
+    if (!slow && score(-tack) > score(tack) + 0.35) { tack = -tack; mem.tackAt = { x: ship.x, y: ship.y }; }
     mem.tack = tack;
     want = h(tack);
   } else mem.tack = 0;
@@ -309,6 +314,19 @@ export function nearestHaven(map, at) {
 }
 
 const WAY_REACH = 200, WAY_LOST = 900, WAY_CLOSE = 70, WAY_CHECK = 150;
+/** Kreist ein Schiff vor einer engen Durchfahrt, weil es dort nicht nach Luv kommt, nimmt es einen anderen Weg. sailed: so weit ist es gefahren, ohne aus dem Umkreis `within` herauszukommen */
+const JAM = { sailed: 650, within: 300, shore: 450, ahead: 300, r: 260, w: 6, keep: 3 };
+
+/** Fährt das Schiff schon lange hin und her, ohne vom Fleck zu kommen? */
+function circling(ship, mem) {
+  const spot = mem.spot;
+  if (!spot || Math.hypot(ship.x - spot.x, ship.y - spot.y) > JAM.within) { mem.spot = { x: ship.x, y: ship.y, last: { x: ship.x, y: ship.y }, sailed: 0 }; return false; }
+  spot.sailed += Math.hypot(ship.x - spot.last.x, ship.y - spot.last.y);
+  spot.last = { x: ship.x, y: ship.y };
+  if (spot.sailed < JAM.sailed) return false;
+  mem.spot = null;
+  return true;
+}
 
 /**
  * Nächster Punkt auf dem Weg zu `target`, um Inseln herum. Ohne Land dazwischen ist das `target` selbst.
@@ -320,17 +338,22 @@ export function wayTo(map, ship, target, mem = {}, hazards = null) {
   const far = Math.hypot(target.x - ship.x, target.y - ship.y);
   let w = mem.way;
   if (far < 500) return target;
-  if (w && Math.hypot(w.to.x - target.x, w.to.y - target.y) > Math.max(150, far * 0.3)) w = null;
+  if (w && Math.hypot(w.to.x - target.x, w.to.y - target.y) > Math.max(150, far * 0.3)) w = mem.jams = null;
   if (w) {
     const n = w.path[0] ?? target, d = Math.hypot(n.x - ship.x, n.y - ship.y);
     w.best = Math.min(w.best, d);
     if (d > w.best + WAY_LOST) w = null;
+    else if (circling(ship, mem) && (coastGap(map, ship.x, ship.y) < JAM.shore || reefAt(map, ship.x, ship.y, JAM.shore))) {
+      const t = Math.min(1, JAM.ahead / d);
+      mem.jams = [...mem.jams ?? [], { x: ship.x + (n.x - ship.x) * t, y: ship.y + (n.y - ship.y) * t, r: JAM.r, w: JAM.w }].slice(-JAM.keep);
+      w = null;
+    }
     else if (Math.hypot(w.at.x - ship.x, w.at.y - ship.y) > WAY_CHECK) {
       w.at = { x: ship.x, y: ship.y };
       if (!legClear(map, ship, n)) w = null;
     }
   }
-  if (!w) w = mem.way = { to: { x: target.x, y: target.y }, at: { x: ship.x, y: ship.y }, path: seaRoute(map, ship, target, hazards).slice(0, -1), best: Infinity };
+  if (!w) w = mem.way = { to: { x: target.x, y: target.y }, at: { x: ship.x, y: ship.y }, path: seaRoute(map, ship, target, mem.jams ? [...hazards ?? [], ...mem.jams] : hazards).slice(0, -1), best: Infinity };
   // Ein Punkt ist erst erreicht, wenn der nächste frei vor dem Bug liegt: Sonst dreht das Schiff vor der Ecke ab
   while (w.path.length) {
     const d = Math.hypot(w.path[0].x - ship.x, w.path[0].y - ship.y);
