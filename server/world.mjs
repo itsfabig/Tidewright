@@ -731,7 +731,7 @@ export function createWorld({ random = Math.random, economy = null, economySpeed
     },
     /** Fahrt des Spielers: { origin, auto, seconds } oder null */
     voyageOf(playerId) { const c = captains.get(playerId); return c?.voyage ? { origin: c.voyage.origin, auto: !!c.auto, seconds: state.time - c.voyage.since } : null; },
-    holds, dangerZones,
+    holds, dangerZones, lanes: npcCtx.lanes,
     get state() { return state; },
     get economy() { return eco; },
     get players() { return captains.size; },
