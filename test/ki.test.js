@@ -159,3 +159,11 @@ test('Gefecht vor einer Schutzzone: Der freie Kurs wird ein paar Sekunden gehalt
   s.heading = port.heading;
   assert.equal(seaRoom(MAP, s, s.heading, wind, {}, 1 / 60), null, 'hinaus ist frei');
 });
+
+test('Gefecht in einer Bucht, die zum Wind hin offen ist: Das Schiff kommt wieder heraus', () => {
+  const st = Sim.createState(), s = Sim.createShip('a', 'x', '', 7404, 9918, 3.9), mem = {};      // Nordostküste von Zuckerland
+  Object.assign(st, { map: MAP.id, openWorld: true, ships: [s] });
+  st.wind.nextShift = 1e9;
+  for (let i = 0; i < 60 * 90; i++) Sim.step(st, { a: { rudder: seaRoom(MAP, s, Math.PI, st.wind, mem, 1 / 60) ?? helm(s, s.heading), sailSet: 1 } }, 1 / 60);
+  assert.ok(dist(s, { x: 7404, y: 9918 }) > 250, `nach 90 s bei ${Math.round(s.x)}, ${Math.round(s.y)}`);
+});

@@ -74,7 +74,17 @@ export function courseTo(map, ship, target, wind, mem = {}, { offWind = BEST_OFF
       if (rayClear(map, ship.x, ship.y, h, look)) { mem.avoid = s; return h; }
     }
   }
-  return want + Math.PI / 2;
+  return wayOut(map, ship, wind);
+}
+
+/** Nirgends freie Fahrt, etwa in einer Bucht, die nach Luv offen ist: der segelbare Kurs, auf dem das Land am weitesten zurückbleibt */
+function wayOut(map, ship, wind) {
+  let best = wind.from + MIN_OFF_WIND, most = -Infinity;
+  for (let a = MIN_OFF_WIND; a <= 2 * Math.PI - MIN_OFF_WIND; a += 15 * DEG) {
+    const h = wind.from + a, room = coastGap(map, ship.x + Math.sin(h) * 120, ship.y - Math.cos(h) * 120);
+    if (room > most) { most = room; best = h; }
+  }
+  return best;
 }
 
 /** Segelkunst (0..1): Winkel zum Wind beim Kreuzen. Am besten kommt man mit 60 Grad voran. */
@@ -334,17 +344,21 @@ const ROOM = { look: 260, hold: 3, zone: SAFE_RADIUS + 60 };
 export function seaRoom(map, ship, want, wind, mem, dt) {
   const free = h => rayClear(map, ship.x, ship.y, h, ROOM.look) && !zoneAhead(map, ship, h);
   if ((mem.roomT = (mem.roomT ?? 0) - dt) <= 0) {
-    if (free(ship.heading)) return null;
+    // Mitten in der Wende ist der Kurs zwar frei, aber das Schiff ohne Fahrt: erst zu Ende drehen
+    const turning = mem.room != null && Math.abs(wrap(ship.heading - wind.from)) < MIN_OFF_WIND - 7 * DEG;
+    if (!turning && free(ship.heading)) { mem.room = null; return null; }
     mem.roomT = ROOM.hold;
-    mem.room = wind.from + Math.PI;
-    for (let a = 0, found = false; a <= 180 && !found; a += 20) for (const side of [1, -1]) {
-      const h = want + side * a * DEG;
-      if (Math.abs(wrap(h - wind.from)) < MIN_OFF_WIND || !free(h)) continue;
-      mem.room = h; found = true;
-      break;
-    }
+    mem.room = clearCourse(want, wind, free) ?? wayOut(map, ship, wind);
   }
   return helm(ship, mem.room);
+}
+/** Freier Kurs, der `want` am nächsten kommt, oder null */
+function clearCourse(want, wind, free) {
+  for (let a = 0; a <= 180; a += 20) for (const side of [1, -1]) {
+    const h = want + side * a * DEG;
+    if (Math.abs(wrap(h - wind.from)) >= MIN_OFF_WIND && free(h)) return h;
+  }
+  return null;
 }
 /** Führt dieser Kurs in eine Schutzzone hinein? Wer schon drin ist, darf hinaus */
 function zoneAhead(map, ship, h) {
@@ -357,6 +371,7 @@ function zoneAhead(map, ship, h) {
  * fast alle Fahrt und hängen oft lange aneinander. Wer von achtern kommt, weicht aus, Schiffe Bug an Bug nach Steuerbord.
  */
 export function giveWay(map, ship, ships) {
+  if (ship.speed < CLEAR.way) return null;                 // ohne Fahrt hilft kein Ausweichen, dann soll es erst einmal in Fahrt kommen
   let rudder = null, soonest = Infinity;
   for (const o of ships) {
     if (o === ship || !o.alive || (o.protected && ship.protected)) continue;
@@ -378,7 +393,7 @@ export function giveWay(map, ship, ships) {
   if (rudder && !rayClear(map, ship.x, ship.y, ship.heading + rudder * 0.6, 160)) return null;
   return rudder;
 }
-const CLEAR = { look: 170, seconds: 7, gap: 46, astern: 110 * DEG };
+const CLEAR = { way: 2, look: 170, seconds: 7, gap: 46, astern: 110 * DEG };
 
 /**
  * Komplettes Kommando, um zu einem Punkt zu segeln, auch um Inseln herum. Kurz vor dem Ziel
