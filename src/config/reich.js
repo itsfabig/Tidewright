@@ -45,6 +45,7 @@ export const EMPIRE = {
   minTraders: 9,           // hat ein Reich weniger Händler unterwegs, springt sofort einer aus Übersee ein: Ohne Händler kommt auch kein Baumaterial an
   // Kriegsschiffe auf See
   sight: 1400, giveUp: 2000,
+  rescue: 2000,            // einem Piraten, der gerade ein Handelsschiff jagt, eilen sie auch von weiter weg entgegen
   retreat: 0.6,            // unter diesem Anteil an Rumpf oder Segeln geht es in den nächsten Hafen
   dockMinutes: 2,          // so lange liegt ein Kriegsschiff mindestens zur Reparatur
 };

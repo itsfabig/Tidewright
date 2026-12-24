@@ -17,8 +17,9 @@
 
 import * as Sim from '../src/sim/index.js';
 import { islandById } from '../src/world/map.js';
+import { weatherAt } from '../src/world/weather.js';
 import { noteRaid } from './lanes.mjs';
-import { courseTo, sailorCourse, helm, fleeCourse, bearingTo, wayTo, nearestHaven } from '../src/world/nav.js';
+import { courseTo, sailorCourse, helm, fleeCourse, bearingTo, wayTo, nearestHaven, legClear } from '../src/world/nav.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const NONE = [];
@@ -40,7 +41,7 @@ export function createMerchantHelm(ctx, R) {
 
   /** Neue Fahrt: Gedächtnis leeren */
   function start(npc, s) {
-    npc.state = 'sailing'; npc.mem = {}; npc.threat = null; npc.attackers = new Set(); npc.fear = null;
+    npc.state = 'sailing'; npc.mem = {}; npc.threat = null; npc.attackers = new Set(); npc.held = 0;
     npc.lastJettison = -1e9; npc.lastHitSeen = s.lastHitAt;
   }
 
@@ -51,6 +52,18 @@ export function createMerchantHelm(ctx, R) {
     if (!npc.fear) return known;
     if (npc.dreadOf !== npc.fear || npc.dreadWith !== known) Object.assign(npc, { dreadOf: npc.fear, dreadWith: known, dread: [...known, npc.fear] });
     return npc.dread;
+  }
+
+  /**
+   * Soll das Schiff noch im Hafen bleiben? Ja, wenn davor ein Sturm tobt oder Piraten lauern, die es überfallen
+   * würden. Auf Piraten wartet es höchstens portWaits Mal, sonst käme mancher Hafen zum Erliegen. guns: Kanonen je Seite
+   */
+  function mustWait(npc, portId, guns) {
+    const out = islandById(portId).spawns[1], x = out.x + Math.sin(out.heading) * 400, y = out.y - Math.cos(out.heading) * 400;
+    if (weatherAt(ctx.state, x, y).level >= 2) return true;
+    if ((npc.held ?? 0) >= R.portWaits || !ctx.state.ships.some(o => o.kind === 'pirate' && o.alive && o.gunsFitted >= guns && Math.hypot(o.x - x, o.y - y) < R.portWatch)) return false;
+    npc.held = (npc.held ?? 0) + 1;
+    return true;
   }
 
   /** Wer bedroht dieses Schiff? Rückgabe: Schiff oder null */
@@ -73,6 +86,19 @@ export function createMerchantHelm(ctx, R) {
       else if (o.kind === 'pirate') hostile = d < 450 * sight || (d < R.threatRange * sight && o.hunting === s.id && closing > 0);
       else if (d < R.playerThreat) hostile = closing > 1.5;
       if (hostile && d < bd) { bd = d; best = o; }
+    }
+    return best;
+  }
+
+  /** Wohin fliehen? In den nächsten Hafen, oder zu einem Kriegsschiff der Reiche, wenn es näher ist und nicht hinter dem Feind liegt */
+  function findRefuge(npc, s, threat) {
+    const port = nearestHaven(map, s).port;
+    if (threat.kind !== 'pirate') return port;
+    let best = port, bd = dist(s, port);
+    for (const o of ctx.state.ships) {
+      if (o.kind !== 'navy' || !o.alive || o.structure < o.structureMax * 0.5) continue;
+      const d = dist(o, s) * 1.3;
+      if (d < bd && Math.abs(Sim.wrap(bearingTo(s, o) - bearingTo(s, threat))) > Math.PI / 3 && legClear(map, s, o)) { bd = d; best = o; }
     }
     return best;
   }
@@ -141,8 +167,8 @@ export function createMerchantHelm(ctx, R) {
     const threat = Sim.getShip(ctx.state, npc.threat);
     if (!threat || !threat.alive) { npc.state = 'sailing'; npc.threat = null; return { rudder: 0, sailSet: 1 }; }
     const d = dist(threat, s);
-    // Den Zufluchtshafen nicht dauernd neu suchen
-    if (!npc.mem.refuge || (npc.mem.refugeT -= dt) <= 0) { npc.mem.refuge = nearestHaven(map, s).port; npc.mem.refugeT = 3; }
+    // Die Zuflucht nicht dauernd neu suchen
+    if (!npc.mem.refuge || (npc.mem.refugeT -= dt) <= 0) { npc.mem.refuge = findRefuge(npc, s, threat); npc.mem.refugeT = 3; }
     const refuge = npc.mem.refuge, way = wayTo(map, s, refuge, npc.mem.haven ??= {});
     const toRefuge = bearingTo(s, way), toThreat = bearingTo(s, threat);
     const safeWay = Math.abs(Sim.wrap(toRefuge - toThreat)) > 70 * Math.PI / 180 || dist(s, refuge) < d;
@@ -174,5 +200,5 @@ export function createMerchantHelm(ctx, R) {
     return cmd;
   }
 
-  return { start, think };
+  return { start, think, mustWait };
 }

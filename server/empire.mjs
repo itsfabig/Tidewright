@@ -222,9 +222,10 @@ export function createEmpire(ctx, { onEvent = () => {}, onBuilt = () => {}, trad
       const shooter = s.lastHitBy === o.id && state.time - s.lastHitAt < 60;
       if (o.kind === 'pirate' && dangerAt(map, o)) continue;        // zu den starken Piraten folgt kein Kriegsschiff
       const d = dist(o, s);
-      if (!shooter && (o.kind !== 'pirate' || d > R.sight)) continue;
+      const prey = o.hunting && Sim.getShip(state, o.hunting), rescue = prey?.team === s.team;      // macht er gerade Jagd auf ein Handelsschiff?
+      if (!shooter && (o.kind !== 'pirate' || d > (rescue ? R.rescue : R.sight))) continue;
       if (d > R.giveUp) continue;
-      const score = d * (shooter ? 0.5 : 1) * (o.id === u.target ? 0.7 : 1);
+      const score = d * (shooter ? 0.5 : rescue ? 0.7 : 1) * (o.id === u.target ? 0.7 : 1);
       if (score < bs) { bs = score; best = o; }
     }
     return best;

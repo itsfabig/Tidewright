@@ -34,7 +34,6 @@ import { islandById, isBlocked, safeZoneAt, nearestPort, DOCK_RADIUS, REALMS, da
 import * as Eco from '../src/world/economy.js';
 import { sellTotal } from '../src/port/rules.js';
 import { sailTo, helm, fleeCourse, seaRoom, bearingTo, portRoute } from '../src/world/nav.js';
-import { weatherAt } from '../src/world/weather.js';
 import { createMerchantHelm, pathDist } from './merchant.mjs';
 import { calmLeft } from './nests.mjs';
 import { FORT } from '../src/config/truppen.js';
@@ -84,7 +83,8 @@ export const NPC_RULES = {
   chaseTime: 180,              // Sekunden: so lange jagt ein Pirat, ohne auf 450 heranzukommen
   patchRange: 200,             // näher am Gegner setzt sich kein starker Pirat zum Flicken ab, er böte nur sein Heck
   traderRespawn: 90,
-  stormWait: 20,               // Sekunden, nach denen ein Händler im Hafen wieder nach dem Sturm schaut
+  portWait: 20,                // Sekunden, nach denen ein Händler im Hafen wieder nach Sturm und Piraten schaut
+  portWatch: 1000, portWaits: 9,           // so nah vor der Ausfahrt lauert ein Pirat, und so oft wartet der Händler höchstens auf seinen Abzug
   avgSpeed: 9,                 // grobe Reisegeschwindigkeit für die Routenplanung
   traderSkill: 0.4,            // Geschick im Gefecht (0..1), siehe sim/ai.js
 };
@@ -359,7 +359,9 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates, raid
     if (npc.idle > 30 && now - s.lastHitAt > 60) heal(s, dt);
     if (npc.state === 'retreat') {
       const t = Sim.getShip(ctx.state, npc.target);
-      return { rudder: helm(s, t ? fleeCourse(map, s, t, ctx.state.wind) : s.heading), sailSet: 1, repair: 'hull', ability: type.cunning ? 'sprint' : null };
+      const away = t ? fleeCourse(map, s, t, ctx.state.wind) : s.heading;
+      // In einer Schutzzone könnte ihm niemand mehr folgen, also bleibt er draußen
+      return { rudder: seaRoom(map, s, away, ctx.state.wind, npc.mem, dt) ?? helm(s, away), sailSet: 1, repair: 'hull', ability: type.cunning ? 'sprint' : null };
     }
     if (npc.state === 'loot') {
       const c = ctx.state.crates.find(x => x.id === npc.crate);
@@ -398,9 +400,8 @@ export function createNpcs(ctx, { traders = R.traders, pirates = R.pirates, raid
       if (npc.state === 'docked' || npc.state === 'dead') {
         if ((npc.timer -= dt) > 0) continue;
         if (npc.role === 'trader') {
-          // Tobt vor dem Hafen ein Sturm, bleibt der Händler liegen. Die Ware fehlt dann anderswo.
-          const out = islandById(npc.port).spawns[1], away = { x: out.x + Math.sin(out.heading) * 400, y: out.y - Math.cos(out.heading) * 400 };
-          if (weatherAt(ctx.state, away.x, away.y).level >= 2) { npc.timer = R.stormWait; continue; }
+          // Sturm oder Piraten vor dem Hafen: Der Händler bleibt liegen. Die Ware fehlt dann anderswo.
+          if (merchant.mustWait(npc, npc.port, TRADER_TYPES[npc.type].guns)) { npc.timer = R.portWait; continue; }
           launchTrader(npc, events);
         } else if (npc.fort && calmLeft(ctx.eco)) npc.timer = 10;
         else spawnPirate(npc);

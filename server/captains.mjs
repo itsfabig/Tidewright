@@ -209,6 +209,7 @@ export function createCaptains(ctx, { pool = R.pool, onArrive = () => {}, onLost
     const to = map.islands.filter(i => i.id !== c.port).map(i => ({ id: i.id, n: crowd(i.id) })).sort((a, b) => a.n - b.n)[0].id;
     const kit = outfit(c, travelTime(c, c.port, to));
     if (kit.missing || !fit(c)) { c.timer = 60; return; }
+    if (merchant.mustWait(c, c.port, c.guns)) { c.timer = NPC_RULES.portWait; return; }
     buyKit(c, kit);
     launch(c, to);
   }
@@ -226,6 +227,7 @@ export function createCaptains(ctx, { pool = R.pool, onArrive = () => {}, onLost
     if ((c.timer -= dt) > 0 || c.state === 'reserved') return;
     if (!c.wait) { if (!c.job) moveOn(c); return; }
     if (!fit(c)) { c.timer = 15; return; }                 // erst flicken, dann mit der Ladung weiter
+    if (merchant.mustWait(c, c.port, c.guns)) { c.timer = NPC_RULES.portWait; return; }
     const { to, cargo, job } = c.wait;
     c.wait = null;
     launch(c, to, cargo, job);
