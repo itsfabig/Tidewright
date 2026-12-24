@@ -343,7 +343,7 @@ export function createCrew({ workshops, fleet, eco, wind, presence, blocked = ()
     if (!fit(s)) { s.why = 'reparatur'; return; }
     if (e.due >= R.maxDebt) { s.why = 'lohn'; return; }
     const t = SHIP_TYPES[s.type], b = C.boost(e), skill = Math.min(1, 0.3 + (b.seamanship ?? 0));
-    const secondsTo = to => travelSeconds(wind(), s.port, to, skill, t.speed * (1 + (b.speed ?? 0)), s.type);
+    const secondsTo = to => travelSeconds(wind(), s.port, to, skill, t.speed * (1 + (b.speed ?? 0)), s.type, fleet().lane(s.port, to, t.guns));
     const ammo = { rundkugel: t.guns * F.roundPerGun, kettenkugel: t.guns * F.chainPerGun };
     const go = (to, reserve) => depart(owner, en, e, { to, food: provisionsFor(s.cond.crew, secondsTo(to)), ammo, reserve });
     if (onward) { s.why = go(s.to, 0); return; }

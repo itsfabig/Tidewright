@@ -83,6 +83,12 @@ export function think(state, shipId, targetId, dt, { skill = 1, cunning = false 
     desired = state.wind.from + tack * minOff;
   }
 
+  // Im Eisen (Bug im Wind, keine Fahrt): auf einem Bug hinausdrehen und dabei bleiben, sonst pendelt das Ruder und das Schiff liegt minutenlang fest
+  const bow = wrap(me.heading - state.wind.from);
+  if (mem.irons && Math.abs(bow) > 48 * DEG) mem.irons = 0;
+  if (!mem.irons && Math.abs(bow) < 38 * DEG && me.speed < 1.5) mem.irons = Math.sign(wrap(desired - state.wind.from)) || 1;
+  if (mem.irons) desired = state.wind.from + mem.irons * 65 * DEG;
+
   // 4) Ruder: PD-Regler
   const err = wrap(desired - me.heading);
   // Wie schnell wandert das Ziel aus? Dämpfen nur gegen diese Drehung, sonst hinkt die
@@ -144,7 +150,7 @@ export function think(state, shipId, targetId, dt, { skill = 1, cunning = false 
   else if (aiming && dist < (cunning ? 230 : 170)) ability = 'double';
   else if (cunning && dist > 330 && absRel < 60 * DEG) ability = 'sprint';
 
-  return { rudder, sailSet, fire, aimRange, ammo, repair, ability };
+  return { rudder, sailSet, fire, aimRange, ammo, repair, ability, course: desired };
 }
 
 /** Munition erfahrener Kapitäne: nah auf die Mannschaft, sobald die Bordwand offen ist, sonst auf den Rumpf */

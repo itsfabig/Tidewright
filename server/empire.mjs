@@ -17,9 +17,9 @@
 // =====================================================================
 
 import * as Sim from '../src/sim/index.js';
-import { islandById, isBlocked, nearestPort, dangerAt, REALMS, DOCK_RADIUS, SAFE_RADIUS } from '../src/world/map.js';
+import { islandById, isBlocked, dangerAt, REALMS, DOCK_RADIUS } from '../src/world/map.js';
 import * as Eco from '../src/world/economy.js';
-import { courseTo, helm, rayClear, sailTo, nearestHaven } from '../src/world/nav.js';
+import { sailTo, seaRoom, nearestHaven } from '../src/world/nav.js';
 import { repairMaterial, yardBonus } from '../src/port/rules.js';
 import { SHIP_TYPES } from '../src/config/schiffe.js';
 import { EMPIRE as R, EMPIRE_SHIPS } from '../src/config/reich.js';
@@ -222,9 +222,10 @@ export function createEmpire(ctx, { onEvent = () => {}, onBuilt = () => {}, trad
       const shooter = s.lastHitBy === o.id && state.time - s.lastHitAt < 60;
       if (o.kind === 'pirate' && dangerAt(map, o)) continue;        // zu den starken Piraten folgt kein Kriegsschiff
       const d = dist(o, s);
-      if (!shooter && (o.kind !== 'pirate' || d > R.sight)) continue;
+      const prey = o.hunting && Sim.getShip(state, o.hunting), rescue = prey?.team === s.team;      // macht er gerade Jagd auf ein Handelsschiff?
+      if (!shooter && (o.kind !== 'pirate' || d > (rescue ? R.rescue : R.sight))) continue;
       if (d > R.giveUp) continue;
-      const score = d * (shooter ? 0.5 : 1) * (o.id === u.target ? 0.7 : 1);
+      const score = d * (shooter ? 0.5 : rescue ? 0.7 : 1) * (o.id === u.target ? 0.7 : 1);
       if (score < bs) { bs = score; best = o; }
     }
     return best;
@@ -235,11 +236,10 @@ export function createEmpire(ctx, { onEvent = () => {}, onBuilt = () => {}, trad
     u.engaged = d < 380 || (u.engaged && d < 650);
     if (!u.engaged) {
       const lead = Math.min(40, d / 12);
-      return sailTo(map, s, { x: target.x + Math.sin(target.heading) * target.speed * lead, y: target.y - Math.cos(target.heading) * target.speed * lead }, state.wind, u.mem);
+      return sailTo(map, s, { x: target.x + Math.sin(target.heading) * target.speed * lead, y: target.y - Math.cos(target.heading) * target.speed * lead }, state.wind, u.mem, { dt });
     }
     const cmd = Sim.think(state, s.id, target.id, dt, { skill: t.skill, cunning: t.cunning }) || { rudder: 0 };
-    const ahead = { x: s.x + Math.sin(s.heading) * 250, y: s.y - Math.cos(s.heading) * 250 };
-    if (!rayClear(map, s.x, s.y, s.heading, 260) || nearestPort(map, ahead.x, ahead.y).dist < SAFE_RADIUS + 60) cmd.rudder = helm(s, courseTo(map, s, target, state.wind, u.mem));
+    cmd.rudder = seaRoom(map, s, cmd.course ?? s.heading, state.wind, u.mem, dt) ?? cmd.rudder;
     return cmd;
   }
 
@@ -262,7 +262,7 @@ export function createEmpire(ctx, { onEvent = () => {}, onBuilt = () => {}, trad
           station(u, island.id, { hull, rig, crew });
           continue;
         }
-        const cmd = commands[s.id] = { ...sailTo(map, s, island.port, state.wind, u.mem), sailSet: 1, repair: 'hull' };
+        const cmd = commands[s.id] = { ...sailTo(map, s, island.port, state.wind, u.mem, { dt }), sailSet: 1, repair: 'hull' };
         // Auf dem Rückzug nur noch feuern, wenn ein Gegner gerade querab liegt
         const foe = findTarget(u, s), shot = foe && dist(foe, s) < 380 && Sim.think(state, s.id, foe.id, dt, { skill: EMPIRE_SHIPS[u.type].skill });
         if (shot?.fire) { cmd.fire = shot.fire; cmd.aimRange = shot.aimRange; }
@@ -276,7 +276,7 @@ export function createEmpire(ctx, { onEvent = () => {}, onBuilt = () => {}, trad
       const target = u.target && Sim.getShip(state, u.target);
       if (target?.alive) { commands[s.id] = fight(u, s, target, dt); continue; }
       if (!u.wp || dist(u.wp, s) < 220 || state.time > u.wpUntil) { u.wp = waypoint(u); u.wpUntil = state.time + 900; u.mem = {}; }
-      commands[s.id] = { ...sailTo(map, s, u.wp, state.wind, u.mem), ...(s.structure < s.structureMax * 0.8 ? { repair: 'hull' } : {}) };
+      commands[s.id] = { ...sailTo(map, s, u.wp, state.wind, u.mem, { dt }), ...(s.structure < s.structureMax * 0.8 ? { repair: 'hull' } : {}) };
     }
     return commands;
   }

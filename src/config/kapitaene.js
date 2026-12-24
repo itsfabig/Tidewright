@@ -54,6 +54,19 @@ export const CAPTAIN_RULES = {
 };
 const R = CAPTAIN_RULES;
 
+/**
+ * Gefahren, um die Kapitäne im Dienst von Spielern einen Bogen machen (server/lanes.mjs). Die Zahlen sind
+ * Gewichte: Bei 2 nimmt er für 1000 Einheiten durch dieses Gewässer bis zu 2000 Einheiten Umweg in Kauf.
+ */
+export const CAUTION = {
+  strong: 2,                   // Gewässer der starken Piraten
+  narrows: 1,                  // Nadelöhr, dazu kommt das Gewässer, in dem es liegt
+  small: 0.4,                  // Reviere der kleinen Piraten ...
+  smallGuns: 6,                // ... mit mehr Kanonen je Seite lassen sie ihn in Ruhe
+  raid: 1.5, raidRadius: 900,  // Überfälle der letzten zehn Minuten (dangerMemory in server/npc.mjs)
+  sameRaid: 500,               // Treffer, die so dicht beieinander liegen, gehören zum selben Überfall
+};
+
 export const CAPTAIN_NAMES = [
   'Hinnerk Brandt', 'Jette Claasen', 'Einauge Morgan', 'Isabel Moreno', 'Klaas Vermeer', 'Rosa Delgado', 'Tom Hartlepool', 'Anne Fairwind',
   'Diego Santoro', 'Grete Petersen', 'Finn O’Malley', 'Marguerite Leclerc', 'Jan Störtebecker', 'Black Mary', 'Pieter de Graaf', 'Lucia Ferrante',

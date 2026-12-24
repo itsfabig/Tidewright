@@ -14,8 +14,8 @@
 // =====================================================================
 
 import * as Sim from '../src/sim/index.js';
-import { islandById, nearestPort, DOCK_RADIUS, SAFE_RADIUS } from '../src/world/map.js';
-import { courseTo, helm, rayClear, sailTrim, nearestHaven } from '../src/world/nav.js';
+import { islandById, nearestPort, DOCK_RADIUS } from '../src/world/map.js';
+import { courseTo, helm, rayClear, seaRoom, sailTrim, nearestHaven } from '../src/world/nav.js';
 import { SHIP_TYPES } from '../src/config/schiffe.js';
 import { FLEET_RULES as R } from '../src/config/mannschaft.js';
 import { createMerchantHelm } from './merchant.mjs';
@@ -24,7 +24,6 @@ import { setCourse, steer } from './autopilot.mjs';
 import { NPC_RULES } from './npc.mjs';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const ahead = (s, d) => ({ x: s.x + Math.sin(s.heading) * d, y: s.y - Math.cos(s.heading) * d });
 
 /**
  * ctx: wie bei createNpcs (npc.mjs), dazu updateLoad(ship).
@@ -33,7 +32,7 @@ const ahead = (s, d) => ({ x: s.x + Math.sin(s.heading) * d, y: s.y - Math.cos(s
  * onDock(unit, { port, cond, ammo, cargo }), onLost(unit), onWin(unit, { gold, name })
  */
 export function createFleet(ctx, { presence = () => null, shipOf = () => null, onDock = () => {}, onLost = () => {}, onWin = () => {} } = {}) {
-  const { map, state } = ctx;
+  const { map, state, lanes } = ctx;
   const merchant = createMerchantHelm(ctx, NPC_RULES);
   const units = new Map();         // Schiffs-ID -> Fahrt { owner, id, role, ... }
   let serial = 0;
@@ -68,6 +67,7 @@ export function createFleet(ctx, { presence = () => null, shipOf = () => null, o
     const u = { owner: o.owner, id: o.id, role: o.role, name: o.name, board: !!b.board, shipId: s.id, dest: o.to, from: isl.id, speed, skill, mem: {}, scanT: 0, target: null, seen: false };
     if (!war) {
       u.traits = traitsOf(Math.min(5, 1 + (b.fight ?? 0)), skill);
+      u.avoid = () => lanes.hazards(s.gunsFitted);
       merchant.start(u, s);
     }
     units.set(s.id, u);
@@ -114,10 +114,7 @@ export function createFleet(ctx, { presence = () => null, shipOf = () => null, o
     const cmd = Sim.think(state, s.id, target.id, dt, { skill: u.skill }) || { rudder: 0 };
     // Der Enterer will die Mannschaft treffen
     if (u.board && !cmd.ammo && s.ammo !== 'grape' && dist(s, target) < 150 && (s.ammoStock?.grape ?? 1) > 0 && target.crew > target.crewMax * 0.2) cmd.ammo = 'grape';
-    const next = ahead(s, 250);
-    if (!rayClear(map, s.x, s.y, s.heading, 260) || nearestPort(map, next.x, next.y).dist < SAFE_RADIUS + 60) {
-      cmd.rudder = helm(s, courseTo(map, s, target, state.wind, u.mem));
-    }
+    cmd.rudder = seaRoom(map, s, cmd.course ?? s.heading, state.wind, u.mem, dt) ?? cmd.rudder;
     return cmd;
   }
 
@@ -187,6 +184,8 @@ export function createFleet(ctx, { presence = () => null, shipOf = () => null, o
 
   return {
     units, launch, think,
+    /** Seeweg eines Handelskapitäns zwischen zwei Häfen */
+    lane: (from, to, guns) => lanes.route(from, to, guns),
     of: (owner, id) => [...units.values()].find(u => u.owner === owner && u.id === id) ?? null,
     get: shipId => units.get(shipId) ?? null,
     /** Gehört dieses Schiff zur Flotte des Spielers? */
